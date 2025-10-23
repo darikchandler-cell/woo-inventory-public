@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useData } from './DataContext';
 import { RocketIcon, ClipboardIcon, RefreshIcon, ClockIcon, ChartIcon, SearchIcon, DownloadIcon, DocumentIcon, UserIcon } from './Icons';
-import { toast } from 'sonner@2.0.3';
+import { toast } from 'sonner';
 import { formatCurrency, formatNumber } from '../utils/formatting';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';

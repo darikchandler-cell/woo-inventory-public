@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import './styles/app.css';
 import './styles/toast.css';
-import { Toaster } from './components/ui/sonner';
+import { Toaster } from 'sonner';
 import { DataProvider, useData } from './components/DataContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import Login from './components/Login';
@@ -153,7 +153,7 @@ function AppContent() {
           const hasData = localStorage.getItem('inventory_products') || localStorage.getItem('inventory_vendors');
           if (!hasData) {
             // Show welcome message for first-time users
-            import('sonner@2.0.3').then(({ toast }) => {
+            import('sonner').then(({ toast }) => {
               toast.info('Welcome to Woo Inventory! 👋', {
                 description: 'Start by adding products or configure WooCommerce in Settings to sync your store.',
                 duration: 8000
@@ -176,7 +176,7 @@ function AppContent() {
         console.log('✅ Backend is running, starting auto-sync on login/page load...');
         try {
           await syncFromWooCommerce();
-          import('sonner@2.0.3').then(({ toast }) => {
+          import('sonner').then(({ toast }) => {
             toast.success('WooCommerce Synced', {
               description: 'Products updated from your store',
               duration: 3000
@@ -253,12 +253,12 @@ function AppContent() {
       if (toastElement) {
         const toastId = toastElement.getAttribute('data-toast-id');
         if (toastId) {
-          import('sonner@2.0.3').then(({ toast }) => {
+          import('sonner').then(({ toast }) => {
             toast.dismiss(toastId);
           });
         } else {
           // Dismiss all toasts if no specific ID
-          import('sonner@2.0.3').then(({ toast }) => {
+          import('sonner').then(({ toast }) => {
             toast.dismiss();
           });
         }

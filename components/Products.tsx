@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { toast } from 'sonner@2.0.3';
+import { toast } from 'sonner';
 import { useData } from './DataContext';
 import { PlusIcon, WarningIcon, ProductIcon, CheckIcon, SettingsIcon, EditIcon, TrashIcon, RefreshIcon, UploadIcon, DownloadIcon, MoreVerticalIcon, BarChartIcon, SearchIcon, CloseIcon } from './Icons';
 import { formatCurrency, formatNumber } from '../utils/formatting';

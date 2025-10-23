@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { toast } from 'sonner@2.0.3';
+import { toast } from 'sonner';
 import { getFromStorage, setToStorage, STORAGE_KEYS } from '../utils/storage';
 
 export interface BundleComponent {

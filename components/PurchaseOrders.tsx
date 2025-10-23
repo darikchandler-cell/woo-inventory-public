@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { toast } from 'sonner@2.0.3';
+import { toast } from 'sonner';
 import { useData } from './DataContext';
 import { UploadIcon, PlusIcon, EmailIcon, DocumentIcon, InfoIcon, CheckIcon, EditIcon, TrashIcon, ClipboardIcon, SearchIcon, CloseIcon } from './Icons';
 import jsPDF from 'jspdf';

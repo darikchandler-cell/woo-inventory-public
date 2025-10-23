@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { toast } from 'sonner@2.0.3';
+import { toast } from 'sonner';
 import { UserIcon, MailIcon, LockIcon, SaveIcon, EyeIcon, EyeOffIcon } from './Icons';
 
 export default function UserProfile() {

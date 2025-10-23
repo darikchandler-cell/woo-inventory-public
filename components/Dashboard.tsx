@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useData } from './DataContext';
 import { WarningIcon, ClipboardIcon, ChartIcon, ProductIcon, DocumentIcon, TrendingIcon, CheckIcon } from './Icons';
-import { toast } from 'sonner@2.0.3';
+import { toast } from 'sonner';
 import { formatCurrency, formatNumber } from '../utils/formatting';
 import { useCountUp } from '../utils/useCountUp';
 

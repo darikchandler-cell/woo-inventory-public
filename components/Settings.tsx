@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { toast } from 'sonner@2.0.3';
+import { toast } from 'sonner';
 import { useData } from './DataContext';
 import { SettingsIcon, GlobeIcon, EmailIcon, UsersIcon, BellIcon, ShieldIcon, SaveIcon, UploadIcon, TrashIcon, PlusIcon, UserIcon, BuildingIcon, RefreshIcon, ClipboardIcon, ProductIcon, CheckIcon, CloseIcon, EditIcon, MoreVerticalIcon } from './Icons';
 import { testEmailConfig } from '../utils/email';

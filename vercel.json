@@ -1,8 +1,8 @@
 {
-  "buildCommand": "cd src && npm run build",
-  "outputDirectory": "src/dist",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
   "framework": "vite",
-  "installCommand": "npm install && cd src && npm install",
+  "installCommand": "npm install",
   "functions": {
     "api/**/*.ts": {
       "runtime": "nodejs18.x"

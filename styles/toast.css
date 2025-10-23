@@ -1,0 +1,133 @@
+/* Toast Notification Styles - Click to Dismiss */
+
+/* Make toasts clickable and interactive */
+[data-sonner-toast] {
+  cursor: pointer !important;
+  transition: transform 0.2s ease, opacity 0.2s ease !important;
+}
+
+[data-sonner-toast]:hover {
+  transform: translateY(-2px) !important;
+}
+
+[data-sonner-toast]:active {
+  transform: scale(0.98) !important;
+}
+
+/* Close button styling */
+[data-close-button] {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  opacity: 0.7;
+}
+
+[data-close-button]:hover {
+  background: rgba(255, 255, 255, 0.2);
+  opacity: 1;
+}
+
+[data-close-button]:active {
+  transform: scale(0.9);
+}
+
+[data-close-button] svg {
+  width: 12px;
+  height: 12px;
+  color: currentColor;
+}
+
+/* Toast container */
+[data-sonner-toaster] {
+  z-index: 999999 !important;
+}
+
+/* Individual toast styling */
+[data-sonner-toast][data-type="success"] {
+  background: rgba(16, 185, 129, 0.15) !important;
+  border: 1px solid rgba(16, 185, 129, 0.3) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+}
+
+[data-sonner-toast][data-type="error"] {
+  background: rgba(239, 68, 68, 0.15) !important;
+  border: 1px solid rgba(239, 68, 68, 0.3) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+}
+
+[data-sonner-toast][data-type="info"] {
+  background: rgba(59, 130, 246, 0.15) !important;
+  border: 1px solid rgba(59, 130, 246, 0.3) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+}
+
+[data-sonner-toast][data-type="warning"] {
+  background: rgba(251, 191, 36, 0.15) !important;
+  border: 1px solid rgba(251, 191, 36, 0.3) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+}
+
+/* Toast title */
+[data-title] {
+  color: #f1f5f9 !important;
+  font-weight: 600 !important;
+  font-size: 14px !important;
+}
+
+/* Toast description */
+[data-description] {
+  color: #cbd5e1 !important;
+  font-size: 13px !important;
+  opacity: 0.9;
+}
+
+/* Hint on hover - subtle visual feedback */
+[data-sonner-toast]:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* Animation for toast entrance */
+@keyframes slideIn {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+/* Animation for toast exit */
+@keyframes slideOut {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+[data-sonner-toast][data-mounted="true"] {
+  animation: slideIn 0.3s ease-out;
+}
+
+[data-sonner-toast][data-removing="true"] {
+  animation: slideOut 0.3s ease-in;
+}

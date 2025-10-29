@@ -663,6 +663,7 @@ export const demoSalesData: SalesData[] = [
     date: '2025-01-21',
     orderId: 1001,
     units: 23,
+    quantity: 23,
     total: 1247.85,
     items: [
       { productId: 1, sku: 'WIDGET-PRO', name: 'Premium Widget Pro', quantity: 5, total: 449.95 },
@@ -673,7 +674,7 @@ export const demoSalesData: SalesData[] = [
   {
     date: '2025-01-20',
     orderId: 1002,
-    units: 15,
+    quantity: 15,
     total: 1879.85,
     items: [
       { productId: 3, sku: 'SMARTHUB-X1', name: 'SmartHub Controller', quantity: 8, total: 1199.92 },
@@ -683,7 +684,7 @@ export const demoSalesData: SalesData[] = [
   {
     date: '2025-01-19',
     orderId: 1003,
-    units: 42,
+    quantity: 42,
     total: 1584.68,
     items: [
       { productId: 4, sku: 'ADAPT-UF200', name: 'UltraFast Adapter', quantity: 12, total: 419.88 },
@@ -694,7 +695,7 @@ export const demoSalesData: SalesData[] = [
   {
     date: '2025-01-18',
     orderId: 1004,
-    units: 8,
+    quantity: 8,
     total: 969.91,
     items: [
       { productId: 3, sku: 'SMARTHUB-X1', name: 'SmartHub Controller', quantity: 5, total: 749.95 },
@@ -704,7 +705,7 @@ export const demoSalesData: SalesData[] = [
   {
     date: '2025-01-17',
     orderId: 1005,
-    units: 28,
+    quantity: 28,
     total: 1329.72,
     items: [
       { productId: 5, sku: 'PWRCORE-5000', name: 'PowerCore Battery Pack', quantity: 13, total: 844.87 },
@@ -714,7 +715,7 @@ export const demoSalesData: SalesData[] = [
   {
     date: '2025-01-16',
     orderId: 1006,
-    units: 19,
+    quantity: 19,
     total: 1109.82,
     items: [
       { productId: 8, sku: 'LED-DSP-X5', name: 'LED Display Module', quantity: 7, total: 699.93 },
@@ -724,7 +725,7 @@ export const demoSalesData: SalesData[] = [
   {
     date: '2025-01-15',
     orderId: 1007,
-    units: 35,
+    quantity: 35,
     total: 1647.65,
     items: [
       { productId: 1, sku: 'WIDGET-PRO', name: 'Premium Widget Pro', quantity: 10, total: 899.90 },

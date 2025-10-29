@@ -407,7 +407,7 @@ export default function Vendors() {
             <div className="mobile-card-actions">
               <button
                 className="btn btn-secondary"
-                onClick={() => openViewModal(vendor)}
+                onClick={() => setShowVendorModal(true)}
                 style={{ fontSize: '11px', padding: '6px 10px' }}
               >
                 <VendorIcon size={12} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'middle' }} />

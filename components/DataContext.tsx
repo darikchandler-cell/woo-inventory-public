@@ -23,6 +23,8 @@ export interface Product {
   productType?: 'simple' | 'linked' | 'bundle';
   linkedToSku?: string; // For linked products - points to the master SKU
   bundleComponents?: BundleComponent[]; // For bundle products
+  // Inventory tracking
+  inventory?: number; // Current inventory level
 }
 
 export interface PurchaseOrder {
@@ -71,6 +73,10 @@ export interface Vendor {
   paymentTerms: string;
   totalSpent: number;
   activePOs: number;
+  // Sales rep information
+  salesRep?: string;
+  salesRepEmail?: string;
+  salesRepPhone?: string;
 }
 
 export interface Warehouse {
@@ -110,6 +116,7 @@ export interface SalesData {
   date: string;
   orderId: number;
   units: number;
+  quantity: number; // Add missing quantity property
   total: number;
   items: Array<{
     productId: number;
@@ -163,7 +170,7 @@ interface DataContextType {
   setSearchQuery: (query: string) => void;
   
   // WooCommerce Sync
-  syncFromWooCommerce: () => Promise<void>;
+  syncFromWooCommerce: () => Promise<{ success: boolean; syncedCount: number; updatedCount: number; newCount: number; }>;
   syncSalesFromWooCommerce: (daysBack?: number) => Promise<void>;
   isSyncing: boolean;
   lastSyncTime: Date | null;

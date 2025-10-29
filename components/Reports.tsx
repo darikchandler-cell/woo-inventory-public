@@ -71,7 +71,8 @@ export default function Reports() {
         sku: product.sku,
         name: product.name,
         sold: unitsSold,
-        revenue: `${revenue.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
+        revenue: `${revenue.toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
+        change: '0%' // Default change value - could be calculated from historical data
       };
     })
     .filter(item => item.sold > 0) // Only show products with actual sales

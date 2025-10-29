@@ -833,7 +833,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   const checkBackendStatus = async (): Promise<boolean> => {
     try {
       setBackendStatus('checking');
-      const proxyUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL) || 'http://localhost:3001/api/woocommerce-proxy';
+      const proxyUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL) || 'http://localhost:3003/api/woocommerce-proxy';
       const healthUrl = proxyUrl.replace('/api/woocommerce-proxy', '/health');
       
       const response = await fetch(healthUrl, {

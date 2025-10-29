@@ -6,9 +6,32 @@
  * This uses a backend proxy server to bypass CORS restrictions.
  */
 
+/**
+ * Get API URL based on environment
+ */
+function getApiUrl(): string {
+  // Check if we're in production (Vercel)
+  if (typeof window !== 'undefined' && window.location.hostname !== 'localhost') {
+    return '/api';
+  }
+  
+  // Development - use localhost backend
+  return 'http://localhost:3001/api';
+}
+
+/**
+ * Get environment-specific error message for proxy connection issues
+ */
+function getProxyErrorMessage(): string {
+  if (typeof window !== 'undefined' && window.location.hostname !== 'localhost') {
+    return 'Serverless API endpoint is not responding. Check Vercel deployment status.';
+  }
+  return 'Backend proxy is not running. Start it with: cd backend && npm start';
+}
+
 // Proxy server configuration
 const USE_PROXY = true; // Set to false only for testing (will fail with CORS)
-const PROXY_URL = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL) || 'http://localhost:3001/api/woocommerce-proxy';
+const PROXY_URL = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL) || getApiUrl();
 const DEBUG_MODE = false; // Set to true for detailed logging (enable during testing)
 
 // Helper to log debug messages
@@ -135,7 +158,7 @@ export async function fetchWooCommerceProducts(
         if (response.status === 0 || !response.status) {
           return {
             success: false,
-            error: 'Cannot connect to proxy server. Make sure backend is running on ' + PROXY_URL
+            error: 'Cannot connect to proxy server. ' + getProxyErrorMessage()
           };
         }
         
@@ -224,7 +247,7 @@ export async function fetchWooCommerceProducts(
     
     if (error.message?.includes('Failed to fetch') || error.name === 'TypeError') {
       if (USE_PROXY) {
-        errorMessage = `Cannot connect to proxy server at ${PROXY_URL}. Make sure backend is running: cd backend && npm install && npm start`;
+        errorMessage = `Cannot connect to proxy server at ${PROXY_URL}. ${getProxyErrorMessage()}`;
       } else {
         errorMessage = 'CORS Error: Direct browser access blocked. Enable USE_PROXY in woocommerce.ts';
       }
@@ -317,14 +340,14 @@ export async function testWooCommerceConnection(
           return {
             success: false,
             message: 'Proxy server not reachable',
-            error: `Backend proxy at ${PROXY_URL} is not responding. Start it with: cd backend && npm start`
+            error: `Backend proxy at ${PROXY_URL} is not responding. ${getProxyErrorMessage()}`
           };
         }
       } catch (err) {
         return {
           success: false,
           message: 'Cannot connect to proxy server',
-          error: `Backend proxy at ${PROXY_URL} is not running. Start it with: cd backend && npm install && npm start`
+          error: `Backend proxy at ${PROXY_URL} is not running. ${getProxyErrorMessage()}`
         };
       }
     }
@@ -448,7 +471,7 @@ export async function updateWooCommerceStock(
     
     if (error.message?.includes('Failed to fetch') || error.name === 'TypeError') {
       if (USE_PROXY) {
-        errorMessage = `Cannot connect to proxy server at ${PROXY_URL}. Make sure backend is running: cd backend && npm install && npm start`;
+        errorMessage = `Cannot connect to proxy server at ${PROXY_URL}. ${getProxyErrorMessage()}`;
       } else {
         errorMessage = 'CORS Error: Direct browser access blocked. Enable USE_PROXY in woocommerce.ts';
       }
@@ -569,7 +592,7 @@ export async function fetchWooCommerceOrders(
         if (response.status === 0 || !response.status) {
           return {
             success: false,
-            error: 'Cannot connect to proxy server. Make sure backend is running on ' + PROXY_URL
+            error: 'Cannot connect to proxy server. ' + getProxyErrorMessage()
           };
         }
         
@@ -652,7 +675,7 @@ export async function fetchWooCommerceOrders(
     
     if (error.message?.includes('Failed to fetch') || error.name === 'TypeError') {
       if (USE_PROXY) {
-        errorMessage = `Cannot connect to proxy server at ${PROXY_URL}. Make sure backend is running: cd backend && npm install && npm start`;
+        errorMessage = `Cannot connect to proxy server at ${PROXY_URL}. ${getProxyErrorMessage()}`;
       } else {
         errorMessage = 'CORS Error: Direct browser access blocked. Enable USE_PROXY in woocommerce.ts';
       }

@@ -245,3 +245,6 @@ If you run into issues:
 4. Review Neon database logs
 
 Enjoy your new inventory management system! 🚀
+
+
+

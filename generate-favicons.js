@@ -131,3 +131,6 @@ console.log('   - favicon-16x16.png');
 console.log('   - favicon-32x32.png');
 console.log('   - apple-touch-icon.png');
 console.log('📂 Place the PNG files in src/public/ directory');
+
+
+

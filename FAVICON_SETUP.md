@@ -117,3 +117,6 @@ generate-favicons.js             # Node.js script for generation
 4. **Verify mobile icons** work on iOS/Android devices
 
 The favicon is now ready to use! The SVG version will work immediately, and you can generate the PNG versions when needed for better browser compatibility.
+
+
+

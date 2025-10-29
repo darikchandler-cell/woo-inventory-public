@@ -33,21 +33,21 @@ function fixImports(filePath) {
     
     // Fix versioned imports
     const importFixes = [
-      { from: /from "sonner"]*"/g, to: 'from "sonner"' },
+      { from: /from "sonner@[^"]*"/g, to: 'from "sonner"' },
       { from: /from "@radix-ui\/react-[^"]*@[^"]*"/g, to: (match) => match.replace(/@[^"]*"/, '"') },
-      { from: /from "lucide-react"]*"/g, to: 'from "lucide-react"' },
-      { from: /from "class-variance-authority"]*"/g, to: 'from "class-variance-authority"' },
+      { from: /from "lucide-react@[^"]*"/g, to: 'from "lucide-react"' },
+      { from: /from "class-variance-authority@[^"]*"/g, to: 'from "class-variance-authority"' },
       { from: /from "clsx"/g, to: 'from "clsx"' },
       { from: /from "tailwind-merge"/g, to: 'from "tailwind-merge"' },
-      { from: /from "cmdk"]*"/g, to: 'from "cmdk"' },
-      { from: /from "vaul"]*"/g, to: 'from "vaul"' },
-      { from: /from "embla-carousel-react"]*"/g, to: 'from "embla-carousel-react"' },
-      { from: /from "recharts"]*"/g, to: 'from "recharts"' },
-      { from: /from "react-day-picker"]*"/g, to: 'from "react-day-picker"' },
-      { from: /from "react-hook-form"]*"/g, to: 'from "react-hook-form"' },
-      { from: /from "input-otp"]*"/g, to: 'from "input-otp"' },
-      { from: /from "react-resizable-panels"]*"/g, to: 'from "react-resizable-panels"' },
-      { from: /from "next-themes"]*"/g, to: 'from "next-themes"' }
+      { from: /from "cmdk@[^"]*"/g, to: 'from "cmdk"' },
+      { from: /from "vaul@[^"]*"/g, to: 'from "vaul"' },
+      { from: /from "embla-carousel-react@[^"]*"/g, to: 'from "embla-carousel-react"' },
+      { from: /from "recharts@[^"]*"/g, to: 'from "recharts"' },
+      { from: /from "react-day-picker@[^"]*"/g, to: 'from "react-day-picker"' },
+      { from: /from "react-hook-form@[^"]*"/g, to: 'from "react-hook-form"' },
+      { from: /from "input-otp@[^"]*"/g, to: 'from "input-otp"' },
+      { from: /from "react-resizable-panels@[^"]*"/g, to: 'from "react-resizable-panels"' },
+      { from: /from "next-themes@[^"]*"/g, to: 'from "next-themes"' }
     ];
     
     importFixes.forEach(fix => {

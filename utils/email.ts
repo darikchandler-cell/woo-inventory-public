@@ -26,6 +26,19 @@ export interface EmailData {
 }
 
 /**
+ * Get API URL based on environment
+ */
+function getApiUrl(): string {
+  // Check if we're in production (Vercel)
+  if (typeof window !== 'undefined' && window.location.hostname !== 'localhost') {
+    return '/api';
+  }
+  
+  // Development - use localhost backend
+  return 'http://localhost:3001/api';
+}
+
+/**
  * Send email using configured provider
  */
 export async function sendEmail(config: EmailConfig, emailData: EmailData): Promise<{ success: boolean; message: string; error?: string }> {
@@ -52,7 +65,7 @@ export async function sendEmail(config: EmailConfig, emailData: EmailData): Prom
 }
 
 /**
- * Send email via AWS SES
+ * Send email via AWS SES (using serverless API)
  */
 async function sendViaSES(config: EmailConfig, emailData: EmailData): Promise<{ success: boolean; message: string; error?: string }> {
   if (!config.sesAccessKeyId || !config.sesSecretAccessKey || !config.sesRegion) {
@@ -71,57 +84,33 @@ async function sendViaSES(config: EmailConfig, emailData: EmailData): Promise<{ 
   });
 
   try {
-    // Import AWS SDK dynamically
-    const { SESClient, SendEmailCommand } = await import("@aws-sdk/client-ses");
-    
-    const client = new SESClient({
-      region: config.sesRegion,
-      credentials: {
-        accessKeyId: config.sesAccessKeyId,
-        secretAccessKey: config.sesSecretAccessKey
-      }
+    // Use serverless API endpoint instead of direct AWS SDK
+    const apiUrl = getApiUrl();
+    const response = await fetch(`${apiUrl}/send-email`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        config,
+        emailData
+      })
     });
-    
-    const command = new SendEmailCommand({
-      Source: `${config.fromName} <${config.fromEmail}>`,
-      Destination: { ToAddresses: [emailData.to] },
-      Message: {
-        Subject: { Data: emailData.subject },
-        Body: {
-          Html: { Data: emailData.htmlBody },
-          Text: { Data: emailData.textBody || stripHtml(emailData.htmlBody) }
-        }
-      }
-    });
-    
-    const response = await client.send(command);
-    
-    console.log('✅ AWS SES Response:', response);
 
-    return {
-      success: true,
-      message: `✅ Email sent successfully via AWS SES to ${emailData.to}`,
-    };
-  } catch (error: any) {
-    console.error('❌ AWS SES Error:', error);
+    const result = await response.json();
     
-    // Provide specific error messages
-    let errorMessage = 'Failed to send email via AWS SES';
-    
-    if (error.name === 'MessageRejected') {
-      errorMessage = 'Email was rejected. Verify your sender email is verified in SES.';
-    } else if (error.name === 'InvalidParameterValue') {
-      errorMessage = 'Invalid email parameters. Check your email addresses.';
-    } else if (error.name === 'InvalidClientTokenId' || error.name === 'SignatureDoesNotMatch') {
-      errorMessage = 'Invalid AWS credentials. Check your Access Key ID and Secret Access Key.';
-    } else if (error.message) {
-      errorMessage = error.message;
+    if (!response.ok) {
+      throw new Error(result.error || 'Failed to send email');
     }
+
+    return result;
+  } catch (error: any) {
+    console.error('❌ Email API Error:', error);
     
     return {
       success: false,
-      message: errorMessage,
-      error: error.message || 'Unknown AWS SES error'
+      message: 'Failed to send email via serverless API',
+      error: error.message || 'Unknown error'
     };
   }
 }

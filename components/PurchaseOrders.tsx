@@ -248,7 +248,7 @@ export default function PurchaseOrders() {
         // Continue without PDF if generation fails
       }
       const { generatePOEmail } = await import('../utils/email');
-      const htmlBody = generatePOEmail(currentPO, vendor || { name: currentPO.vendor, email: emailTo, phone: '' }, settings);
+      const htmlBody = generatePOEmail(currentPO, vendor || { name: currentPO.vendor, email: emailTo, phone: '' }, settings, warehouses);
       
       // Combine user message with PO HTML
       const fullHtmlBody = `

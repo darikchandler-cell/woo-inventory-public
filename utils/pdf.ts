@@ -33,13 +33,14 @@ export function generatePOPDFAsBase64(po: any, warehouses: any[], settings?: any
   const companyTaxId = settings?.general?.companyTaxId || '';
   const companyEmail = settings?.general?.companyEmail || settings?.email?.fromEmail || '';
   
-  // Deliver To Information (only from settings, no defaults)
-  const deliverToName = settings?.general?.deliverToName || '';
-  const deliverToAddress = settings?.general?.deliverToAddress || '';
-  const deliverToCity = settings?.general?.deliverToCity || '';
-  const deliverToState = settings?.general?.deliverToState || '';
-  const deliverToZip = settings?.general?.deliverToZip || '';
-  const deliverToCountry = settings?.general?.deliverToCountry || '';
+  // Deliver To Information - Use warehouse from PO if available, otherwise use settings
+  const warehouse = warehouses.find(w => w.id === po.warehouse);
+  const deliverToName = warehouse?.name || settings?.general?.deliverToName || '';
+  const deliverToAddress = warehouse?.address || settings?.general?.deliverToAddress || '';
+  const deliverToCity = warehouse?.city || settings?.general?.deliverToCity || '';
+  const deliverToState = warehouse?.state || settings?.general?.deliverToState || '';
+  const deliverToZip = warehouse?.zip || settings?.general?.deliverToZip || '';
+  const deliverToCountry = warehouse?.country || settings?.general?.deliverToCountry || '';
   const deliverToTaxId = settings?.general?.deliverToTaxId || '';
   
   // Company Logo (if available) - try to add it

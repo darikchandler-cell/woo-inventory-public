@@ -413,7 +413,7 @@ export async function testEmailConfig(config: EmailConfig): Promise<{ success: b
 /**
  * Generate Purchase Order email HTML
  */
-export function generatePOEmail(po: any, vendor: any, settings?: any): string {
+export function generatePOEmail(po: any, vendor: any, settings?: any, warehouses?: any[]): string {
   const itemsHtml = po.items.map((item: any) => `
     <tr>
       <td style="padding: 12px; border-bottom: 1px solid #e5e7eb;">${item.item}</td>
@@ -434,13 +434,14 @@ export function generatePOEmail(po: any, vendor: any, settings?: any): string {
   const companyTaxId = settings?.general?.companyTaxId || '';
   const companyEmail = settings?.general?.companyEmail || settings?.email?.fromEmail || '';
   
-  // Deliver To Information (only from settings, no defaults)
-  const deliverToName = settings?.general?.deliverToName || '';
-  const deliverToAddress = settings?.general?.deliverToAddress || '';
-  const deliverToCity = settings?.general?.deliverToCity || '';
-  const deliverToState = settings?.general?.deliverToState || '';
-  const deliverToZip = settings?.general?.deliverToZip || '';
-  const deliverToCountry = settings?.general?.deliverToCountry || '';
+  // Deliver To Information - Use warehouse from PO if available, otherwise use settings
+  const warehouse = warehouses?.find((w: any) => w.id === po.warehouse);
+  const deliverToName = warehouse?.name || settings?.general?.deliverToName || '';
+  const deliverToAddress = warehouse?.address || settings?.general?.deliverToAddress || '';
+  const deliverToCity = warehouse?.city || settings?.general?.deliverToCity || '';
+  const deliverToState = warehouse?.state || settings?.general?.deliverToState || '';
+  const deliverToZip = warehouse?.zip || settings?.general?.deliverToZip || '';
+  const deliverToCountry = warehouse?.country || settings?.general?.deliverToCountry || '';
   const deliverToTaxId = settings?.general?.deliverToTaxId || '';
 
   return `

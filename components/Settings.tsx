@@ -173,13 +173,6 @@ export default function Settings() {
     toast.success('Logo removed');
   };
 
-  const handleBrowseLogo = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    if (fileInputRef.current) {
-      fileInputRef.current.click();
-    }
-  };
-
   const handleSaveGeneralSettings = () => {
     updateSettings({
       general: generalSettings
@@ -594,6 +587,7 @@ export default function Settings() {
                 </p>
                 
                 <input
+                  id="logo-file-input"
                   ref={fileInputRef}
                   type="file"
                   accept="image/*"
@@ -602,7 +596,8 @@ export default function Settings() {
                 />
 
                 {logoPreview ? (
-                  <div
+                  <label
+                    htmlFor="logo-file-input"
                     onDragOver={handleDragOver}
                     onDragLeave={handleDragLeave}
                     onDrop={handleDrop}
@@ -625,7 +620,6 @@ export default function Settings() {
                       e.currentTarget.style.borderColor = 'rgba(148, 163, 184, 0.2)';
                       e.currentTarget.style.background = 'rgba(15, 23, 42, 0.5)';
                     }}
-                    onClick={handleBrowseLogo}
                     title="Drag a new logo here or click to change"
                   >
                     <img
@@ -658,13 +652,13 @@ export default function Settings() {
                       <TrashIcon size={16} />
                       Remove
                     </button>
-                  </div>
+                  </label>
                 ) : (
-                  <div
+                  <label
+                    htmlFor="logo-file-input"
                     onDragOver={handleDragOver}
                     onDragLeave={handleDragLeave}
                     onDrop={handleDrop}
-                    onClick={handleBrowseLogo}
                     style={{
                       display: 'flex',
                       flexDirection: 'column',
@@ -697,7 +691,7 @@ export default function Settings() {
                         or click to browse
                       </p>
                     </div>
-                  </div>
+                  </label>
                 )}
               </div>
 

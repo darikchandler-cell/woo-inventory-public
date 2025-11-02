@@ -54,6 +54,8 @@ export default function Settings() {
     companyCountry: settings?.general?.companyCountry || '',
     companyTaxId: settings?.general?.companyTaxId || '',
     companyEmail: settings?.general?.companyEmail || settings?.email?.fromEmail || '',
+    // Deliver To fields removed - now uses warehouse information from PO instead
+    // Keeping in state for backward compatibility but not displayed in UI
     deliverToName: settings?.general?.deliverToName || '',
     deliverToAddress: settings?.general?.deliverToAddress || '',
     deliverToCity: settings?.general?.deliverToCity || '',
@@ -695,7 +697,7 @@ export default function Settings() {
               <hr style={{ margin: '32px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
 
               {/* Company Information */}
-              <h3 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px', color: '#0f172a' }}>Company Information</h3>
+              <h3 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px', color: '#f1f5f9' }}>Company Information</h3>
 
               <div className="form-group" style={{ marginBottom: '24px' }}>
                 <label className="form-label">Company Name</label>
@@ -704,7 +706,6 @@ export default function Settings() {
                   className="form-input"
                   value={generalSettings.companyName}
                   onChange={(e) => setGeneralSettings({ ...generalSettings, companyName: e.target.value })}
-                  placeholder="Enter company name"
                 />
               </div>
 
@@ -715,7 +716,6 @@ export default function Settings() {
                   className="form-input"
                   value={generalSettings.companyTaxId}
                   onChange={(e) => setGeneralSettings({ ...generalSettings, companyTaxId: e.target.value })}
-                  placeholder="87-4688859"
                 />
               </div>
 
@@ -726,7 +726,6 @@ export default function Settings() {
                   className="form-input"
                   value={generalSettings.companyAddress}
                   onChange={(e) => setGeneralSettings({ ...generalSettings, companyAddress: e.target.value })}
-                  placeholder="10244 Saunders Drive"
                 />
               </div>
 
@@ -738,7 +737,6 @@ export default function Settings() {
                     className="form-input"
                     value={generalSettings.companyCity}
                     onChange={(e) => setGeneralSettings({ ...generalSettings, companyCity: e.target.value })}
-                    placeholder="San Diego"
                   />
                 </div>
                 <div className="form-group">
@@ -748,7 +746,6 @@ export default function Settings() {
                     className="form-input"
                     value={generalSettings.companyState}
                     onChange={(e) => setGeneralSettings({ ...generalSettings, companyState: e.target.value })}
-                    placeholder="California"
                   />
                 </div>
                 <div className="form-group">
@@ -758,7 +755,6 @@ export default function Settings() {
                     className="form-input"
                     value={generalSettings.companyZip}
                     onChange={(e) => setGeneralSettings({ ...generalSettings, companyZip: e.target.value })}
-                    placeholder="92131"
                   />
                 </div>
               </div>
@@ -770,7 +766,6 @@ export default function Settings() {
                   className="form-input"
                   value={generalSettings.companyCountry}
                   onChange={(e) => setGeneralSettings({ ...generalSettings, companyCountry: e.target.value })}
-                  placeholder="U.S.A."
                 />
               </div>
 
@@ -781,7 +776,6 @@ export default function Settings() {
                   className="form-input"
                   value={generalSettings.companyEmail}
                   onChange={(e) => setGeneralSettings({ ...generalSettings, companyEmail: e.target.value })}
-                  placeholder="po@backyardlandscapesupply.com"
                 />
               </div>
 
@@ -792,94 +786,10 @@ export default function Settings() {
                   className="form-input"
                   value={generalSettings.websiteUrl}
                   onChange={(e) => setGeneralSettings({ ...generalSettings, websiteUrl: e.target.value })}
-                  placeholder="https://backyardlandscapesupply.com"
                 />
               </div>
 
-              <hr style={{ margin: '32px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
-
-              {/* Deliver To Information */}
-              <h3 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px', color: '#0f172a' }}>Deliver To Information</h3>
-              <p style={{ fontSize: '13px', color: '#94a3b8', marginBottom: '16px' }}>
-                This is where purchase orders should be delivered to
-              </p>
-
-              <div className="form-group" style={{ marginBottom: '24px' }}>
-                <label className="form-label">Contact Name</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={generalSettings.deliverToName}
-                  onChange={(e) => setGeneralSettings({ ...generalSettings, deliverToName: e.target.value })}
-                  placeholder="Eric LaZare"
-                />
-              </div>
-
-              <div className="form-group" style={{ marginBottom: '24px' }}>
-                <label className="form-label">Tax ID</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={generalSettings.deliverToTaxId}
-                  onChange={(e) => setGeneralSettings({ ...generalSettings, deliverToTaxId: e.target.value })}
-                  placeholder="87-4688859"
-                />
-              </div>
-
-              <div className="form-group" style={{ marginBottom: '24px' }}>
-                <label className="form-label">Deliver To Address</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={generalSettings.deliverToAddress}
-                  onChange={(e) => setGeneralSettings({ ...generalSettings, deliverToAddress: e.target.value })}
-                  placeholder="10244 Saunders Drive"
-                />
-              </div>
-
-              <div className="form-row" style={{ marginBottom: '24px' }}>
-                <div className="form-group">
-                  <label className="form-label">City</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={generalSettings.deliverToCity}
-                    onChange={(e) => setGeneralSettings({ ...generalSettings, deliverToCity: e.target.value })}
-                    placeholder="San Diego"
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">State</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={generalSettings.deliverToState}
-                    onChange={(e) => setGeneralSettings({ ...generalSettings, deliverToState: e.target.value })}
-                    placeholder="California"
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">ZIP</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={generalSettings.deliverToZip}
-                    onChange={(e) => setGeneralSettings({ ...generalSettings, deliverToZip: e.target.value })}
-                    placeholder="92131"
-                  />
-                </div>
-              </div>
-
-              <div className="form-group" style={{ marginBottom: '24px' }}>
-                <label className="form-label">Country</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={generalSettings.deliverToCountry}
-                  onChange={(e) => setGeneralSettings({ ...generalSettings, deliverToCountry: e.target.value })}
-                  placeholder="U.S.A."
-                />
-              </div>
+              {/* Deliver To Information removed - now uses warehouse information from PO */}
 
               <div style={{ marginTop: '24px', paddingTop: '24px', borderTop: '1px solid rgba(148, 163, 184, 0.2)' }}>
                 <button

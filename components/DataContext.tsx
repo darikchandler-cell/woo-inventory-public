@@ -292,18 +292,10 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   // Initialize Inventory Adjustments - Start with empty array, load from database
   const [inventoryAdjustments, setInventoryAdjustments] = useState<InventoryAdjustment[]>([]);
 
-  // Initialize Current User - Load from localStorage or use default admin
+  // Initialize Current User - Load from localStorage, don't default to admin
   const [currentUser, setCurrentUserState] = useState<User | null>(() => {
     const stored = getFromStorage<User | null>(STORAGE_KEYS.CURRENT_USER, null);
-    if (stored) return stored;
-    // Default to admin user
-    return {
-      id: '1',
-      name: 'Admin User',
-      email: 'admin@wooinventory.com',
-      role: 'Administrator',
-      status: 'active'
-    };
+    return stored; // Don't default to admin - wait for actual login
   });
 
   // Wrapper for setCurrentUser that also persists to localStorage

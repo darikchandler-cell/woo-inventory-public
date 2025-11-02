@@ -180,11 +180,30 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
       }));
 
     case 'users':
-      const users = await sql`
-        SELECT id, name, email, role, status
-        FROM users WHERE id = ${userId} OR role = 'admin'
-        ORDER BY created_at DESC
+      // Return all users - frontend will filter by current user if needed
+      // For admin users, show all users; for regular users, show themselves
+      const currentUserRole = await sql`
+        SELECT role FROM users WHERE id = ${userId} LIMIT 1
       `;
+      const isAdmin = currentUserRole.length > 0 && (currentUserRole[0].role === 'admin' || currentUserRole[0].role === 'Administrator');
+      
+      let users;
+      if (isAdmin) {
+        // Admin can see all users
+        users = await sql`
+          SELECT id, name, email, role, status
+          FROM users
+          ORDER BY created_at DESC
+        `;
+      } else {
+        // Regular users see themselves and any admin users
+        users = await sql`
+          SELECT id, name, email, role, status
+          FROM users WHERE id = ${userId} OR role = 'admin' OR role = 'Administrator'
+          ORDER BY created_at DESC
+        `;
+      }
+      
       return res.json(users.map(u => ({
         id: u.id,
         name: u.name,

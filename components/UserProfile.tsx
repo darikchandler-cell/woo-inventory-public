@@ -1,19 +1,32 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
+import { useData } from './DataContext';
 import { UserIcon, MailIcon, LockIcon, SaveIcon, EyeIcon, EyeOffIcon } from './Icons';
 
 export default function UserProfile() {
+  const { currentUser, updateUser } = useData();
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [formData, setFormData] = useState({
-    name: 'Admin User',
-    email: 'admin@wooinventory.com',
+    name: currentUser?.name || '',
+    email: currentUser?.email || '',
     currentPassword: '',
     newPassword: '',
     confirmPassword: ''
   });
+
+  // Update form data when currentUser changes
+  useEffect(() => {
+    if (currentUser) {
+      setFormData(prev => ({
+        ...prev,
+        name: currentUser.name || '',
+        email: currentUser.email || ''
+      }));
+    }
+  }, [currentUser]);
 
   const handleSave = () => {
     // Validate passwords if changing

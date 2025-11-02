@@ -12,7 +12,7 @@ interface LayoutProps {
 }
 
 export default function Layout({ children, currentPage, onNavigate, onLogout }: LayoutProps) {
-  const { searchQuery, setSearchQuery, settings, backendStatus, checkBackendStatus } = useData();
+  const { currentUser, searchQuery, setSearchQuery, settings, backendStatus, checkBackendStatus } = useData();
   const [notifications] = useState(3);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -434,11 +434,15 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
           >
             <div className="user-menu-header">
               <div className="user-avatar" style={{ width: '48px', height: '48px', fontSize: '18px' }}>
-                AD
+                {currentUser ? (currentUser.name?.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2) || currentUser.email[0].toUpperCase()) : 'U'}
               </div>
               <div>
-                <div style={{ fontWeight: 600, color: '#f1f5f9', marginBottom: '2px' }}>Admin User</div>
-                <div style={{ fontSize: '13px', color: '#94a3b8' }}>admin@wooinventory.com</div>
+                <div style={{ fontWeight: 600, color: '#f1f5f9', marginBottom: '2px' }}>
+                  {currentUser?.name || 'User'}
+                </div>
+                <div style={{ fontSize: '13px', color: '#94a3b8' }}>
+                  {currentUser?.email || 'No email'}
+                </div>
               </div>
             </div>
             <div className="user-menu-items">

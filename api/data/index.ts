@@ -1,0 +1,495 @@
+/**
+ * Unified Data API - Vercel Serverless Function
+ * Handles all database operations for products, purchase orders, vendors, warehouses, etc.
+ */
+
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { neon } from '@neondatabase/serverless';
+
+// Get database URL from environment variables
+// Vercel uses DATABASE_URL, but we also check VITE_DATABASE_URL for compatibility
+const connectionString = process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '';
+
+if (!connectionString) {
+  console.error('⚠️ DATABASE_URL environment variable is not set');
+  console.error('⚠️ Please set DATABASE_URL in Vercel project settings');
+  console.error('⚠️ Format: postgresql://user:password@host/database?sslmode=requireser:password@host/database?sslmode=requireser:password@host.neon.tech/dbname?sslmode=require');
+}
+
+const sql = neon(connectionString);
+
+// Helper to get or create user by email
+async function getOrCreateUser(email: string): Promise<string> {
+  let userResult = await sql`
+    SELECT id FROM users WHERE email = ${email} LIMIT 1
+  `;
+  
+  if (userResult.length === 0) {
+    const newUser = await sql`
+      INSERT INTO users (email, password_hash, name, role)
+      VALUES (${email}, 'temp_hash_${Date.now()}', ${email}, 'user')
+      RETURNING id
+    `;
+    return newUser[0].id;
+  }
+  
+  return userResult[0].id;
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  // CORS headers
+  const origin = req.headers.origin;
+  const allowedOrigins = [
+    'https://inv.backyardlandscapesupply.com',
+    'http://localhost:5173',
+    'http://localhost:4173'
+  ];
+  
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  }
+  
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User-Email');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
+  const userEmail = req.headers['x-user-email'] as string || req.body?.userEmail;
+  
+  if (!userEmail) {
+    return res.status(401).json({ error: 'User email required' });
+  }
+
+  try {
+    const userId = await getOrCreateUser(userEmail);
+    const dataType = req.query.type as string;
+
+    switch (req.method) {
+      case 'GET':
+        return handleGet(req, res, userId, dataType);
+      case 'POST':
+        return handlePost(req, res, userId, dataType);
+      case 'PUT':
+        return handlePut(req, res, userId, dataType);
+      case 'DELETE':
+        return handleDelete(req, res, userId, dataType);
+      default:
+        return res.status(405).json({ error: 'Method not allowed' });
+    }
+  } catch (error: any) {
+    console.error('Data API error:', error);
+    return res.status(500).json({ 
+      error: 'Database error', 
+      message: error.message 
+    });
+  }
+}
+
+async function handleGet(req: VercelRequest, res: VercelResponse, userId: string, type: string) {
+  switch (type) {
+    case 'products':
+      const products = await sql`
+        SELECT id, name, sku, buy_price as "buyPrice", sale_price as "salePrice",
+               vendor, reorder_level as "reorderLevel", 
+               low_stock_threshold as "lowStockThreshold", warehouses,
+               track_inventory as "trackInventory", product_type as "productType",
+               linked_to_sku as "linkedToSku", bundle_components as "bundleComponents"
+        FROM products WHERE user_id = ${userId} ORDER BY created_at DESC
+      `;
+      return res.json(products.map(p => ({
+        id: p.id,
+        name: p.name,
+        sku: p.sku,
+        buyPrice: Number(p.buyPrice),
+        salePrice: Number(p.salePrice),
+        vendor: p.vendor,
+        reorderLevel: Number(p.reorderLevel),
+        lowStockThreshold: Number(p.lowStockThreshold),
+        warehouses: p.warehouses || {},
+        trackInventory: p.trackInventory,
+        productType: p.productType || 'simple',
+        linkedToSku: p.linkedToSku || undefined,
+        bundleComponents: p.bundleComponents || undefined
+      })));
+
+    case 'purchase-orders':
+      const pos = await sql`
+        SELECT id, po_number as "poNumber", vendor, date, items,
+               payment_terms as "paymentTerms", warehouse, status, paid,
+               subtotal, tax, total, notes, created_at as "createdAt",
+               updated_at as "updatedAt"
+        FROM purchase_orders WHERE user_id = ${userId} ORDER BY created_at DESC
+      `;
+      return res.json(pos.map(po => ({
+        id: po.id,
+        poNumber: po.poNumber,
+        vendor: po.vendor,
+        date: po.date,
+        items: po.items || [],
+        paymentTerms: po.paymentTerms,
+        warehouse: po.warehouse,
+        status: po.status,
+        paid: po.paid,
+        subtotal: Number(po.subtotal),
+        tax: Number(po.tax),
+        total: Number(po.total),
+        notes: po.notes || undefined
+      })));
+
+    case 'vendors':
+      const vendors = await sql`
+        SELECT id, name, email, phone, address, total_spent as "totalSpent",
+               active_pos as "activePOs"
+        FROM vendors WHERE user_id = ${userId} ORDER BY created_at DESC
+      `;
+      return res.json(vendors.map(v => ({
+        id: v.id,
+        name: v.name,
+        email: v.email,
+        phone: v.phone || '',
+        address: v.address || '',
+        totalSpent: Number(v.totalSpent),
+        activePOs: Number(v.activePOs)
+      })));
+
+    case 'warehouses':
+      const warehouses = await sql`
+        SELECT id, name, location
+        FROM warehouses WHERE user_id = ${userId} ORDER BY created_at DESC
+      `;
+      // Parse location JSON or use as-is
+      return res.json(warehouses.map(w => {
+        let location;
+        try {
+          location = typeof w.location === 'string' ? JSON.parse(w.location) : w.location;
+        } catch {
+          location = { address: '', city: '', state: '', zip: '', country: 'USA' };
+        }
+        return {
+          id: w.id,
+          name: w.name,
+          address: location.address || '',
+          city: location.city || '',
+          state: location.state || '',
+          zip: location.zip || '',
+          country: location.country || 'USA'
+        };
+      }));
+
+    case 'users':
+      const users = await sql`
+        SELECT id, name, email, role, status
+        FROM users WHERE id = ${userId} OR role = 'admin'
+        ORDER BY created_at DESC
+      `;
+      return res.json(users.map(u => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        status: u.status
+      })));
+
+    case 'settings':
+      const settings = await sql`
+        SELECT * FROM user_settings WHERE user_id = ${userId} LIMIT 1
+      `;
+      if (settings.length === 0) {
+        return res.json(null);
+      }
+      const s = settings[0];
+      return res.json({
+        general: {
+          companyName: '',
+          companyLogo: '',
+          websiteUrl: ''
+        },
+        woocommerce: {
+          storeUrl: s.woocommerce_url || '',
+          consumerKey: s.woocommerce_key || '',
+          consumerSecret: s.woocommerce_secret || '',
+          autoSync: s.auto_sync_enabled,
+          syncInterval: 'daily'
+        },
+        email: {
+          provider: s.smtp_host ? 'zoho' : 'ses',
+          fromEmail: '',
+          fromName: '',
+          zohoSmtpHost: s.smtp_host || '',
+          zohoSmtpPort: s.smtp_port || 587,
+          zohoUsername: s.smtp_user || '',
+          zohoPassword: s.smtp_password || ''
+        }
+      });
+
+    case 'adjustments':
+      const adjustments = await sql`
+        SELECT id, product_id as "productId", sku, product_name as "productName",
+               warehouse_id as "warehouseId", warehouse_name as "warehouseName",
+               old_qty as "oldQty", new_qty as "newQty", adjustment, reason,
+               date, user_email as "userEmail"
+        FROM inventory_adjustments WHERE user_id = ${userId}
+        ORDER BY created_at DESC
+      `;
+      return res.json(adjustments.map(a => ({
+        id: a.id,
+        productId: a.productId,
+        sku: a.sku,
+        productName: a.productName,
+        warehouseId: a.warehouseId,
+        warehouseName: a.warehouseName,
+        oldQty: Number(a.oldQty),
+        newQty: Number(a.newQty),
+        adjustment: Number(a.adjustment),
+        reason: a.reason,
+        date: a.date,
+        userEmail: a.userEmail
+      })));
+
+    default:
+      return res.status(400).json({ error: `Unknown data type: ${type}` });
+  }
+}
+
+async function handlePost(req: VercelRequest, res: VercelResponse, userId: string, type: string) {
+  const data = req.body;
+
+  try {
+    switch (type) {
+      case 'products': {
+        // Check for duplicate SKU
+        const existing = await sql`
+          SELECT id FROM products WHERE user_id = ${userId} AND sku = ${data.sku} LIMIT 1
+        `;
+        if (existing.length > 0) {
+          return res.status(409).json({ error: 'Product with this SKU already exists' });
+        }
+
+        const result = await sql`
+          INSERT INTO products (
+            name, sku, buy_price, sale_price, vendor, reorder_level,
+            low_stock_threshold, warehouses, track_inventory, product_type,
+            linked_to_sku, bundle_components, user_id
+          )
+          VALUES (
+            ${data.name}, ${data.sku}, ${data.buyPrice || 0}, ${data.salePrice || 0},
+            ${data.vendor || ''}, ${data.reorderLevel || 0}, ${data.lowStockThreshold || 5},
+            ${JSON.stringify(data.warehouses || {})}::jsonb,
+            ${data.trackInventory !== false}, ${data.productType || 'simple'},
+            ${data.linkedToSku || null},
+            ${data.bundleComponents ? JSON.stringify(data.bundleComponents) : null}::jsonb,
+            ${userId}
+          )
+          RETURNING id
+        `;
+        return res.json({ id: result[0].id, ...data });
+      }
+
+      case 'purchase-orders': {
+        const result = await sql`
+          INSERT INTO purchase_orders (
+            po_number, vendor, date, items, payment_terms, warehouse,
+            status, paid, subtotal, tax, total, notes, user_id
+          )
+          VALUES (
+            ${data.poNumber}, ${data.vendor}, ${data.date},
+            ${JSON.stringify(data.items || [])}::jsonb, ${data.paymentTerms || 'Net 30'},
+            ${data.warehouse}, ${data.status || 'Pending'}, ${data.paid || false},
+            ${data.subtotal || 0}, ${data.tax || 0}, ${data.total || 0},
+            ${data.notes || null}, ${userId}
+          )
+          RETURNING id
+        `;
+        return res.json({ id: result[0].id, ...data });
+      }
+
+      case 'vendors': {
+        const result = await sql`
+          INSERT INTO vendors (name, email, phone, address, user_id)
+          VALUES (${data.name}, ${data.email}, ${data.phone || ''}, ${data.address || ''}, ${userId})
+          RETURNING id
+        `;
+        return res.json({ id: result[0].id, ...data });
+      }
+
+      case 'warehouses': {
+        const location = JSON.stringify({
+          address: data.address || '',
+          city: data.city || '',
+          state: data.state || '',
+          zip: data.zip || '',
+          country: data.country || 'USA'
+        });
+        const result = await sql`
+          INSERT INTO warehouses (name, location, user_id)
+          VALUES (${data.name}, ${location}, ${userId})
+          RETURNING id
+        `;
+        return res.json({ id: result[0].id, ...data });
+      }
+
+      case 'adjustments': {
+        const result = await sql`
+          INSERT INTO inventory_adjustments (
+            product_id, sku, product_name, warehouse_id, warehouse_name,
+            old_qty, new_qty, adjustment, reason, user_email, user_id
+          )
+          VALUES (
+            ${data.productId}, ${data.sku}, ${data.productName},
+            ${data.warehouseId}, ${data.warehouseName},
+            ${data.oldQty}, ${data.newQty}, ${data.adjustment}, ${data.reason},
+            ${data.userEmail || ''}, ${userId}
+          )
+          RETURNING id
+        `;
+        return res.json({ id: result[0].id, ...data });
+      }
+
+      default:
+        return res.status(400).json({ error: `Cannot create ${type}` });
+    }
+  } catch (error: any) {
+    console.error(`Error creating ${type}:`, error);
+    return res.status(500).json({ error: error.message });
+  }
+}
+
+async function handlePut(req: VercelRequest, res: VercelResponse, userId: string, type: string) {
+  const { id, ...updates } = req.body;
+
+  if (!id) {
+    return res.status(400).json({ error: 'ID required for update' });
+  }
+
+  try {
+    switch (type) {
+      case 'products': {
+        const result = await sql`
+          UPDATE products
+          SET name = ${updates.name || null},
+              sku = ${updates.sku || null},
+              buy_price = ${updates.buyPrice !== undefined ? updates.buyPrice : null},
+              sale_price = ${updates.salePrice !== undefined ? updates.salePrice : null},
+              vendor = ${updates.vendor || null},
+              warehouses = ${updates.warehouses ? JSON.stringify(updates.warehouses) : null}::jsonb,
+              track_inventory = ${updates.trackInventory !== undefined ? updates.trackInventory : null},
+              product_type = ${updates.productType || null},
+              updated_at = NOW()
+          WHERE id = ${id} AND user_id = ${userId}
+          RETURNING id
+        `;
+        if (result.length === 0) return res.status(404).json({ error: 'Not found' });
+        return res.json({ success: true, id });
+      }
+
+      case 'purchase-orders': {
+        const result = await sql`
+          UPDATE purchase_orders
+          SET po_number = ${updates.poNumber || null},
+              vendor = ${updates.vendor || null},
+              items = ${updates.items ? JSON.stringify(updates.items) : null}::jsonb,
+              status = ${updates.status || null},
+              paid = ${updates.paid !== undefined ? updates.paid : null},
+              notes = ${updates.notes || null},
+              updated_at = NOW()
+          WHERE id = ${id} AND user_id = ${userId}
+          RETURNING id
+        `;
+        if (result.length === 0) return res.status(404).json({ error: 'Not found' });
+        return res.json({ success: true, id });
+      }
+
+      case 'settings': {
+        await sql`
+          INSERT INTO user_settings (
+            user_id, woocommerce_url, woocommerce_key, woocommerce_secret,
+            smtp_host, smtp_port, smtp_user, smtp_password,
+            auto_sync_enabled, voice_feedback_enabled
+          )
+          VALUES (
+            ${userId},
+            ${updates.woocommerce?.storeUrl || null},
+            ${updates.woocommerce?.consumerKey || null},
+            ${updates.woocommerce?.consumerSecret || null},
+            ${updates.email?.zohoSmtpHost || null},
+            ${updates.email?.zohoSmtpPort || null},
+            ${updates.email?.zohoUsername || null},
+            ${updates.email?.zohoPassword || null},
+            ${updates.woocommerce?.autoSync || false},
+            true
+          )
+          ON CONFLICT (user_id) DO UPDATE SET
+            woocommerce_url = EXCLUDED.woocommerce_url,
+            woocommerce_key = EXCLUDED.woocommerce_key,
+            woocommerce_secret = EXCLUDED.woocommerce_secret,
+            smtp_host = EXCLUDED.smtp_host,
+            smtp_port = EXCLUDED.smtp_port,
+            smtp_user = EXCLUDED.smtp_user,
+            smtp_password = EXCLUDED.smtp_password,
+            auto_sync_enabled = EXCLUDED.auto_sync_enabled,
+            updated_at = NOW()
+        `;
+        return res.json({ success: true });
+      }
+
+      default:
+        return res.status(400).json({ error: `Cannot update ${type}` });
+    }
+  } catch (error: any) {
+    console.error(`Error updating ${type}:`, error);
+    return res.status(500).json({ error: error.message });
+  }
+}
+
+async function handleDelete(req: VercelRequest, res: VercelResponse, userId: string, type: string) {
+  const { id } = req.body;
+
+  if (!id) {
+    return res.status(400).json({ error: 'ID required for deletion' });
+  }
+
+  try {
+    switch (type) {
+      case 'products': {
+        const result = await sql`
+          DELETE FROM products WHERE id = ${id} AND user_id = ${userId} RETURNING id
+        `;
+        if (result.length === 0) return res.status(404).json({ error: 'Not found' });
+        return res.json({ success: true, id });
+      }
+
+      case 'purchase-orders': {
+        const result = await sql`
+          DELETE FROM purchase_orders WHERE id = ${id} AND user_id = ${userId} RETURNING id
+        `;
+        if (result.length === 0) return res.status(404).json({ error: 'Not found' });
+        return res.json({ success: true, id });
+      }
+
+      case 'vendors': {
+        const result = await sql`
+          DELETE FROM vendors WHERE id = ${id} AND user_id = ${userId} RETURNING id
+        `;
+        if (result.length === 0) return res.status(404).json({ error: 'Not found' });
+        return res.json({ success: true, id });
+      }
+
+      case 'warehouses': {
+        const result = await sql`
+          DELETE FROM warehouses WHERE id = ${id} AND user_id = ${userId} RETURNING id
+        `;
+        if (result.length === 0) return res.status(404).json({ error: 'Not found' });
+        return res.json({ success: true, id });
+      }
+
+      default:
+        return res.status(400).json({ error: `Cannot delete ${type}` });
+    }
+  } catch (error: any) {
+    console.error(`Error deleting ${type}:`, error);
+    return res.status(500).json({ error: error.message });
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "ses": {
+    "provider": "ses",
+    "fromEmail": "your-verified-email@yourdomain.com",
+    "fromName": "Woo Inventory Test",
+    "sesRegion": "us-east-1",
+    "sesAccessKeyId": "YOUR_AWS_ACCESS_KEY_ID",
+    "sesSecretAccessKey": "YOUR_AWS_SECRET_ACCESS_KEY"
+  },
+  "zoho": {
+    "provider": "zoho",
+    "fromEmail": "your-email@zoho.com",
+    "fromName": "Woo Inventory Test",
+    "zohoSmtpHost": "smtp.zoho.com",
+    "zohoSmtpPort": 587,
+    "zohoUsername": "your-email@zoho.com",
+    "zohoPassword": "YOUR_ZOHO_PASSWORD_OR_APP_PASSWORD"
+  }
+}

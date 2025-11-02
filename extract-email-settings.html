@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Extract Email Settings for Testing</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 { color: #333; }
+        button {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px;
+        }
+        button:hover { background: #2563eb; }
+        textarea {
+            width: 100%;
+            min-height: 300px;
+            font-family: monospace;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin-top: 10px;
+        }
+        .success { color: #10b981; margin-top: 10px; }
+        .error { color: #ef4444; margin-top: 10px; }
+        .info { background: #f0f9ff; padding: 15px; border-radius: 6px; margin: 20px 0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📧 Extract Email Settings for Testing</h1>
+        <div class="info">
+            <p><strong>Instructions:</strong></p>
+            <ol>
+                <li>Make sure you've configured email settings in the Woo Inventory app (Settings → Email)</li>
+                <li>Click "Extract Settings" below to get your email configuration</li>
+                <li>Copy the JSON output</li>
+                <li>Save it as <code>test-email-config.json</code> in the project root</li>
+                <li>Run the test script: <code>node test-email-integrations.js</code></li>
+            </ol>
+        </div>
+        
+        <button onclick="extractSettings()">Extract Settings</button>
+        <button onclick="copyToClipboard()">Copy to Clipboard</button>
+        <button onclick="downloadConfig()">Download Config File</button>
+        
+        <div id="output"></div>
+        <textarea id="configOutput" readonly placeholder="Email settings will appear here..."></textarea>
+    </div>
+
+    <script>
+        let extractedConfig = null;
+
+        function extractSettings() {
+            try {
+                const settingsJson = localStorage.getItem('inventory_settings');
+                if (!settingsJson) {
+                    document.getElementById('output').innerHTML = 
+                        '<div class="error">❌ No settings found in localStorage. Please configure email settings in the app first.</div>';
+                    return;
+                }
+
+                const settings = JSON.parse(settingsJson);
+                const emailSettings = settings.email;
+
+                if (!emailSettings) {
+                    document.getElementById('output').innerHTML = 
+                        '<div class="error">❌ No email settings found. Please configure email in Settings → Email first.</div>';
+                    return;
+                }
+
+                // Build test config
+                extractedConfig = {
+                    ses: {
+                        provider: 'ses',
+                        fromEmail: emailSettings.fromEmail || '',
+                        fromName: emailSettings.fromName || 'Woo Inventory Test',
+                        sesRegion: emailSettings.sesRegion || 'us-east-1',
+                        sesAccessKeyId: emailSettings.sesAccessKeyId || '',
+                        sesSecretAccessKey: emailSettings.sesSecretAccessKey || ''
+                    },
+                    zoho: {
+                        provider: 'zoho',
+                        fromEmail: emailSettings.fromEmail || '',
+                        fromName: emailSettings.fromName || 'Woo Inventory Test',
+                        zohoSmtpHost: emailSettings.zohoSmtpHost || 'smtp.zoho.com',
+                        zohoSmtpPort: emailSettings.zohoSmtpPort || 587,
+                        zohoUsername: emailSettings.zohoUsername || '',
+                        zohoPassword: emailSettings.zohoPassword || ''
+                    }
+                };
+
+                // Check which provider is configured
+                const activeProvider = emailSettings.provider;
+                const configOutput = JSON.stringify(extractedConfig, null, 2);
+
+                document.getElementById('configOutput').value = configOutput;
+                
+                let statusMsg = '<div class="success">✅ Settings extracted successfully!</div>';
+                statusMsg += `<p><strong>Active Provider:</strong> ${activeProvider === 'ses' ? 'AWS SES' : activeProvider === 'zoho' ? 'Zoho Mail' : 'Not set'}</p>`;
+                
+                if (activeProvider === 'ses') {
+                    const hasCredentials = extractedConfig.ses.sesAccessKeyId && extractedConfig.ses.sesSecretAccessKey;
+                    statusMsg += `<p>AWS SES: ${hasCredentials ? '✅ Credentials found' : '❌ Missing credentials'}</p>`;
+                } else if (activeProvider === 'zoho') {
+                    const hasCredentials = extractedConfig.zoho.zohoUsername && extractedConfig.zoho.zohoPassword;
+                    statusMsg += `<p>Zoho Mail: ${hasCredentials ? '✅ Credentials found' : '❌ Missing credentials'}</p>`;
+                }
+
+                document.getElementById('output').innerHTML = statusMsg;
+            } catch (error) {
+                document.getElementById('output').innerHTML = 
+                    `<div class="error">❌ Error extracting settings: ${error.message}</div>`;
+            }
+        }
+
+        function copyToClipboard() {
+            const textarea = document.getElementById('configOutput');
+            if (!textarea.value) {
+                alert('Please extract settings first!');
+                return;
+            }
+            textarea.select();
+            document.execCommand('copy');
+            alert('✅ Config copied to clipboard!');
+        }
+
+        function downloadConfig() {
+            if (!extractedConfig) {
+                alert('Please extract settings first!');
+                return;
+            }
+
+            const blob = new Blob([JSON.stringify(extractedConfig, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'test-email-config.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // Auto-extract on load
+        window.onload = function() {
+            extractSettings();
+        };
+    </script>
+</body>
+</html>

@@ -358,9 +358,13 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
         }
         
         // Create new user (getOrCreateUser already handles this, but explicit creation for consistency)
+        const userName = data.name || data.email.split('@')[0] || 'user';
+        const userRole = data.role || 'user';
+        const userStatus = data.status || 'active';
+        const tempHash = `temp_hash_${Date.now().toString()}`;
         const result = await sql`
           INSERT INTO users (email, password_hash, name, role, status)
-          VALUES (${data.email}, 'temp_hash_' || ${Date.now().toString()}, ${data.name || data.email.split('@')[0]}, ${data.role || 'user'}, ${data.status || 'active'})
+          VALUES (${data.email}, ${tempHash}, ${userName}, ${userRole}, ${userStatus})
           RETURNING id
         `;
         return res.json({ id: result[0].id, ...data });

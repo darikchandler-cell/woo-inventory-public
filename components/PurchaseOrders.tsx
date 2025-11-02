@@ -226,9 +226,9 @@ export default function PurchaseOrders() {
     setIsSendingEmail(true);
     
     try {
-      const emailConfig = settings?.email;
+      const emailConfig = getEmailSettings(settings);
       
-      if (!emailConfig || !emailConfig.provider) {
+      if (!emailConfig.provider) {
         throw new Error('Email not configured. Please go to Settings → Email Configuration.');
       }
 

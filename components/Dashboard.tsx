@@ -4,6 +4,7 @@ import { WarningIcon, ClipboardIcon, ChartIcon, ProductIcon, DocumentIcon, Trend
 import { toast } from 'sonner';
 import { formatCurrency, formatNumber } from '../utils/formatting';
 import { useCountUp } from '../utils/useCountUp';
+import { getWooCommerceSettings } from '../utils/settingsHelpers';
 
 // WooCommerce Sales icon
 const ShoppingCartIcon = ({ size = 20, color = 'currentColor' }: { size?: number; color?: string }) => (
@@ -79,9 +80,8 @@ export default function Dashboard() {
   const allSales = salesData;
   
   // Check if WooCommerce is configured
-  const wooCommerceConfigured = settings?.woocommerce?.storeUrl && 
-                                 settings?.woocommerce?.consumerKey && 
-                                 settings?.woocommerce?.consumerSecret;
+  const wooConfig = getWooCommerceSettings(settings);
+  const wooCommerceConfigured = wooConfig.storeUrl && wooConfig.consumerKey && wooConfig.consumerSecret;
   
   // Handle sales sync with options for backfilling
   const handleSyncSales = async (daysBack: number = 60, customStart?: Date) => {

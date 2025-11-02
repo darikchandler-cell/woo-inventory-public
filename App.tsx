@@ -15,7 +15,8 @@ import Settings from './components/Settings';
 import Notifications from './components/Notifications';
 import UserProfile from './components/UserProfile';
 import AppTour from './components/AppTour';
-import { getSession, clearSession, refreshSession, SESSION_TIMEOUT } from './utils/storage';
+import { getSession, clearSession, refreshSession } from './utils/storage';
+import { getWooCommerceSettings } from './utils/settingsHelpers';
 import { logDemoInfo } from './utils/resetDemo';
 
 // Separate component to access useData
@@ -107,7 +108,8 @@ function AppContent() {
         }
         
         // Check if WooCommerce is configured
-        if (!settings?.woocommerce?.storeUrl || !settings?.woocommerce?.consumerKey) {
+        const wooConfig = getWooCommerceSettings(settings);
+        if (!wooConfig.storeUrl || !wooConfig.consumerKey) {
           // WooCommerce not configured - skip sync silently
           return;
         }
@@ -139,14 +141,15 @@ function AppContent() {
       
       // Run auto-sync if enabled in settings
       const runAutoSync = async () => {
+        const wooConfig = getWooCommerceSettings(settings);
         // Check if WooCommerce auto-sync is enabled
-        if (!settings?.woocommerce?.autoSync) {
+        if (!wooConfig.autoSync) {
           console.log('Auto-sync is disabled in settings');
           return;
         }
         
         // Check if WooCommerce is configured
-        if (!settings?.woocommerce?.storeUrl || !settings?.woocommerce?.consumerKey || !settings?.woocommerce?.consumerSecret) {
+        if (!wooConfig.storeUrl || !wooConfig.consumerKey || !wooConfig.consumerSecret) {
           console.log('WooCommerce not configured, skipping auto-sync');
           
           // Check if this is first login (no products or vendors yet)

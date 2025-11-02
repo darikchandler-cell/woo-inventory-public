@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
 import { useData } from './DataContext';
+import { getGeneralSettings, getWooCommerceSettings, getEmailSettings } from '../utils/settingsHelpers';
 import { SettingsIcon, GlobeIcon, EmailIcon, UsersIcon, BellIcon, ShieldIcon, SaveIcon, UploadIcon, TrashIcon, PlusIcon, UserIcon, BuildingIcon, RefreshIcon, ClipboardIcon, ProductIcon, CheckIcon, CloseIcon, EditIcon, MoreVerticalIcon } from './Icons';
 import { testEmailConfig } from '../utils/email';
 import { testWooCommerceConnection, diagnoseWooCommerceSetup, getWooCommerceConfig } from '../utils/woocommerce';
@@ -18,7 +19,11 @@ export default function Settings() {
   const { settings, updateSettings, warehouses, addWarehouse, updateWarehouse, deleteWarehouse, users, addUser, updateUser, deleteUser, deletedProducts = [], restoreProduct, inventoryAdjustments = [] } = useData();
   const [activeTab, setActiveTab] = useState('general');
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [logoPreview, setLogoPreview] = useState(settings?.general?.companyLogo || '');
+  const generalSettingsObj = getGeneralSettings(settings);
+  const wooSettingsObj = getWooCommerceSettings(settings);
+  const emailSettingsObj = getEmailSettings(settings);
+
+  const [logoPreview, setLogoPreview] = useState(generalSettingsObj.companyLogo || '');
   const [showAddWarehouse, setShowAddWarehouse] = useState(false);
   const [showInviteUser, setShowInviteUser] = useState(false);
   const [openWarehouseMenuId, setOpenWarehouseMenuId] = useState<string | null>(null);
@@ -36,33 +41,33 @@ export default function Settings() {
   });
 
   const [wooSettings, setWooSettings] = useState({
-    storeUrl: settings?.woocommerce?.storeUrl || '',
-    consumerKey: settings?.woocommerce?.consumerKey || '',
-    consumerSecret: settings?.woocommerce?.consumerSecret || '',
-    autoSync: settings?.woocommerce?.autoSync ?? true,
-    syncInterval: settings?.woocommerce?.syncInterval || 'daily'
+    storeUrl: wooSettingsObj.storeUrl || '',
+    consumerKey: wooSettingsObj.consumerKey || '',
+    consumerSecret: wooSettingsObj.consumerSecret || '',
+    autoSync: wooSettingsObj.autoSync ?? true,
+    syncInterval: wooSettingsObj.syncInterval || 'daily'
   });
 
   const [generalSettings, setGeneralSettings] = useState({
-    companyLogo: settings?.general?.companyLogo || '',
-    companyName: settings?.general?.companyName || '',
-    websiteUrl: settings?.general?.websiteUrl || '',
-    companyAddress: settings?.general?.companyAddress || '',
-    companyCity: settings?.general?.companyCity || '',
-    companyState: settings?.general?.companyState || '',
-    companyZip: settings?.general?.companyZip || '',
-    companyCountry: settings?.general?.companyCountry || '',
-    companyTaxId: settings?.general?.companyTaxId || '',
-    companyEmail: settings?.general?.companyEmail || settings?.email?.fromEmail || '',
+    companyLogo: generalSettingsObj.companyLogo || '',
+    companyName: generalSettingsObj.companyName || '',
+    websiteUrl: generalSettingsObj.websiteUrl || '',
+    companyAddress: generalSettingsObj.companyAddress || '',
+    companyCity: generalSettingsObj.companyCity || '',
+    companyState: generalSettingsObj.companyState || '',
+    companyZip: generalSettingsObj.companyZip || '',
+    companyCountry: generalSettingsObj.companyCountry || '',
+    companyTaxId: generalSettingsObj.companyTaxId || '',
+    companyEmail: generalSettingsObj.companyEmail || emailSettingsObj.fromEmail || '',
     // Deliver To fields removed - now uses warehouse information from PO instead
     // Keeping in state for backward compatibility but not displayed in UI
-    deliverToName: settings?.general?.deliverToName || '',
-    deliverToAddress: settings?.general?.deliverToAddress || '',
-    deliverToCity: settings?.general?.deliverToCity || '',
-    deliverToState: settings?.general?.deliverToState || '',
-    deliverToZip: settings?.general?.deliverToZip || '',
-    deliverToCountry: settings?.general?.deliverToCountry || '',
-    deliverToTaxId: settings?.general?.deliverToTaxId || ''
+    deliverToName: generalSettingsObj.deliverToName || '',
+    deliverToAddress: generalSettingsObj.deliverToAddress || '',
+    deliverToCity: generalSettingsObj.deliverToCity || '',
+    deliverToState: generalSettingsObj.deliverToState || '',
+    deliverToZip: generalSettingsObj.deliverToZip || '',
+    deliverToCountry: generalSettingsObj.deliverToCountry || '',
+    deliverToTaxId: generalSettingsObj.deliverToTaxId || ''
   });
 
   const [emailSettings, setEmailSettings] = useState({

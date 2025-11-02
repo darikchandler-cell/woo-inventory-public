@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Logo from './Logo';
 import { DashboardIcon, ProductIcon, DocumentIcon, BuildingIcon, ChartIcon, SettingsIcon, BellIcon, LogoutIcon, MenuIcon, SearchIcon, WarningIcon, CheckIcon, UserIcon, CloseIcon } from './Icons';
 import { useData } from './DataContext';
+import { getGeneralSettings } from '../utils/settingsHelpers';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -81,7 +82,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
           marginTop: '-20px',
           marginBottom: 0
         }}>
-          <Logo size={32} variant="icon" websiteUrl={settings?.general?.websiteUrl} />
+          <Logo size={32} variant="icon" websiteUrl={getGeneralSettings(settings).websiteUrl} />
           <span className="mobile-brand-name">WOO INVENTORY</span>
         </div>
 
@@ -167,9 +168,9 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                   transition: 'opacity 1s ease-in-out',
                   pointerEvents: showAppLogo ? 'none' : 'auto'
                 }}>
-                  {settings?.general?.companyLogo ? (
+                  {getGeneralSettings(settings).companyLogo ? (
                     <a 
-                      href={settings?.general?.websiteUrl || 'https://backyardlandscapesupply.com'} 
+                      href={getGeneralSettings(settings).websiteUrl || 'https://backyardlandscapesupply.com'} 
                       target="_blank" 
                       rel="noopener noreferrer"
                       style={{ 
@@ -185,7 +186,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                       aria-label="Visit company website"
                     >
                       <img 
-                        src={settings?.general?.companyLogo} 
+                        src={getGeneralSettings(settings).companyLogo} 
                         alt="Company Logo" 
                         style={{ 
                           height: '36px', 
@@ -196,7 +197,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                       />
                     </a>
                   ) : (
-                    <Logo size={36} variant="icon" websiteUrl={settings?.general?.websiteUrl} />
+                    <Logo size={36} variant="icon" websiteUrl={getGeneralSettings(settings).websiteUrl} />
                   )}
                 </div>
                 
@@ -224,11 +225,11 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
             {/* Brand Header - Desktop Only */}
             <div className="brand-header-desktop">
               <span className="brand-name">WOO INVENTORY</span>
-              {settings?.general?.companyLogo && (
+              {getGeneralSettings(settings).companyLogo && (
                 <>
                   <span className="brand-separator">|</span>
                   <a 
-                    href={settings?.general?.websiteUrl || 'https://backyardlandscapesupply.com'} 
+                    href={getGeneralSettings(settings).websiteUrl || 'https://backyardlandscapesupply.com'} 
                     target="_blank" 
                     rel="noopener noreferrer"
                     style={{ 
@@ -244,7 +245,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                     aria-label="Visit company website"
                   >
                     <img 
-                      src={settings?.general?.companyLogo} 
+                      src={getGeneralSettings(settings).companyLogo} 
                       alt="Company Logo" 
                       className="brand-logo"
                       style={{

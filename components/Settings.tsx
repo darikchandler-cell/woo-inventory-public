@@ -843,7 +843,6 @@ export default function Settings() {
                     className="form-input"
                     value={emailSettings.fromEmail || ''}
                     onChange={(e) => setEmailSettings({ ...emailSettings, fromEmail: e.target.value })}
-                    placeholder="noreply@yourcompany.com"
                     required
                   />
                 </div>
@@ -854,7 +853,6 @@ export default function Settings() {
                     className="form-input"
                     value={emailSettings.fromName || ''}
                     onChange={(e) => setEmailSettings({ ...emailSettings, fromName: e.target.value })}
-                    placeholder="Woo Inventory"
                     required
                   />
                 </div>
@@ -898,7 +896,6 @@ export default function Settings() {
                       className="form-input"
                       value={emailSettings.sesAccessKeyId || ''}
                       onChange={(e) => setEmailSettings({ ...emailSettings, sesAccessKeyId: e.target.value })}
-                      placeholder="REDACTED_AWS_ACCESS_KEY_ID"
                       autoComplete="off"
                     />
                     <p style={{ fontSize: '12px', color: '#94a3b8', marginTop: '6px' }}>
@@ -913,7 +910,6 @@ export default function Settings() {
                       className="form-input"
                       value={emailSettings.sesSecretAccessKey || ''}
                       onChange={(e) => setEmailSettings({ ...emailSettings, sesSecretAccessKey: e.target.value })}
-                      placeholder="wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
                       autoComplete="new-password"
                     />
                     <p style={{ fontSize: '12px', color: '#94a3b8', marginTop: '6px' }}>
@@ -944,7 +940,6 @@ export default function Settings() {
                         className="form-input"
                         value={emailSettings.zohoSmtpHost || 'smtp.zoho.com'}
                         onChange={(e) => setEmailSettings({ ...emailSettings, zohoSmtpHost: e.target.value })}
-                        placeholder="smtp.zoho.com"
                       />
                     </div>
                     <div className="form-group">
@@ -967,7 +962,6 @@ export default function Settings() {
                       className="form-input"
                       value={emailSettings.zohoUsername || ''}
                       onChange={(e) => setEmailSettings({ ...emailSettings, zohoUsername: e.target.value })}
-                      placeholder="your-email@zoho.com"
                       autoComplete="email"
                     />
                     <p style={{ fontSize: '12px', color: '#94a3b8', marginTop: '6px', lineHeight: '1.5' }}>
@@ -982,7 +976,6 @@ export default function Settings() {
                       className="form-input"
                       value={emailSettings.zohoPassword || ''}
                       onChange={(e) => setEmailSettings({ ...emailSettings, zohoPassword: e.target.value })}
-                      placeholder="Your Zoho account password"
                       autoComplete="new-password"
                     />
                     <p style={{ fontSize: '12px', color: '#94a3b8', marginTop: '6px' }}>
@@ -1056,7 +1049,6 @@ export default function Settings() {
                   className="form-input"
                   value={wooSettings.storeUrl}
                   onChange={(e) => setWooSettings({ ...wooSettings, storeUrl: e.target.value })}
-                  placeholder="https://yourstore.com"
                 />
               </div>
 
@@ -1068,7 +1060,6 @@ export default function Settings() {
                     className="form-input"
                     value={wooSettings.consumerKey}
                     onChange={(e) => setWooSettings({ ...wooSettings, consumerKey: e.target.value })}
-                    placeholder="ck_..."
                   />
                 </div>
                 <div className="form-group">
@@ -1078,7 +1069,6 @@ export default function Settings() {
                     className="form-input"
                     value={wooSettings.consumerSecret}
                     onChange={(e) => setWooSettings({ ...wooSettings, consumerSecret: e.target.value })}
-                    placeholder="cs_..."
                   />
                 </div>
               </div>
@@ -1175,7 +1165,6 @@ export default function Settings() {
                             className="form-input"
                             value={editingWarehouseData.name}
                             onChange={(e) => setEditingWarehouseData({ ...editingWarehouseData, name: e.target.value })}
-                            placeholder="Main Warehouse"
                           />
                         </div>
                         <div className="form-group">
@@ -1185,7 +1174,6 @@ export default function Settings() {
                             className="form-input"
                             value={editingWarehouseData.address}
                             onChange={(e) => setEditingWarehouseData({ ...editingWarehouseData, address: e.target.value })}
-                            placeholder="123 Main St"
                           />
                         </div>
                       </div>
@@ -1197,7 +1185,6 @@ export default function Settings() {
                             className="form-input"
                             value={editingWarehouseData.city}
                             onChange={(e) => setEditingWarehouseData({ ...editingWarehouseData, city: e.target.value })}
-                            placeholder="City"
                           />
                         </div>
                         <div className="form-group">
@@ -1207,7 +1194,6 @@ export default function Settings() {
                             className="form-input"
                             value={editingWarehouseData.state}
                             onChange={(e) => setEditingWarehouseData({ ...editingWarehouseData, state: e.target.value })}
-                            placeholder="State"
                           />
                         </div>
                         <div className="form-group">
@@ -1217,7 +1203,6 @@ export default function Settings() {
                             className="form-input"
                             value={editingWarehouseData.zip}
                             onChange={(e) => setEditingWarehouseData({ ...editingWarehouseData, zip: e.target.value })}
-                            placeholder="12345"
                           />
                         </div>
                       </div>
@@ -1333,7 +1318,6 @@ export default function Settings() {
                             value={editingUserData.name}
                             onChange={(e) => setEditingUserData({ ...editingUserData, name: e.target.value })}
                             style={{ fontSize: '13px', padding: '6px 10px', minWidth: '150px' }}
-                            placeholder="Name"
                           />
                         ) : (
                           <strong>{user.name}</strong>
@@ -1347,7 +1331,6 @@ export default function Settings() {
                             value={editingUserData.email}
                             onChange={(e) => setEditingUserData({ ...editingUserData, email: e.target.value })}
                             style={{ fontSize: '13px', padding: '6px 10px', minWidth: '200px' }}
-                            placeholder="Email"
                           />
                         ) : (
                           user.email
@@ -1437,7 +1420,6 @@ export default function Settings() {
                             value={editingUserData.name}
                             onChange={(e) => setEditingUserData({ ...editingUserData, name: e.target.value })}
                             style={{ fontSize: '12px', padding: '6px 10px' }}
-                            placeholder="Name"
                           />
                           <input
                             type="email"
@@ -1445,7 +1427,6 @@ export default function Settings() {
                             value={editingUserData.email}
                             onChange={(e) => setEditingUserData({ ...editingUserData, email: e.target.value })}
                             style={{ fontSize: '12px', padding: '6px 10px' }}
-                            placeholder="Email"
                           />
                         </div>
                       ) : (
@@ -1547,7 +1528,6 @@ export default function Settings() {
                 <input
                   type="text"
                   className="form-input"
-                  placeholder="e.g. Main Warehouse"
                   value={warehouseForm.name}
                   onChange={(e) => setWarehouseForm({...warehouseForm, name: e.target.value})}
                 />
@@ -1558,7 +1538,6 @@ export default function Settings() {
                 <input
                   type="text"
                   className="form-input"
-                  placeholder="Street address"
                   value={warehouseForm.address}
                   onChange={(e) => setWarehouseForm({...warehouseForm, address: e.target.value})}
                 />
@@ -1570,7 +1549,6 @@ export default function Settings() {
                   <input
                     type="text"
                     className="form-input"
-                    placeholder="City"
                     value={warehouseForm.city}
                     onChange={(e) => setWarehouseForm({...warehouseForm, city: e.target.value})}
                   />
@@ -1580,7 +1558,6 @@ export default function Settings() {
                   <input
                     type="text"
                     className="form-input"
-                    placeholder="State"
                     value={warehouseForm.state}
                     onChange={(e) => setWarehouseForm({...warehouseForm, state: e.target.value})}
                   />
@@ -1593,7 +1570,6 @@ export default function Settings() {
                   <input
                     type="text"
                     className="form-input"
-                    placeholder="ZIP"
                     value={warehouseForm.zip}
                     onChange={(e) => setWarehouseForm({...warehouseForm, zip: e.target.value})}
                   />
@@ -1638,7 +1614,6 @@ export default function Settings() {
                 <input
                   type="text"
                   className="form-input"
-                  placeholder="John Doe"
                   value={userForm.name}
                   onChange={(e) => setUserForm({...userForm, name: e.target.value})}
                 />
@@ -1649,7 +1624,6 @@ export default function Settings() {
                 <input
                   type="email"
                   className="form-input"
-                  placeholder="john@example.com"
                   value={userForm.email}
                   onChange={(e) => setUserForm({...userForm, email: e.target.value})}
                 />

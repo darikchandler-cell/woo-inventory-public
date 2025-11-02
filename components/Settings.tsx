@@ -117,18 +117,48 @@ export default function Settings() {
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        toast.error('Logo file size must be less than 2MB');
-        return;
+      processLogoFile(file);
+    }
+  };
+
+  const processLogoFile = (file: File) => {
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('Logo file size must be less than 2MB');
+      return;
+    }
+    
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64String = reader.result as string;
+      setLogoPreview(base64String);
+      setGeneralSettings({ ...generalSettings, companyLogo: base64String });
+      toast.success('Logo uploaded successfully');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    
+    const files = e.dataTransfer.files;
+    if (files && files.length > 0) {
+      const file = files[0];
+      if (file.type.startsWith('image/')) {
+        processLogoFile(file);
+      } else {
+        toast.error('Please upload an image file (PNG, JPG, or SVG)');
       }
-      
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64String = reader.result as string;
-        setLogoPreview(base64String);
-        setGeneralSettings({ ...generalSettings, companyLogo: base64String });
-      };
-      reader.readAsDataURL(file);
     }
   };
 
@@ -138,6 +168,7 @@ export default function Settings() {
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
+    toast.success('Logo removed');
   };
 
   const handleSaveGeneralSettings = () => {
@@ -550,7 +581,7 @@ export default function Settings() {
               <div className="form-group" style={{ marginBottom: '24px' }}>
                 <label className="form-label">Company Logo</label>
                 <p style={{ fontSize: '13px', color: '#94a3b8', marginBottom: '12px' }}>
-                  Upload your company logo (Max 2MB, PNG, JPG, or SVG)
+                  Upload your company logo (Max 2MB, PNG, JPG, or SVG). Drag and drop or click to upload.
                 </p>
                 
                 <input
@@ -562,15 +593,32 @@ export default function Settings() {
                 />
 
                 {logoPreview ? (
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '16px',
-                    padding: '16px',
-                    background: 'rgba(15, 23, 42, 0.5)',
-                    borderRadius: '8px',
-                    border: '1px solid rgba(148, 163, 184, 0.2)'
-                  }}>
+                  <div
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '16px',
+                      padding: '16px',
+                      background: 'rgba(15, 23, 42, 0.5)',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(148, 163, 184, 0.2)',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease'
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.borderColor = 'rgba(59, 130, 246, 0.5)';
+                      e.currentTarget.style.background = 'rgba(15, 23, 42, 0.6)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.borderColor = 'rgba(148, 163, 184, 0.2)';
+                      e.currentTarget.style.background = 'rgba(15, 23, 42, 0.5)';
+                    }}
+                    onClick={() => fileInputRef.current?.click()}
+                    title="Drag a new logo here or click to change"
+                  >
                     <img
                       src={logoPreview}
                       alt="Company Logo"
@@ -582,16 +630,20 @@ export default function Settings() {
                         background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.8) 0%, rgba(51, 65, 85, 0.8) 100%)',
                         border: '1px solid rgba(148, 163, 184, 0.2)',
                         padding: '8px',
-                        backdropFilter: 'blur(10px)'
+                        backdropFilter: 'blur(10px)',
+                        pointerEvents: 'none'
                       }}
                     />
                     <div style={{ flex: 1 }}>
                       <p style={{ fontSize: '14px', color: '#f1f5f9', marginBottom: '4px' }}>Logo uploaded</p>
-                      <p style={{ fontSize: '12px', color: '#94a3b8' }}>Click remove to change logo</p>
+                      <p style={{ fontSize: '12px', color: '#94a3b8' }}>Drag a new logo here or click to change</p>
                     </div>
                     <button
                       className="btn btn-secondary"
-                      onClick={handleRemoveLogo}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRemoveLogo();
+                      }}
                       style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
                     >
                       <TrashIcon size={16} />
@@ -599,14 +651,44 @@ export default function Settings() {
                     </button>
                   </div>
                 ) : (
-                  <button
-                    className="btn btn-secondary"
+                  <div
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
                     onClick={() => fileInputRef.current?.click()}
-                    style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '12px',
+                      padding: '32px',
+                      border: '2px dashed rgba(148, 163, 184, 0.3)',
+                      borderRadius: '12px',
+                      background: 'rgba(15, 23, 42, 0.3)',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease',
+                      borderColor: 'rgba(148, 163, 184, 0.3)'
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.borderColor = 'rgba(59, 130, 246, 0.5)';
+                      e.currentTarget.style.background = 'rgba(15, 23, 42, 0.5)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.borderColor = 'rgba(148, 163, 184, 0.3)';
+                      e.currentTarget.style.background = 'rgba(15, 23, 42, 0.3)';
+                    }}
                   >
-                    <UploadIcon size={16} />
-                    Upload Logo
-                  </button>
+                    <UploadIcon size={32} />
+                    <div style={{ textAlign: 'center' }}>
+                      <p style={{ fontSize: '14px', color: '#f1f5f9', marginBottom: '4px', fontWeight: '500' }}>
+                        Drag and drop your logo here
+                      </p>
+                      <p style={{ fontSize: '12px', color: '#94a3b8' }}>
+                        or click to browse
+                      </p>
+                    </div>
+                  </div>
                 )}
               </div>
 

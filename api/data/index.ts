@@ -348,6 +348,24 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
         return res.json({ id: result[0].id, ...data });
       }
 
+      case 'users': {
+        // Check if user already exists by email
+        const existing = await sql`
+          SELECT id FROM users WHERE email = ${data.email} LIMIT 1
+        `;
+        if (existing.length > 0) {
+          return res.json({ id: existing[0].id, ...data });
+        }
+        
+        // Create new user (getOrCreateUser already handles this, but explicit creation for consistency)
+        const result = await sql`
+          INSERT INTO users (email, password_hash, name, role, status)
+          VALUES (${data.email}, 'temp_hash_' || ${Date.now().toString()}, ${data.name || data.email.split('@')[0]}, ${data.role || 'user'}, ${data.status || 'active'})
+          RETURNING id
+        `;
+        return res.json({ id: result[0].id, ...data });
+      }
+
       default:
         return res.status(400).json({ error: `Cannot create ${type}` });
     }

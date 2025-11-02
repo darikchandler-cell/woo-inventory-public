@@ -30,17 +30,38 @@ export interface EmailData {
  */
 export async function sendEmail(config: EmailConfig, emailData: EmailData): Promise<{ success: boolean; message: string; error?: string }> {
   try {
-    if (config.provider === 'ses') {
-      return await sendViaSES(config, emailData);
-    } else if (config.provider === 'zoho') {
-      return await sendViaZoho(config, emailData);
-    } else {
-      return {
-        success: false,
-        message: 'Invalid email provider',
-        error: 'Provider must be either "ses" or "zoho"'
-      };
+    // Always use API endpoint instead of direct SDK calls
+    const isProduction = typeof window !== 'undefined' && 
+      window.location.hostname !== 'localhost' && 
+      window.location.hostname !== '127.0.0.1';
+    
+    const apiUrl = isProduction 
+      ? '/api/send-email'
+      : (import.meta.env.VITE_PROXY_URL?.replace('/api/woocommerce-proxy', '/api/send-email') || 'http://localhost:3000/api/send-email');
+    
+    console.log('Sending email via API:', apiUrl);
+    
+    const response = await fetch(apiUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        config,
+        emailData
+      })
+    });
+    
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: response.statusText }));
+      throw new Error(error.error || `HTTP ${response.status}: ${response.statusText}`);
     }
+    
+    const result = await response.json();
+    return {
+      success: true,
+      message: result.message || 'Email sent successfully'
+    };
   } catch (error) {
     console.error('Email send error:', error);
     return {

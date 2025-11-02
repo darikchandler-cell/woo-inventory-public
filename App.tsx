@@ -25,7 +25,7 @@ function AppContent() {
     return getSession() !== null;
   });
   const [currentPage, setCurrentPage] = useState('dashboard');
-  const { syncFromWooCommerce, lastSyncTime, checkBackendStatus, settings, setCurrentUser, users } = useData();
+  const { syncFromWooCommerce, lastSyncTime, checkBackendStatus, settings, setCurrentUser, users, addUser } = useData();
   const [hasInitialSync, setHasInitialSync] = useState(false);
   const [showTour, setShowTour] = useState(false);
 
@@ -297,10 +297,35 @@ function AppContent() {
         setSession(token, keepSignedIn); // Save session to localStorage
       });
       
-      // Find and set the current user
-      const user = users.find(u => u.email?.toLowerCase() === normalizedEmail.toLowerCase()) || users[0];
-      if (user) {
-        setCurrentUser(user);
+      // Find existing user or create new user in database
+      const existingUser = users.find(u => u.email?.toLowerCase() === normalizedEmail.toLowerCase());
+      
+      if (existingUser) {
+        setCurrentUser(existingUser);
+      } else {
+        // Create user in database if using database, otherwise create in memory
+        const newUser = {
+          name: registeredUser?.fullName || normalizedEmail.split('@')[0],
+          email: normalizedEmail,
+          role: isAdminLogin ? 'Administrator' : 'user',
+          status: 'active' as const
+        };
+        
+        // Create user in database (getOrCreateUser will handle it on first API call)
+        // But we also create it explicitly here to ensure it exists
+        // Set user in memory immediately for UI
+        const tempUser = {
+          id: Date.now().toString(),
+          ...newUser
+        };
+        setCurrentUser(tempUser);
+        
+        // Create user in database asynchronously
+        // This ensures the user exists in Neon even if no data operations happen yet
+        addUser(newUser).catch((err) => {
+          console.warn('Failed to create user in database:', err);
+          // User will still be created via getOrCreateUser on first API call
+        });
       }
       
       setIsAuthenticated(true);

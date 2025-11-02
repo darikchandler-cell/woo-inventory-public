@@ -221,9 +221,24 @@ export async function testEmailConfig(config: EmailConfig): Promise<{ success: b
 
   // Use API endpoint instead of local stub implementation
   try {
-    const apiUrl = import.meta.env.VITE_PROXY_URL 
-      ? import.meta.env.VITE_PROXY_URL.replace('/api/woocommerce-proxy', '/api/send-email')
-      : 'http://localhost:3002/api/send-email';
+    // Determine if we're in production
+    const isProduction = typeof window !== 'undefined' && 
+      window.location.hostname !== 'localhost' && 
+      window.location.hostname !== '127.0.0.1';
+    
+    // In production, always use relative URL
+    // In development, use VITE_PROXY_URL if set, otherwise localhost
+    let apiUrl: string;
+    if (isProduction) {
+      apiUrl = '/api/send-email';
+    } else {
+      const envUrl = import.meta.env.VITE_PROXY_URL;
+      if (envUrl && envUrl.includes('/api/woocommerce-proxy')) {
+        apiUrl = envUrl.replace('/api/woocommerce-proxy', '/api/send-email');
+      } else {
+        apiUrl = 'http://localhost:3002/api/send-email';
+      }
+    }
     
     const fallbackApiUrl = '/api/send-email';
 

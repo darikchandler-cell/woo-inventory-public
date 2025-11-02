@@ -29,9 +29,54 @@ function getProxyErrorMessage(): string {
   return 'Make sure backend is running: cd backend && npm start';
 }
 
+/**
+ * Get health check URL from proxy URL
+ * Handles both relative (/api/woocommerce-proxy) and absolute (http://localhost:3002/api/woocommerce-proxy) URLs
+ */
+function getHealthUrl(proxyUrl: string): string {
+  // In production, always use relative /api/health
+  if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+    return '/api/health';
+  }
+  
+  // For development, replace /api/woocommerce-proxy with /health
+  // This works for both relative and absolute URLs
+  if (proxyUrl.includes('/api/woocommerce-proxy')) {
+    return proxyUrl.replace('/api/woocommerce-proxy', '/health');
+  }
+  
+  // Fallback: if proxyUrl doesn't contain the expected pattern, construct it
+  // For absolute URLs like http://localhost:3002/api/woocommerce-proxy
+  return proxyUrl.replace('/api/woocommerce-proxy', '/health');
+}
+
+/**
+ * Get proxy URL - ensures production always uses relative URLs
+ * Even if VITE_PROXY_URL is set incorrectly, production detection takes precedence
+ */
+function getProxyUrl(): string {
+  // Always check production environment first
+  const isProduction = typeof window !== 'undefined' && 
+    window.location.hostname !== 'localhost' && 
+    window.location.hostname !== '127.0.0.1';
+  
+  if (isProduction) {
+    // In production, always use relative URL, ignore VITE_PROXY_URL if it points to localhost
+    const envUrl = typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL;
+    if (envUrl && !envUrl.includes('localhost') && !envUrl.includes('127.0.0.1')) {
+      // Only use env URL if it's not localhost (e.g., custom domain)
+      return envUrl;
+    }
+    return '/api/woocommerce-proxy';
+  }
+  
+  // In development, prefer VITE_PROXY_URL or fallback to localhost
+  return (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL) || getApiUrl();
+}
+
 // Proxy server configuration
 const USE_PROXY = true; // Set to false only for testing (will fail with CORS)
-const PROXY_URL = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL) || getApiUrl();
+const PROXY_URL = getProxyUrl();
 const DEBUG_MODE = false; // Set to true for detailed logging (enable during testing)
 
 // Helper to log debug messages
@@ -332,7 +377,7 @@ export async function testWooCommerceConnection(
     // First check if proxy is reachable (if using proxy)
     if (USE_PROXY) {
       try {
-        const healthCheck = await fetch(PROXY_URL.replace('/api/woocommerce-proxy', '/health'), {
+        const healthCheck = await fetch(getHealthUrl(PROXY_URL), {
           method: 'GET'
         });
         
@@ -511,7 +556,7 @@ export async function diagnoseWooCommerceSetup(): Promise<{
   }
 
   try {
-    const healthUrl = PROXY_URL.replace('/api/woocommerce-proxy', '/health');
+    const healthUrl = getHealthUrl(PROXY_URL);
     console.log('🔍 Checking proxy health at:', healthUrl);
     
     const response = await fetch(healthUrl, {

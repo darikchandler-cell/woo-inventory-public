@@ -875,8 +875,16 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   const checkBackendStatus = async (): Promise<boolean> => {
     try {
       setBackendStatus('checking');
-      const proxyUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL) || 'http://localhost:3002/api/woocommerce-proxy';
-      const healthUrl = proxyUrl.replace('/api/woocommerce-proxy', '/health');
+      const proxyUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL) || 
+        (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1'
+          ? '/api/woocommerce-proxy'
+          : 'http://localhost:3002/api/woocommerce-proxy');
+      
+      // In production, always use /api/health
+      // In development, replace /api/woocommerce-proxy with /health
+      const healthUrl = (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1')
+        ? '/api/health'
+        : proxyUrl.replace('/api/woocommerce-proxy', '/health');
       
       const response = await fetch(healthUrl, {
         method: 'GET',

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { useData } from './DataContext';
-import { UploadIcon, PlusIcon, EmailIcon, DocumentIcon, InfoIcon, CheckIcon, EditIcon, TrashIcon, ClipboardIcon, SearchIcon, CloseIcon } from './Icons';
+import { UploadIcon, PlusIcon, EmailIcon, DocumentIcon, CheckIcon, EditIcon, TrashIcon, ClipboardIcon, SearchIcon, CloseIcon } from './Icons';
 // PDF generation moved to utils/pdf.ts - imports handled there
 import { speakPOEmailSuccess, speakPOEmailFailure } from '../utils/audio';
-import { formatCurrency, formatNumber } from '../utils/formatting';
+import { formatCurrency } from '../utils/formatting';
 
 export default function PurchaseOrders() {
   const { 
@@ -260,10 +260,25 @@ export default function PurchaseOrders() {
         </div>
       `;
 
+      // Determine if we're in production
+      const isProduction = typeof window !== 'undefined' && 
+        window.location.hostname !== 'localhost' && 
+        window.location.hostname !== '127.0.0.1';
+      
       // Determine API URL (use backend proxy in dev, Vercel API in prod)
-      const apiUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL) 
-        ? import.meta.env.VITE_PROXY_URL.replace('/api/woocommerce-proxy', '/api/send-email')
-        : 'http://localhost:3002/api/send-email';
+      let apiUrl: string;
+      if (isProduction) {
+        // In production, always use relative URL
+        apiUrl = '/api/send-email';
+      } else {
+        // In development, use VITE_PROXY_URL if set, otherwise localhost
+        const envUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL);
+        if (envUrl && envUrl.includes('/api/woocommerce-proxy')) {
+          apiUrl = envUrl.replace('/api/woocommerce-proxy', '/api/send-email');
+        } else {
+          apiUrl = 'http://localhost:3002/api/send-email';
+        }
+      }
       
       // Try Vercel API endpoint if backend proxy doesn't work
       const fallbackApiUrl = '/api/send-email';

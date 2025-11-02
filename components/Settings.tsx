@@ -596,11 +596,16 @@ export default function Settings() {
                 />
 
                 {logoPreview ? (
-                  <label
-                    htmlFor="logo-file-input"
+                  <div
                     onDragOver={handleDragOver}
                     onDragLeave={handleDragLeave}
                     onDrop={handleDrop}
+                    onClick={(e) => {
+                      // Only trigger file picker if clicking on the area, not the button
+                      if ((e.target as HTMLElement).tagName !== 'BUTTON' && !(e.target as HTMLElement).closest('button')) {
+                        fileInputRef.current?.click();
+                      }
+                    }}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -642,6 +647,7 @@ export default function Settings() {
                       <p style={{ fontSize: '12px', color: '#94a3b8' }}>Drag a new logo here or click to change</p>
                     </div>
                     <button
+                      type="button"
                       className="btn btn-secondary"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -652,13 +658,13 @@ export default function Settings() {
                       <TrashIcon size={16} />
                       Remove
                     </button>
-                  </label>
+                  </div>
                 ) : (
-                  <label
-                    htmlFor="logo-file-input"
+                  <div
                     onDragOver={handleDragOver}
                     onDragLeave={handleDragLeave}
                     onDrop={handleDrop}
+                    onClick={() => fileInputRef.current?.click()}
                     style={{
                       display: 'flex',
                       flexDirection: 'column',
@@ -691,7 +697,7 @@ export default function Settings() {
                         or click to browse
                       </p>
                     </div>
-                  </label>
+                  </div>
                 )}
               </div>
 

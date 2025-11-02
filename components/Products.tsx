@@ -17,11 +17,13 @@ export default function Products() {
     deleteProduct, 
     adjustInventory, 
     searchQuery,
+    setSearchQuery,
     syncFromWooCommerce,
     syncSalesFromWooCommerce,
     isSyncing,
     lastSyncTime,
-    getProductInventory
+    getProductInventory,
+    getProductSales
   } = useData();
   
   const [showAdjustModal, setShowAdjustModal] = useState(false);
@@ -49,12 +51,22 @@ export default function Products() {
     reorderLevel: '5',
     lowStockThreshold: '5',
     initialQty: '0',
-    warehouse: warehouses[0]?.id || '1',
+    warehouse: '',
     trackInventory: true,
     productType: 'simple' as 'simple' | 'linked' | 'bundle',
     linkedToSku: '',
     bundleComponents: [] as Array<{ sku: string; quantity: number }>
   });
+
+  // Update addForm warehouse when warehouses change
+  useEffect(() => {
+    if (warehouses.length > 0 && !addForm.warehouse) {
+      setAddForm(prev => ({
+        ...prev,
+        warehouse: warehouses[0].id
+      }));
+    }
+  }, [warehouses, addForm.warehouse]);
 
   // Edit Product Form State
   const [editForm, setEditForm] = useState({
@@ -73,10 +85,20 @@ export default function Products() {
 
   // Adjust Inventory Form State
   const [adjustForm, setAdjustForm] = useState({
-    warehouse: warehouses[0]?.id || '1',
+    warehouse: '',
     quantity: '',
     reason: ''
   });
+
+  // Update adjustForm warehouse when warehouses change
+  useEffect(() => {
+    if (warehouses.length > 0 && !adjustForm.warehouse) {
+      setAdjustForm(prev => ({
+        ...prev,
+        warehouse: warehouses[0].id
+      }));
+    }
+  }, [warehouses, adjustForm.warehouse]);
 
   // Close menu when clicking outside
   useEffect(() => {
@@ -92,6 +114,15 @@ export default function Products() {
     }
   }, [openMenuId]);
 
+  // Debug: Log current state on mount
+  useEffect(() => {
+    console.log('🔍 Products component mounted:');
+    console.log(`  - Total products: ${products.length}`);
+    console.log(`  - Search query: "${searchQuery}"`);
+    console.log(`  - Vendor filter: "${vendorFilter}"`);
+    console.log(`  - Mobile search: "${mobileSearchQuery}"`);
+  }, []);
+
   // Calculate total on hand for a product
   const getTotalOnHand = (product: any) => {
     const inventory = getProductInventory(product);
@@ -99,6 +130,15 @@ export default function Products() {
       return inventory;
     }
     return Object.values(inventory).reduce((sum: number, qty: any) => sum + (qty || 0), 0);
+  };
+
+  // Clear all filters
+  const clearAllFilters = () => {
+    console.log('🧹 Clearing all filters...');
+    setSearchQuery('');
+    setMobileSearchQuery('');
+    setVendorFilter('all');
+    console.log('✅ All filters cleared');
   };
 
   // Get status for a product
@@ -135,25 +175,36 @@ export default function Products() {
 
   // Filter and sort products
   const filteredAndSortedProducts = useMemo(() => {
+    console.log(`🔍 Products filtering debug:`);
+    console.log(`  - Total products: ${products.length}`);
+    console.log(`  - Search query: "${searchQuery}"`);
+    console.log(`  - Mobile search query: "${mobileSearchQuery}"`);
+    console.log(`  - Vendor filter: "${vendorFilter}"`);
+    
     let filtered = products.filter(product => {
       // Search filter - use mobile search if present, otherwise desktop search
       const activeSearch = mobileSearchQuery || searchQuery;
       if (activeSearch) {
         const search = activeSearch.toLowerCase();
-        if (!product.name.toLowerCase().includes(search) &&
-            !product.sku.toLowerCase().includes(search) &&
-            !product.vendor.toLowerCase().includes(search)) {
+        const matchesSearch = product.name.toLowerCase().includes(search) ||
+                             product.sku.toLowerCase().includes(search) ||
+                             product.vendor.toLowerCase().includes(search);
+        if (!matchesSearch) {
+          console.log(`  - Filtered out by search: ${product.name}`);
           return false;
         }
       }
       
       // Vendor filter
       if (vendorFilter !== 'all' && product.vendor !== vendorFilter) {
+        console.log(`  - Filtered out by vendor: ${product.name} (vendor: ${product.vendor})`);
         return false;
       }
       
       return true;
     });
+    
+    console.log(`  - Filtered products: ${filtered.length}`);
 
     // Sort
     filtered.sort((a, b) => {
@@ -544,8 +595,15 @@ export default function Products() {
 
   // Handle Adjust Inventory
   const handleAdjustInventory = () => {
-    if (!selectedProduct || !adjustForm.quantity || !adjustForm.reason) {
+    if (!selectedProduct || !adjustForm.quantity || !adjustForm.reason || !adjustForm.warehouse) {
       toast.error('Please fill in all fields');
+      return;
+    }
+    
+    if (warehouses.length === 0) {
+      toast.error('No warehouses available', {
+        description: 'Please add a warehouse first before adjusting inventory.'
+      });
       return;
     }
 
@@ -582,7 +640,7 @@ export default function Products() {
     setShowAdjustModal(false);
     setSelectedProduct(null);
     setAdjustForm({
-      warehouse: warehouses[0]?.id || '1',
+      warehouse: warehouses.length > 0 ? warehouses[0].id : '',
       quantity: '',
       reason: ''
     });
@@ -609,8 +667,15 @@ export default function Products() {
 
   // Open Adjust Modal
   const openAdjustModal = (product: any) => {
+    if (warehouses.length === 0) {
+      toast.error('No warehouses available', {
+        description: 'Please add a warehouse first before adjusting inventory.'
+      });
+      return;
+    }
+    
     setSelectedProduct(product);
-    const firstWarehouse = warehouses[0]?.id || '1';
+    const firstWarehouse = warehouses[0].id;
     const inventory = getProductInventory(product, firstWarehouse);
     const currentQty = typeof inventory === 'number' ? inventory : (inventory[firstWarehouse] || 0);
     setAdjustForm({
@@ -692,6 +757,16 @@ export default function Products() {
           >
             <RefreshIcon size={16} style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }} />
             Sync
+          </button>
+          
+          <button 
+            className="btn btn-secondary" 
+            style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+            onClick={clearAllFilters}
+            title="Clear all filters and show all products"
+          >
+            <CloseIcon size={16} />
+            Clear Filters
           </button>
           
           <button 
@@ -978,13 +1053,20 @@ export default function Products() {
                           Sale: <span style={{ color: '#60a5fa', fontWeight: 500 }}>{formatCurrency(product.salePrice)}</span>
                         </span>
                         <span style={{ color: '#475569' }}>•</span>
-                        <span style={{ color: '#94a3b8', fontWeight: 300 }}>
-                          Units: <span style={{ color: '#a78bfa', fontWeight: 500 }}>{formatNumber(Object.values(product.inventory || {}).reduce((sum: number, qty: number) => sum + qty, 0))}</span>
-                        </span>
-                        <span style={{ color: '#475569' }}>•</span>
-                        <span style={{ color: '#94a3b8', fontWeight: 300 }}>
-                          Sales: <span style={{ color: '#fbbf24', fontWeight: 500 }}>{formatCurrency(Object.values(product.inventory || {}).reduce((sum: number, qty: number) => sum + qty, 0) * product.salePrice)}</span>
-                        </span>
+                        {(() => {
+                          const sales = getProductSales(product);
+                          return (
+                            <>
+                              <span style={{ color: '#94a3b8', fontWeight: 300 }}>
+                                Sold: <span style={{ color: '#a78bfa', fontWeight: 500 }}>{formatNumber(sales.quantity)}</span>
+                              </span>
+                              <span style={{ color: '#475569' }}>•</span>
+                              <span style={{ color: '#94a3b8', fontWeight: 300 }}>
+                                Revenue: <span style={{ color: '#fbbf24', fontWeight: 500 }}>{formatCurrency(sales.revenue)}</span>
+                              </span>
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
                   </td>
@@ -1991,7 +2073,7 @@ export default function Products() {
                     textTransform: 'uppercase',
                     letterSpacing: '0.5px'
                   }}>
-                    Total Units
+                    Units On Hand
                   </div>
                   <div style={{ 
                     color: '#3b82f6', 
@@ -2015,7 +2097,62 @@ export default function Products() {
                     textTransform: 'uppercase',
                     letterSpacing: '0.5px'
                   }}>
-                    Total Revenue
+                    Units Sold
+                  </div>
+                  <div style={{ 
+                    color: '#a78bfa', 
+                    fontSize: '24px',
+                    fontWeight: '600'
+                  }}>
+                    {formatNumber(getProductSales(selectedProduct).quantity)}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ 
+                display: 'grid', 
+                gridTemplateColumns: '1fr 1fr',
+                gap: '16px',
+                marginTop: '16px'
+              }}>
+                <div style={{
+                  background: 'rgba(30, 41, 59, 0.6)',
+                  border: '1px solid rgba(148, 163, 184, 0.2)',
+                  borderRadius: '10px',
+                  padding: '16px'
+                }}>
+                  <div style={{ 
+                    color: '#94a3b8', 
+                    fontSize: '12px',
+                    marginBottom: '8px',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.5px'
+                  }}>
+                    Sales Revenue
+                  </div>
+                  <div style={{ 
+                    color: '#fbbf24', 
+                    fontSize: '24px',
+                    fontWeight: '600'
+                  }}>
+                    {formatCurrency(getProductSales(selectedProduct).revenue)}
+                  </div>
+                </div>
+
+                <div style={{
+                  background: 'rgba(30, 41, 59, 0.6)',
+                  border: '1px solid rgba(148, 163, 184, 0.2)',
+                  borderRadius: '10px',
+                  padding: '16px'
+                }}>
+                  <div style={{ 
+                    color: '#94a3b8', 
+                    fontSize: '12px',
+                    marginBottom: '8px',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.5px'
+                  }}>
+                    Potential Revenue
                   </div>
                   <div style={{ 
                     color: '#8b5cf6', 

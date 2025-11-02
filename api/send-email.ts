@@ -22,11 +22,20 @@ interface EmailConfig {
   zohoPassword?: string;
 }
 
+interface EmailAttachment {
+  filename: string;
+  content: string; // base64 encoded
+  contentType?: string;
+}
+
 interface EmailData {
-  to: string;
+  to: string | string[];
+  cc?: string | string[];
+  bcc?: string | string[];
   subject: string;
   htmlBody: string;
   textBody?: string;
+  attachments?: EmailAttachment[];
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -56,7 +65,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    console.log(`📧 Sending email via ${config.provider} to: ${emailData.to}`);
+    // Support CC and BCC (can be string or array)
+    if (emailData.cc && typeof emailData.cc === 'string') {
+      emailData.cc = [emailData.cc];
+    }
+    if (emailData.bcc && typeof emailData.bcc === 'string') {
+      emailData.bcc = [emailData.bcc];
+    }
+
+    const toEmails = Array.isArray(emailData.to) ? emailData.to.join(', ') : emailData.to;
+    const ccEmails = emailData.cc ? (Array.isArray(emailData.cc) ? emailData.cc.join(', ') : emailData.cc) : '';
+    console.log(`Sending email via ${config.provider} to: ${toEmails}${ccEmails ? `, CC: ${ccEmails}` : ''}`);
 
     let result;
     if (config.provider === 'ses') {
@@ -71,10 +90,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
+    // Clean emojis from result message/error before sending to frontend
+    if (result.message) {
+      result.message = result.message.replace(/[✅❌📧⚠️👋🎉💡📊🔄🔔📄✓☑☐]/g, '').trim();
+    }
+    if (result.error) {
+      result.error = result.error.replace(/[✅❌📧⚠️👋🎉💡📊🔄🔔📄✓☑☐]/g, '').trim();
+    }
+
     return res.status(result.success ? 200 : 400).json(result);
     
   } catch (error: any) {
-    console.error('❌ Email API error:', error);
+    console.error('Email API error:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to send email',
@@ -95,7 +122,7 @@ async function sendViaSES(config: EmailConfig, emailData: EmailData): Promise<{ 
     };
   }
 
-  console.log('📧 AWS SES Email Send Attempt:', {
+  console.log('AWS SES Email Send Attempt:', {
     from: `${config.fromName} <${config.fromEmail}>`,
     to: emailData.to,
     subject: emailData.subject,
@@ -104,7 +131,7 @@ async function sendViaSES(config: EmailConfig, emailData: EmailData): Promise<{ 
 
   try {
     // Import AWS SDK dynamically
-    const { SESClient, SendEmailCommand } = await import("@aws-sdk/client-ses");
+    const { SESClient, SendEmailCommand, SendRawEmailCommand } = await import("@aws-sdk/client-ses");
     
     const client = new SESClient({
       region: config.sesRegion,
@@ -114,28 +141,86 @@ async function sendViaSES(config: EmailConfig, emailData: EmailData): Promise<{ 
       }
     });
     
-    const command = new SendEmailCommand({
-      Source: `${config.fromName} <${config.fromEmail}>`,
-      Destination: { ToAddresses: [emailData.to] },
-      Message: {
-        Subject: { Data: emailData.subject },
-        Body: {
-          Html: { Data: emailData.htmlBody },
-          Text: { Data: emailData.textBody || stripHtml(emailData.htmlBody) }
-        }
+    // Handle CC/BCC for AWS SES
+    const destination: any = { 
+      ToAddresses: Array.isArray(emailData.to) ? emailData.to : [emailData.to] 
+    };
+    if (emailData.cc && emailData.cc.length > 0) {
+      destination.CcAddresses = Array.isArray(emailData.cc) ? emailData.cc : [emailData.cc];
+    }
+    if (emailData.bcc && emailData.bcc.length > 0) {
+      destination.BccAddresses = Array.isArray(emailData.bcc) ? emailData.bcc : [emailData.bcc];
+    }
+
+    let response;
+    
+    // If attachments exist, use SendRawEmailCommand to send MIME message
+    if (emailData.attachments && emailData.attachments.length > 0) {
+      const boundary = `----=_Part_${Date.now()}_${Math.random().toString(36)}`;
+      const fromEmail = `${config.fromName} <${config.fromEmail}>`;
+      const toEmails = Array.isArray(emailData.to) ? emailData.to.join(', ') : emailData.to as string;
+      const ccEmails = destination.CcAddresses ? destination.CcAddresses.join(', ') : '';
+      
+      // Build MIME message
+      let rawMessage = `From: ${fromEmail}\r\n`;
+      rawMessage += `To: ${toEmails}\r\n`;
+      if (ccEmails) rawMessage += `Cc: ${ccEmails}\r\n`;
+      rawMessage += `Subject: ${emailData.subject}\r\n`;
+      rawMessage += `MIME-Version: 1.0\r\n`;
+      rawMessage += `Content-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n`;
+      
+      // HTML body part
+      rawMessage += `--${boundary}\r\n`;
+      rawMessage += `Content-Type: multipart/alternative; boundary="${boundary}_alt"\r\n\r\n`;
+      rawMessage += `--${boundary}_alt\r\n`;
+      rawMessage += `Content-Type: text/plain; charset=UTF-8\r\n\r\n`;
+      rawMessage += `${emailData.textBody || stripHtml(emailData.htmlBody)}\r\n\r\n`;
+      rawMessage += `--${boundary}_alt\r\n`;
+      rawMessage += `Content-Type: text/html; charset=UTF-8\r\n\r\n`;
+      rawMessage += `${emailData.htmlBody}\r\n\r\n`;
+      rawMessage += `--${boundary}_alt--\r\n\r\n`;
+      
+      // Attachments
+      for (const attachment of emailData.attachments) {
+        rawMessage += `--${boundary}\r\n`;
+        rawMessage += `Content-Type: ${attachment.contentType || 'application/pdf'}\r\n`;
+        rawMessage += `Content-Disposition: attachment; filename="${attachment.filename}"\r\n`;
+        rawMessage += `Content-Transfer-Encoding: base64\r\n\r\n`;
+        rawMessage += `${attachment.content}\r\n\r\n`;
       }
-    });
+      
+      rawMessage += `--${boundary}--`;
+      
+      const command = new SendRawEmailCommand({
+        RawMessage: { Data: Buffer.from(rawMessage) }
+      });
+      
+      response = await client.send(command);
+    } else {
+      // No attachments, use simple SendEmailCommand
+      const command = new SendEmailCommand({
+        Source: `${config.fromName} <${config.fromEmail}>`,
+        Destination: destination,
+        Message: {
+          Subject: { Data: emailData.subject },
+          Body: {
+            Html: { Data: emailData.htmlBody },
+            Text: { Data: emailData.textBody || stripHtml(emailData.htmlBody) }
+          }
+        }
+      });
+      
+      response = await client.send(command);
+    }
     
-    const response = await client.send(command);
-    
-    console.log('✅ AWS SES Response:', response);
+    console.log('AWS SES Response:', response);
 
     return {
       success: true,
-      message: `✅ Email sent successfully via AWS SES to ${emailData.to}`,
+      message: `Email sent successfully via AWS SES to ${emailData.to}`,
     };
   } catch (error: any) {
-    console.error('❌ AWS SES Error:', error);
+    console.error('AWS SES Error:', error);
     
     // Provide specific error messages
     let errorMessage = 'Failed to send email via AWS SES';
@@ -170,21 +255,151 @@ async function sendViaZoho(config: EmailConfig, emailData: EmailData): Promise<{
     };
   }
 
-  // Simulate API call for now - in production you would use nodemailer
-  console.log('📧 Zoho Mail SMTP Send Attempt:', {
+  // Zoho requires the "From" email to match the authenticated username
+  if (config.fromEmail.toLowerCase() !== config.zohoUsername.toLowerCase()) {
+    return {
+      success: false,
+      message: 'From Email must match your Zoho account email',
+      error: `From email (${config.fromEmail}) does not match Zoho username (${config.zohoUsername}). Zoho requires these to match.`
+    };
+  }
+
+  console.log('Zoho Mail SMTP Send Attempt:', {
     from: `${config.fromName} <${config.fromEmail}>`,
     to: emailData.to,
     subject: emailData.subject,
     smtp: `${config.zohoSmtpHost}:${config.zohoSmtpPort || 587}`
   });
 
-  // Simulate delay
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  try {
+    // Use nodemailer for Zoho SMTP (matching working test script)
+    const nodemailer = await import('nodemailer');
+    // nodemailer has both default export and direct exports, use default
+    const nodemailerModule = nodemailer.default || nodemailer;
+    
+    const transporter = nodemailerModule.createTransport({
+      host: config.zohoSmtpHost,
+      port: config.zohoSmtpPort || 587,
+      secure: config.zohoSmtpPort === 465, // true for 465, false for other ports
+      auth: {
+        user: config.zohoUsername,
+        pass: config.zohoPassword
+      },
+      tls: {
+        // Do not fail on invalid certs
+        rejectUnauthorized: false
+      },
+      debug: true, // Enable debug logging
+      logger: true // Enable logging
+    });
 
-  return {
-    success: true,
-    message: `✅ Email sent successfully via Zoho Mail to ${emailData.to}`
-  };
+    // Verify SMTP connection before sending
+    console.log('Verifying SMTP connection...');
+    try {
+      await transporter.verify();
+      console.log('SMTP connection verified successfully');
+    } catch (verifyError: any) {
+      console.error('SMTP verification failed:', verifyError);
+      return {
+        success: false,
+        message: `SMTP connection failed: ${verifyError.message || verifyError.code || 'Unknown error'}`,
+        error: verifyError.message || verifyError.code || 'SMTP verification failed'
+      };
+    }
+
+    // Handle CC/BCC for Zoho Mail
+    const mailOptions: any = {
+      from: `"${config.fromName}" <${config.fromEmail}>`,
+      to: emailData.to,
+      subject: emailData.subject,
+      html: emailData.htmlBody,
+      text: emailData.textBody || stripHtml(emailData.htmlBody)
+    };
+    
+    if (emailData.cc && emailData.cc.length > 0) {
+      mailOptions.cc = Array.isArray(emailData.cc) ? emailData.cc.join(', ') : emailData.cc;
+    }
+    if (emailData.bcc && emailData.bcc.length > 0) {
+      mailOptions.bcc = Array.isArray(emailData.bcc) ? emailData.bcc.join(', ') : emailData.bcc;
+    }
+    
+    // Handle attachments
+    if (emailData.attachments && emailData.attachments.length > 0) {
+      mailOptions.attachments = emailData.attachments.map(att => ({
+        filename: att.filename,
+        content: Buffer.from(att.content, 'base64'),
+        contentType: att.contentType || 'application/pdf'
+      }));
+    }
+
+    console.log('Sending email with options:', {
+      from: mailOptions.from,
+      to: mailOptions.to,
+      cc: mailOptions.cc || 'none',
+      bcc: mailOptions.bcc || 'none',
+      subject: mailOptions.subject
+    });
+
+    const info = await transporter.sendMail(mailOptions);
+    
+    console.log('Zoho Mail sent successfully:', {
+      messageId: info.messageId,
+      response: info.response,
+      accepted: info.accepted,
+      rejected: info.rejected
+    });
+
+    // Check if email was actually accepted
+    if (info.rejected && info.rejected.length > 0) {
+      return {
+        success: false,
+        message: `Email was rejected by Zoho: ${info.rejected.join(', ')}`,
+        error: `Rejected recipients: ${info.rejected.join(', ')}`
+      };
+    }
+
+    if (!info.messageId) {
+      return {
+        success: false,
+        message: 'Email was sent but no message ID was returned. Check if email was actually delivered.',
+        error: 'No message ID returned from Zoho'
+      };
+    }
+
+    return {
+      success: true,
+      message: `Email sent successfully via Zoho Mail to ${emailData.to}`
+    };
+  } catch (error: any) {
+    console.error('Zoho Mail Error:', {
+      code: error.code,
+      command: error.command,
+      response: error.response,
+      responseCode: error.responseCode,
+      message: error.message,
+      stack: error.stack
+    });
+    
+    let errorMessage = 'Failed to send email via Zoho Mail';
+    
+    if (error.code === 'EAUTH') {
+      errorMessage = 'Authentication failed. Check your Zoho username and password (use app-specific password if 2FA is enabled).';
+    } else if (error.code === 'ECONNECTION') {
+      errorMessage = `Cannot connect to Zoho SMTP server at ${config.zohoSmtpHost}:${config.zohoSmtpPort || 587}. Check your SMTP host and port.`;
+    } else if (error.code === 'ETIMEDOUT') {
+      errorMessage = 'Connection to Zoho SMTP server timed out. Check your network connection.';
+    } else if (error.responseCode) {
+      errorMessage = `Zoho SMTP error ${error.responseCode}: ${error.response || error.message}`;
+    } else if (error.message) {
+      errorMessage = error.message;
+    }
+    
+    return {
+      success: false,
+      message: errorMessage,
+      error: error.message || error.code || 'Unknown Zoho Mail error'
+    };
+  }
 }
 
 /**

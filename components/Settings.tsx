@@ -45,8 +45,22 @@ export default function Settings() {
 
   const [generalSettings, setGeneralSettings] = useState({
     companyLogo: settings?.general?.companyLogo || '',
-    companyName: settings?.general?.companyName || 'Woo Inventory',
-    websiteUrl: settings?.general?.websiteUrl || 'https://backyardlandscapesupply.com'
+    companyName: settings?.general?.companyName || '',
+    websiteUrl: settings?.general?.websiteUrl || '',
+    companyAddress: settings?.general?.companyAddress || '',
+    companyCity: settings?.general?.companyCity || '',
+    companyState: settings?.general?.companyState || '',
+    companyZip: settings?.general?.companyZip || '',
+    companyCountry: settings?.general?.companyCountry || '',
+    companyTaxId: settings?.general?.companyTaxId || '',
+    companyEmail: settings?.general?.companyEmail || settings?.email?.fromEmail || '',
+    deliverToName: settings?.general?.deliverToName || '',
+    deliverToAddress: settings?.general?.deliverToAddress || '',
+    deliverToCity: settings?.general?.deliverToCity || '',
+    deliverToState: settings?.general?.deliverToState || '',
+    deliverToZip: settings?.general?.deliverToZip || '',
+    deliverToCountry: settings?.general?.deliverToCountry || '',
+    deliverToTaxId: settings?.general?.deliverToTaxId || ''
   });
 
   const [emailSettings, setEmailSettings] = useState({
@@ -174,14 +188,17 @@ export default function Settings() {
     try {
       const result = await testEmailConfig(emailSettings as any);
       
+      // Clean emojis from all messages
+      const cleanEmoji = (str: string | undefined) => str ? str.replace(/[✅❌📧⚠️👋🎉💡📊🔄🔔📄✓☑☐]/g, '').trim() : '';
+      
       if (result.success) {
-        toast.success('✅ Email Test Successful!', {
-          description: result.message,
+        toast.success('Email Test Successful', {
+          description: cleanEmoji(result.message) || 'Email test completed successfully',
           duration: 6000
         });
       } else {
-        toast.error('❌ Email Test Failed', {
-          description: result.error || result.message,
+        toast.error('Email Test Failed', {
+          description: cleanEmoji(result.error) || cleanEmoji(result.message) || 'Email test failed',
           duration: 6000
         });
       }
@@ -220,12 +237,12 @@ export default function Settings() {
       });
       
       if (result.success) {
-        toast.success('✅ WooCommerce Connection Successful!', {
+        toast.success('WooCommerce Connection Successful', {
           description: result.message,
           duration: 6000
         });
       } else {
-        toast.error('❌ WooCommerce Connection Failed', {
+        toast.error('WooCommerce Connection Failed', {
           description: result.error || result.message,
           duration: 6000
         });
@@ -249,17 +266,17 @@ export default function Settings() {
       console.log('🔍 WooCommerce Diagnostic Results:', { config, diagnosis });
       
       if (diagnosis.proxyStatus === 'running') {
-        toast.success('✅ Backend Proxy is Running!', {
+        toast.success('Backend Proxy is Running', {
           description: `Connected to ${diagnosis.proxyUrl}`,
           duration: 5000
         });
       } else if (diagnosis.proxyStatus === 'not-running') {
-        toast.error('❌ Backend Proxy Not Running', {
+        toast.error('Backend Proxy Not Running', {
           description: diagnosis.error || 'Start backend with: cd backend && npm start',
           duration: 8000
         });
       } else {
-        toast.warning('⚠️ Backend Proxy Error', {
+        toast.warning('Backend Proxy Error', {
           description: diagnosis.error || 'Check backend server',
           duration: 5000
         });
@@ -529,75 +546,8 @@ export default function Settings() {
               <h3>Company Information</h3>
             </div>
             <div className="card-body">
+              {/* Company Logo - First */}
               <div className="form-group" style={{ marginBottom: '24px' }}>
-                <label className="form-label">Company Name</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={generalSettings.companyName}
-                  onChange={(e) => setGeneralSettings({ ...generalSettings, companyName: e.target.value })}
-                  placeholder="Enter company name"
-                />
-              </div>
-
-              <div className="form-group" style={{ marginBottom: '24px' }}>
-                <label className="form-label">Website URL</label>
-                <input
-                  type="url"
-                  className="form-input"
-                  value={generalSettings.websiteUrl}
-                  onChange={(e) => setGeneralSettings({ ...generalSettings, websiteUrl: e.target.value })}
-                  placeholder="https://yourwebsite.com"
-                />
-                <p style={{ fontSize: '13px', color: '#94a3b8', marginTop: '8px' }}>
-                  Logo will link to this URL (opens in new tab)
-                </p>
-              </div>
-
-              <div className="form-row" style={{ marginBottom: '24px' }}>
-                <div className="form-group">
-                  <label className="form-label">Phone</label>
-                  <input
-                    type="tel"
-                    className="form-input"
-                    defaultValue="+1 (555) 123-4567"
-                    placeholder="Phone number"
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Email</label>
-                  <input
-                    type="email"
-                    className="form-input"
-                    defaultValue="contact@wooinventory.com"
-                    placeholder="Contact email"
-                  />
-                </div>
-              </div>
-
-              <div className="form-group" style={{ marginBottom: '24px' }}>
-                <label className="form-label">Currency</label>
-                <select className="form-select">
-                  <option>USD - US Dollar</option>
-                  <option>EUR - Euro</option>
-                  <option>GBP - British Pound</option>
-                  <option>CAD - Canadian Dollar</option>
-                  <option>AUD - Australian Dollar</option>
-                </select>
-              </div>
-
-              <div className="form-group" style={{ marginBottom: '24px' }}>
-                <label className="form-label">Timezone</label>
-                <select className="form-select">
-                  <option>America/New_York (EST)</option>
-                  <option>America/Chicago (CST)</option>
-                  <option>America/Denver (MST)</option>
-                  <option>America/Los_Angeles (PST)</option>
-                  <option>UTC</option>
-                </select>
-              </div>
-
-              <div className="form-group">
                 <label className="form-label">Company Logo</label>
                 <p style={{ fontSize: '13px', color: '#94a3b8', marginBottom: '12px' }}>
                   Upload your company logo (Max 2MB, PNG, JPG, or SVG)
@@ -658,6 +608,195 @@ export default function Settings() {
                     Upload Logo
                   </button>
                 )}
+              </div>
+
+              <hr style={{ margin: '32px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
+
+              {/* Company Information */}
+              <h3 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px', color: '#0f172a' }}>Company Information</h3>
+
+              <div className="form-group" style={{ marginBottom: '24px' }}>
+                <label className="form-label">Company Name</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={generalSettings.companyName}
+                  onChange={(e) => setGeneralSettings({ ...generalSettings, companyName: e.target.value })}
+                  placeholder="Enter company name"
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '24px' }}>
+                <label className="form-label">Tax ID</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={generalSettings.companyTaxId}
+                  onChange={(e) => setGeneralSettings({ ...generalSettings, companyTaxId: e.target.value })}
+                  placeholder="87-4688859"
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '24px' }}>
+                <label className="form-label">Company Address</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={generalSettings.companyAddress}
+                  onChange={(e) => setGeneralSettings({ ...generalSettings, companyAddress: e.target.value })}
+                  placeholder="10244 Saunders Drive"
+                />
+              </div>
+
+              <div className="form-row" style={{ marginBottom: '24px' }}>
+                <div className="form-group">
+                  <label className="form-label">City</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={generalSettings.companyCity}
+                    onChange={(e) => setGeneralSettings({ ...generalSettings, companyCity: e.target.value })}
+                    placeholder="San Diego"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">State</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={generalSettings.companyState}
+                    onChange={(e) => setGeneralSettings({ ...generalSettings, companyState: e.target.value })}
+                    placeholder="California"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">ZIP</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={generalSettings.companyZip}
+                    onChange={(e) => setGeneralSettings({ ...generalSettings, companyZip: e.target.value })}
+                    placeholder="92131"
+                  />
+                </div>
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '24px' }}>
+                <label className="form-label">Country</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={generalSettings.companyCountry}
+                  onChange={(e) => setGeneralSettings({ ...generalSettings, companyCountry: e.target.value })}
+                  placeholder="U.S.A."
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '24px' }}>
+                <label className="form-label">Company Email</label>
+                <input
+                  type="email"
+                  className="form-input"
+                  value={generalSettings.companyEmail}
+                  onChange={(e) => setGeneralSettings({ ...generalSettings, companyEmail: e.target.value })}
+                  placeholder="po@backyardlandscapesupply.com"
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '24px' }}>
+                <label className="form-label">Website URL</label>
+                <input
+                  type="url"
+                  className="form-input"
+                  value={generalSettings.websiteUrl}
+                  onChange={(e) => setGeneralSettings({ ...generalSettings, websiteUrl: e.target.value })}
+                  placeholder="https://backyardlandscapesupply.com"
+                />
+              </div>
+
+              <hr style={{ margin: '32px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
+
+              {/* Deliver To Information */}
+              <h3 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px', color: '#0f172a' }}>Deliver To Information</h3>
+              <p style={{ fontSize: '13px', color: '#94a3b8', marginBottom: '16px' }}>
+                This is where purchase orders should be delivered to
+              </p>
+
+              <div className="form-group" style={{ marginBottom: '24px' }}>
+                <label className="form-label">Contact Name</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={generalSettings.deliverToName}
+                  onChange={(e) => setGeneralSettings({ ...generalSettings, deliverToName: e.target.value })}
+                  placeholder="Eric LaZare"
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '24px' }}>
+                <label className="form-label">Tax ID</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={generalSettings.deliverToTaxId}
+                  onChange={(e) => setGeneralSettings({ ...generalSettings, deliverToTaxId: e.target.value })}
+                  placeholder="87-4688859"
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '24px' }}>
+                <label className="form-label">Deliver To Address</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={generalSettings.deliverToAddress}
+                  onChange={(e) => setGeneralSettings({ ...generalSettings, deliverToAddress: e.target.value })}
+                  placeholder="10244 Saunders Drive"
+                />
+              </div>
+
+              <div className="form-row" style={{ marginBottom: '24px' }}>
+                <div className="form-group">
+                  <label className="form-label">City</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={generalSettings.deliverToCity}
+                    onChange={(e) => setGeneralSettings({ ...generalSettings, deliverToCity: e.target.value })}
+                    placeholder="San Diego"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">State</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={generalSettings.deliverToState}
+                    onChange={(e) => setGeneralSettings({ ...generalSettings, deliverToState: e.target.value })}
+                    placeholder="California"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">ZIP</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={generalSettings.deliverToZip}
+                    onChange={(e) => setGeneralSettings({ ...generalSettings, deliverToZip: e.target.value })}
+                    placeholder="92131"
+                  />
+                </div>
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '24px' }}>
+                <label className="form-label">Country</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={generalSettings.deliverToCountry}
+                  onChange={(e) => setGeneralSettings({ ...generalSettings, deliverToCountry: e.target.value })}
+                  placeholder="U.S.A."
+                />
               </div>
 
               <div style={{ marginTop: '24px', paddingTop: '24px', borderTop: '1px solid rgba(148, 163, 184, 0.2)' }}>
@@ -838,6 +977,9 @@ export default function Settings() {
                       placeholder="your-email@zoho.com"
                       autoComplete="email"
                     />
+                    <p style={{ fontSize: '12px', color: '#94a3b8', marginTop: '6px', lineHeight: '1.5' }}>
+                      Must match your "From Email" above. Use your full Zoho email address (e.g., po@backyardlandscapesupply.com)
+                    </p>
                   </div>
 
                   <div className="form-group">
@@ -898,7 +1040,7 @@ export default function Settings() {
                 borderRadius: '8px'
               }}>
                 <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0, lineHeight: 1.6 }}>
-                  <strong style={{ color: '#3b82f6' }}>💡 Testing:</strong> Click "Test Email Configuration" to send a test email to your From Email address. This verifies your settings are correct.
+                  <strong style={{ color: '#3b82f6' }}>Testing:</strong> Click "Test Email Configuration" to send a test email to your From Email address. This verifies your settings are correct.
                 </p>
               </div>
             </div>
@@ -1003,121 +1145,8 @@ export default function Settings() {
                   {testingWoo ? 'Testing Connection...' : 'Test WooCommerce Connection'}
                 </button>
                 
-                <button
-                  className="btn btn-secondary"
-                  onClick={handleDiagnoseWooCommerce}
-                  disabled={testingWoo}
-                  style={{ 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    gap: '8px',
-                    background: 'rgba(59, 130, 246, 0.1)',
-                    border: '1px solid rgba(59, 130, 246, 0.3)'
-                  }}
-                >
-                  {testingWoo ? (
-                    <RefreshIcon size={16} style={{ animation: 'spin 1s linear infinite' }} />
-                  ) : (
-                    <ShieldIcon size={16} />
-                  )}
-                  Check Backend Proxy
-                </button>
-                
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    const stored = localStorage.getItem('inventory_settings');
-                    if (!stored) {
-                      alert('❌ No settings found in localStorage!\n\nYour credentials were cleared.\n\nRe-enter them above and click "Save WooCommerce Settings".');
-                      return;
-                    }
-                    try {
-                      const parsed = JSON.parse(stored);
-                      const woo = parsed.woocommerce || {};
-                      let msg = '📊 WooCommerce Credentials in localStorage:\n\n';
-                      msg += `Store URL: ${woo.storeUrl || '❌ Not set'}\n`;
-                      msg += `Consumer Key: ${woo.consumerKey ? '✅ Set (' + woo.consumerKey.substring(0, 10) + '...)' : '❌ Not set'}\n`;
-                      msg += `Consumer Secret: ${woo.consumerSecret ? '✅ Set' : '❌ Not set'}\n\n`;
-                      
-                      if (woo.storeUrl && woo.consumerKey && woo.consumerSecret) {
-                        msg += '✅ All credentials are stored!\n\nIf not showing in fields above, refresh the page.';
-                      } else {
-                        msg += '⚠️ Credentials are incomplete.\n\nFill in all fields above and click "Save WooCommerce Settings".';
-                      }
-                      
-                      alert(msg);
-                    } catch (e) {
-                      alert('❌ Settings corrupted!\n\nRefresh page and re-enter credentials.');
-                    }
-                  }}
-                  style={{ 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    gap: '8px',
-                    background: 'rgba(234, 179, 8, 0.1)',
-                    border: '1px solid rgba(234, 179, 8, 0.3)',
-                    color: '#eab308'
-                  }}
-                >
-                  <ClipboardIcon size={16} />
-                  Check Saved Credentials
-                </button>
               </div>
 
-              {/* CORS Warning */}
-              <div style={{
-                marginTop: '24px',
-                padding: '16px',
-                background: 'rgba(239, 68, 68, 0.05)',
-                border: '1px solid rgba(239, 68, 68, 0.2)',
-                borderRadius: '8px'
-              }}>
-                <h4 style={{ fontSize: '14px', fontWeight: 600, color: '#ef4444', marginBottom: '12px' }}>
-                  ⚠️ CORS Limitation (Browser Security)
-                </h4>
-                <p style={{ fontSize: '13px', color: '#94a3b8', marginBottom: '12px', lineHeight: '1.6' }}>
-                  <strong>Direct WooCommerce API calls from the browser are blocked by CORS (Cross-Origin Resource Sharing) security.</strong>
-                </p>
-                <p style={{ fontSize: '13px', color: '#94a3b8', marginBottom: '12px', lineHeight: '1.6' }}>
-                  To use WooCommerce sync in production, you need one of these solutions:
-                </p>
-                <ul style={{ fontSize: '13px', color: '#94a3b8', marginLeft: '20px', lineHeight: '1.6', marginBottom: '12px' }}>
-                  <li><strong>Backend Proxy:</strong> Create a Node.js/Python backend that makes the API calls</li>
-                  <li><strong>Serverless Function:</strong> Use AWS Lambda, Vercel, or Netlify functions</li>
-                  <li><strong>CORS Plugin:</strong> Install a CORS plugin on your WordPress site (not recommended)</li>
-                  <li><strong>Browser Extension:</strong> Use a CORS-disabling extension for development only</li>
-                </ul>
-                <p style={{ fontSize: '12px', color: '#94a3b8', marginBottom: 0 }}>
-                  📚 See <code>/WOOCOMMERCE_CORS_SOLUTION.md</code> for detailed implementation guides
-                </p>
-              </div>
-
-              {/* Help Section */}
-              <div style={{
-                marginTop: '16px',
-                padding: '16px',
-                background: 'rgba(59, 130, 246, 0.05)',
-                border: '1px solid rgba(59, 130, 246, 0.2)',
-                borderRadius: '8px'
-              }}>
-                <h4 style={{ fontSize: '14px', fontWeight: 600, color: '#3b82f6', marginBottom: '12px' }}>
-                  📖 How to Get WooCommerce API Credentials
-                </h4>
-                <ol style={{ fontSize: '13px', color: '#94a3b8', marginLeft: '20px', lineHeight: '1.6' }}>
-                  <li>Log in to your WordPress admin dashboard</li>
-                  <li>Go to WooCommerce → Settings → Advanced → REST API</li>
-                  <li>Click "Add key" to create new API credentials</li>
-                  <li>Set Description (e.g., "Woo Inventory")</li>
-                  <li>Set User (select an admin user)</li>
-                  <li>Set Permissions to "Read/Write"</li>
-                  <li>Click "Generate API key"</li>
-                  <li>Copy the Consumer Key and Consumer Secret (you won't see them again!)</li>
-                  <li>Paste them into the fields above</li>
-                </ol>
-                <p style={{ fontSize: '12px', color: '#94a3b8', marginTop: '12px', marginBottom: 0 }}>
-                  💡 Your store URL should be something like: https://yourstore.com (without trailing slash)
-                </p>
-              </div>
             </div>
           </div>
         </div>
@@ -1956,15 +1985,15 @@ export default function Settings() {
                     <p style={{ fontSize: '13px', color: '#94a3b8', marginTop: '4px', marginBottom: 0 }}>Create POs and automatically email them to vendors</p>
                   </div>
                   <div style={{ padding: '12px', background: 'rgba(15, 23, 42, 0.3)', borderRadius: '6px', border: '1px solid rgba(148, 163, 184, 0.1)' }}>
-                    <strong style={{ color: '#3b82f6', fontSize: '14px' }}>🔔 Low Stock Alerts</strong>
+                    <strong style={{ color: '#3b82f6', fontSize: '14px' }}>Low Stock Alerts</strong>
                     <p style={{ fontSize: '13px', color: '#94a3b8', marginTop: '4px', marginBottom: 0 }}>Set thresholds and get notified when inventory runs low</p>
                   </div>
                   <div style={{ padding: '12px', background: 'rgba(15, 23, 42, 0.3)', borderRadius: '6px', border: '1px solid rgba(148, 163, 184, 0.1)' }}>
-                    <strong style={{ color: '#3b82f6', fontSize: '14px' }}>🔄 WooCommerce Sync</strong>
+                    <strong style={{ color: '#3b82f6', fontSize: '14px' }}>WooCommerce Sync</strong>
                     <p style={{ fontSize: '13px', color: '#94a3b8', marginTop: '4px', marginBottom: 0 }}>Automatically sync products from your WooCommerce store</p>
                   </div>
                   <div style={{ padding: '12px', background: 'rgba(15, 23, 42, 0.3)', borderRadius: '6px', border: '1px solid rgba(148, 163, 184, 0.1)' }}>
-                    <strong style={{ color: '#3b82f6', fontSize: '14px' }}>📊 Reports & Analytics</strong>
+                    <strong style={{ color: '#3b82f6', fontSize: '14px' }}>Reports & Analytics</strong>
                     <p style={{ fontSize: '13px', color: '#94a3b8', marginTop: '4px', marginBottom: 0 }}>Gain insights with detailed inventory and sales reports</p>
                   </div>
                 </div>
@@ -1978,7 +2007,7 @@ export default function Settings() {
                 border: '1px solid rgba(59, 130, 246, 0.2)'
               }}>
                 <h4 style={{ fontSize: '16px', color: '#f1f5f9', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  💡 Need Help?
+                  Need Help?
                 </h4>
                 <p style={{ fontSize: '14px', color: '#cbd5e1', marginBottom: 0, lineHeight: '1.6' }}>
                   This is a demo application. For production use, configure WooCommerce integration in Settings → WooCommerce and set up email notifications in Settings → Email.

@@ -83,8 +83,8 @@ export default function Dashboard() {
                                  settings?.woocommerce?.consumerKey && 
                                  settings?.woocommerce?.consumerSecret;
   
-  // Handle sales sync
-  const handleSyncSales = async () => {
+  // Handle sales sync with options for backfilling
+  const handleSyncSales = async (daysBack: number = 60, customStart?: Date) => {
     if (!wooCommerceConfigured) {
       toast.error('WooCommerce not configured', {
         description: 'Go to Settings → WooCommerce to add your store credentials'
@@ -93,13 +93,59 @@ export default function Dashboard() {
     }
     
     try {
-      toast.info('Syncing sales data...', { description: 'Fetching orders from WooCommerce' });
-      await syncSalesFromWooCommerce(60); // Sync last 60 days
+      const dateRange = customStart 
+        ? `${customStart.toLocaleDateString()} to ${new Date().toLocaleDateString()}`
+        : `Last ${daysBack} days`;
+      
+      toast.info('Syncing sales data...', { 
+        description: `Fetching orders from ${dateRange}`,
+        duration: daysBack > 365 ? 5000 : 3000
+      });
+      
+      await syncSalesFromWooCommerce(daysBack, customStart);
+      
       toast.success('Sales data synced successfully!', {
         description: 'Dashboard metrics have been updated'
       });
     } catch (error: any) {
       toast.error('Failed to sync sales', {
+        description: error.message || 'Check your WooCommerce settings'
+      });
+    }
+  };
+  
+  // Handle full backfill (all historical orders)
+  const handleBackfillSales = async () => {
+    if (!wooCommerceConfigured) {
+      toast.error('WooCommerce not configured', {
+        description: 'Go to Settings → WooCommerce to add your store credentials'
+      });
+      return;
+    }
+    
+    // Confirm with user for large backfills
+    const confirmed = window.confirm(
+      'This will backfill ALL historical sales data from WooCommerce.\n\n' +
+      'This may take several minutes if you have many orders.\n\n' +
+      'Continue?'
+    );
+    
+    if (!confirmed) return;
+    
+    try {
+      // Backfill 5 years (1825 days) - covers most scenarios
+      toast.info('Starting full backfill...', { 
+        description: 'This may take several minutes. Fetching all historical orders...',
+        duration: 10000
+      });
+      
+      await syncSalesFromWooCommerce(1825); // 5 years
+      
+      toast.success('Backfill complete!', {
+        description: 'All historical sales data has been imported'
+      });
+    } catch (error: any) {
+      toast.error('Backfill failed', {
         description: error.message || 'Check your WooCommerce settings'
       });
     }
@@ -364,46 +410,81 @@ export default function Dashboard() {
 
         {/* Floating Sync Sales Icon */}
         {wooCommerceConfigured && (
-          <button 
-            onClick={handleSyncSales}
-            disabled={isSyncing}
-            title={isSyncing ? 'Syncing...' : 'Sync sales data from WooCommerce'}
-            className="sync-sales-float"
-            style={{
-              position: 'absolute',
-              top: '0',
-              right: '0',
-              width: '44px',
-              height: '44px',
-              borderRadius: '50%',
-              background: 'rgba(59, 130, 246, 0.15)',
-              backdropFilter: 'blur(12px)',
-              WebkitBackdropFilter: 'blur(12px)',
-              border: '1px solid rgba(59, 130, 246, 0.3)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: isSyncing ? 'not-allowed' : 'pointer',
-              transition: 'all 0.3s ease',
-              opacity: isSyncing ? 0.6 : 1,
-              animation: isSyncing ? 'spin 1s linear infinite' : 'none',
-              boxShadow: '0 4px 12px rgba(59, 130, 246, 0.2)'
-            }}
-            onMouseEnter={(e) => {
-              if (!isSyncing) {
-                e.currentTarget.style.background = 'rgba(59, 130, 246, 0.25)';
-                e.currentTarget.style.transform = 'scale(1.05)';
-                e.currentTarget.style.boxShadow = '0 6px 16px rgba(59, 130, 246, 0.3)';
-              }
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'rgba(59, 130, 246, 0.15)';
-              e.currentTarget.style.transform = 'scale(1)';
-              e.currentTarget.style.boxShadow = '0 4px 12px rgba(59, 130, 246, 0.2)';
-            }}
-          >
-            <ShoppingCartIcon size={18} color="#60a5fa" />
-          </button>
+          <div style={{ position: 'absolute', top: '0', right: '0', display: 'flex', gap: '8px' }}>
+            <button 
+              onClick={() => handleSyncSales(60)}
+              disabled={isSyncing}
+              title={isSyncing ? 'Syncing...' : 'Sync last 60 days of sales'}
+              className="sync-sales-float"
+              style={{
+                width: '44px',
+                height: '44px',
+                borderRadius: '50%',
+                background: 'rgba(59, 130, 246, 0.15)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                border: '1px solid rgba(59, 130, 246, 0.3)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: isSyncing ? 'not-allowed' : 'pointer',
+                transition: 'all 0.3s ease',
+                opacity: isSyncing ? 0.6 : 1,
+                animation: isSyncing ? 'spin 1s linear infinite' : 'none',
+                boxShadow: '0 4px 12px rgba(59, 130, 246, 0.2)'
+              }}
+              onMouseEnter={(e) => {
+                if (!isSyncing) {
+                  e.currentTarget.style.background = 'rgba(59, 130, 246, 0.25)';
+                  e.currentTarget.style.transform = 'scale(1.05)';
+                  e.currentTarget.style.boxShadow = '0 6px 16px rgba(59, 130, 246, 0.3)';
+                }
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = 'rgba(59, 130, 246, 0.15)';
+                e.currentTarget.style.transform = 'scale(1)';
+                e.currentTarget.style.boxShadow = '0 4px 12px rgba(59, 130, 246, 0.2)';
+              }}
+            >
+              <ShoppingCartIcon size={18} color="#60a5fa" />
+            </button>
+            <button 
+              onClick={handleBackfillSales}
+              disabled={isSyncing}
+              title="Backfill all historical sales"
+              style={{
+                width: '44px',
+                height: '44px',
+                borderRadius: '50%',
+                background: 'rgba(34, 197, 94, 0.15)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                border: '1px solid rgba(34, 197, 94, 0.3)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: isSyncing ? 'not-allowed' : 'pointer',
+                transition: 'all 0.3s ease',
+                opacity: isSyncing ? 0.6 : 1,
+                boxShadow: '0 4px 12px rgba(34, 197, 94, 0.2)',
+                fontSize: '18px'
+              }}
+              onMouseEnter={(e) => {
+                if (!isSyncing) {
+                  e.currentTarget.style.background = 'rgba(34, 197, 94, 0.25)';
+                  e.currentTarget.style.transform = 'scale(1.05)';
+                  e.currentTarget.style.boxShadow = '0 6px 16px rgba(34, 197, 94, 0.3)';
+                }
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = 'rgba(34, 197, 94, 0.15)';
+                e.currentTarget.style.transform = 'scale(1)';
+                e.currentTarget.style.boxShadow = '0 4px 12px rgba(34, 197, 94, 0.2)';
+              }}
+            >
+              📊
+            </button>
+          </div>
         )}
       </div>
 
@@ -930,25 +1011,21 @@ export default function Dashboard() {
                               fontWeight: 600,
                               background: po.status === 'Delivered' 
                                 ? 'rgba(16, 185, 129, 0.1)' 
-                                : po.status === 'In Transit'
-                                ? 'rgba(59, 130, 246, 0.1)'
-                                : po.status === 'Ordered'
-                                ? 'rgba(251, 191, 36, 0.1)'
                                 : po.status === 'Confirmed'
                                 ? 'rgba(20, 184, 166, 0.1)'
                                 : po.status === 'Pending'
                                 ? 'rgba(168, 85, 247, 0.1)'
+                                : po.status === 'Cancelled'
+                                ? 'rgba(239, 68, 68, 0.1)'
                                 : 'rgba(100, 116, 139, 0.1)',
                               color: po.status === 'Delivered'
                                 ? '#10b981'
-                                : po.status === 'In Transit'
-                                ? '#3b82f6'
-                                : po.status === 'Ordered'
-                                ? '#fbbf24'
                                 : po.status === 'Confirmed'
                                 ? '#14b8a6'
                                 : po.status === 'Pending'
                                 ? '#a855f7'
+                                : po.status === 'Cancelled'
+                                ? '#ef4444'
                                 : '#64748b'
                             }}>
                               {po.status}
@@ -988,25 +1065,21 @@ export default function Dashboard() {
                             fontWeight: 600,
                             background: po.status === 'Delivered' 
                               ? 'rgba(16, 185, 129, 0.1)' 
-                              : po.status === 'In Transit'
-                              ? 'rgba(59, 130, 246, 0.1)'
-                              : po.status === 'Ordered'
-                              ? 'rgba(251, 191, 36, 0.1)'
                               : po.status === 'Confirmed'
                               ? 'rgba(20, 184, 166, 0.1)'
                               : po.status === 'Pending'
                               ? 'rgba(168, 85, 247, 0.1)'
+                              : po.status === 'Cancelled'
+                              ? 'rgba(239, 68, 68, 0.1)'
                               : 'rgba(100, 116, 139, 0.1)',
                             color: po.status === 'Delivered'
                               ? '#10b981'
-                              : po.status === 'In Transit'
-                              ? '#3b82f6'
-                              : po.status === 'Ordered'
-                              ? '#fbbf24'
                               : po.status === 'Confirmed'
                               ? '#14b8a6'
                               : po.status === 'Pending'
                               ? '#a855f7'
+                              : po.status === 'Cancelled'
+                              ? '#ef4444'
                               : '#64748b'
                           }}>
                             {po.status}

@@ -72,7 +72,7 @@ export default function Login({ onLogin }: LoginProps) {
       demoUsers.push({ email, password, fullName });
       localStorage.setItem('demo_user_credentials', JSON.stringify(demoUsers));
       
-      toast.success('Account Created! 🎉', {
+      toast.success('Account Created', {
         description: 'You can now sign in with your credentials. Your account starts fresh and ready!'
       });
       setIsSignUp(false);
@@ -85,7 +85,8 @@ export default function Login({ onLogin }: LoginProps) {
     const success = onLogin(email, password, keepSignedIn);
     if (!success) {
       toast.error('Login Failed', {
-        description: 'Invalid email or password. Demo: admin@wooinventory.com / Demo123!'
+        description: 'Invalid email or password. Please check your credentials and try again.',
+        duration: 4000
       });
     } else {
       // Set session on successful login

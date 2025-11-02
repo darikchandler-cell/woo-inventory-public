@@ -36,17 +36,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         'Authorization': `Basic ${auth}`,
         'Content-Type': 'application/json'
       },
-      timeout: 10000
+      timeout: 10000,
+      validateStatus: () => true // Don't throw on any status code, we'll check it manually
     });
     
-    return res.json({
-      success: true,
-      message: 'Connection successful!',
-      storeInfo: {
-        environment: response.data.environment,
-        database: response.data.database
-      }
-    });
+    // Only mark as successful if status is 200-299
+    if (response.status >= 200 && response.status < 300) {
+      return res.status(200).json({
+        success: true,
+        message: 'Connection successful!',
+        storeInfo: {
+          environment: response.data.environment,
+          database: response.data.database
+        }
+      });
+    } else {
+      // Non-2xx status means connection failed
+      return res.status(response.status || 500).json({
+        success: false,
+        error: 'Connection test failed',
+        message: response.data?.message || response.statusText || `HTTP ${response.status} error`,
+        status: response.status
+      });
+    }
     
   } catch (error: any) {
     return res.status(error.response?.status || 500).json({

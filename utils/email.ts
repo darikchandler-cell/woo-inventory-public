@@ -26,19 +26,6 @@ export interface EmailData {
 }
 
 /**
- * Get API URL based on environment
- */
-function getApiUrl(): string {
-  // Check if we're in production (Vercel)
-  if (typeof window !== 'undefined' && window.location.hostname !== 'localhost') {
-    return '/api';
-  }
-  
-  // Development - use localhost backend
-  return 'http://localhost:3001/api';
-}
-
-/**
  * Send email using configured provider
  */
 export async function sendEmail(config: EmailConfig, emailData: EmailData): Promise<{ success: boolean; message: string; error?: string }> {
@@ -65,7 +52,7 @@ export async function sendEmail(config: EmailConfig, emailData: EmailData): Prom
 }
 
 /**
- * Send email via AWS SES (using serverless API)
+ * Send email via AWS SES
  */
 async function sendViaSES(config: EmailConfig, emailData: EmailData): Promise<{ success: boolean; message: string; error?: string }> {
   if (!config.sesAccessKeyId || !config.sesSecretAccessKey || !config.sesRegion) {
@@ -76,7 +63,7 @@ async function sendViaSES(config: EmailConfig, emailData: EmailData): Promise<{ 
     };
   }
 
-  console.log('📧 AWS SES Email Send Attempt:', {
+  console.log('AWS SES Email Send Attempt:', {
     from: `${config.fromName} <${config.fromEmail}>`,
     to: emailData.to,
     subject: emailData.subject,
@@ -84,33 +71,57 @@ async function sendViaSES(config: EmailConfig, emailData: EmailData): Promise<{ 
   });
 
   try {
-    // Use serverless API endpoint instead of direct AWS SDK
-    const apiUrl = getApiUrl();
-    const response = await fetch(`${apiUrl}/send-email`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        config,
-        emailData
-      })
-    });
-
-    const result = await response.json();
+    // Import AWS SDK dynamically
+    const { SESClient, SendEmailCommand } = await import("@aws-sdk/client-ses");
     
-    if (!response.ok) {
-      throw new Error(result.error || 'Failed to send email');
-    }
+    const client = new SESClient({
+      region: config.sesRegion,
+      credentials: {
+        accessKeyId: config.sesAccessKeyId,
+        secretAccessKey: config.sesSecretAccessKey
+      }
+    });
+    
+    const command = new SendEmailCommand({
+      Source: `${config.fromName} <${config.fromEmail}>`,
+      Destination: { ToAddresses: [emailData.to] },
+      Message: {
+        Subject: { Data: emailData.subject },
+        Body: {
+          Html: { Data: emailData.htmlBody },
+          Text: { Data: emailData.textBody || stripHtml(emailData.htmlBody) }
+        }
+      }
+    });
+    
+    const response = await client.send(command);
+    
+    console.log('AWS SES Response:', response);
 
-    return result;
+    return {
+      success: true,
+      message: `Email sent successfully via AWS SES to ${emailData.to}`,
+    };
   } catch (error: any) {
-    console.error('❌ Email API Error:', error);
+    console.error('AWS SES Error:', error);
+    
+    // Provide specific error messages
+    let errorMessage = 'Failed to send email via AWS SES';
+    
+    if (error.name === 'MessageRejected') {
+      errorMessage = 'Email was rejected. Verify your sender email is verified in SES.';
+    } else if (error.name === 'InvalidParameterValue') {
+      errorMessage = 'Invalid email parameters. Check your email addresses.';
+    } else if (error.name === 'InvalidClientTokenId' || error.name === 'SignatureDoesNotMatch') {
+      errorMessage = 'Invalid AWS credentials. Check your Access Key ID and Secret Access Key.';
+    } else if (error.message) {
+      errorMessage = error.message;
+    }
     
     return {
       success: false,
-      message: 'Failed to send email via serverless API',
-      error: error.message || 'Unknown error'
+      message: errorMessage,
+      error: error.message || 'Unknown AWS SES error'
     };
   }
 }
@@ -145,7 +156,7 @@ async function sendViaZoho(config: EmailConfig, emailData: EmailData): Promise<{
   }
 
   // Simulate API call
-  console.log('📧 Zoho Mail SMTP Send Attempt:', {
+  console.log('Zoho Mail SMTP Send Attempt:', {
     from: `${config.fromName} <${config.fromEmail}>`,
     to: emailData.to,
     subject: emailData.subject,
@@ -178,17 +189,18 @@ async function sendViaZoho(config: EmailConfig, emailData: EmailData): Promise<{
 
   return {
     success: true,
-    message: `✅ Email sent successfully via Zoho Mail to ${emailData.to}`
+    message: `Email sent successfully via Zoho Mail to ${emailData.to}`
   };
 }
 
 /**
  * Test email configuration
+ * Calls the API endpoint instead of using local stub implementation
  */
 export async function testEmailConfig(config: EmailConfig): Promise<{ success: boolean; message: string; error?: string }> {
   const testEmail: EmailData = {
     to: config.fromEmail, // Send to self for testing
-    subject: '✅ Woo Inventory - Email Configuration Test',
+    subject: 'Woo Inventory - Email Configuration Test',
     htmlBody: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <h2 style="color: #3b82f6;">Email Configuration Test</h2>
@@ -207,47 +219,275 @@ export async function testEmailConfig(config: EmailConfig): Promise<{ success: b
     textBody: `Email Configuration Test\n\nCongratulations! Your email configuration is working correctly.\n\nProvider: ${config.provider === 'ses' ? 'AWS SES' : 'Zoho Mail'}\nFrom: ${config.fromName} <${config.fromEmail}>\n\nYou can now send purchase orders, low stock alerts, and other notifications.`
   };
 
-  return await sendEmail(config, testEmail);
+  // Use API endpoint instead of local stub implementation
+  try {
+    const apiUrl = import.meta.env.VITE_PROXY_URL 
+      ? import.meta.env.VITE_PROXY_URL.replace('/api/woocommerce-proxy', '/api/send-email')
+      : 'http://localhost:3002/api/send-email';
+    
+    const fallbackApiUrl = '/api/send-email';
+
+    let response;
+    let timeoutId: NodeJS.Timeout | undefined;
+    try {
+      console.log('Sending test email to API:', apiUrl);
+      console.log('Email config:', {
+        provider: config.provider,
+        fromEmail: config.fromEmail,
+        zohoSmtpHost: config.zohoSmtpHost,
+        zohoSmtpPort: config.zohoSmtpPort,
+        zohoUsername: config.zohoUsername ? `${config.zohoUsername.substring(0, 3)}***` : 'not set'
+      });
+      
+      // Add timeout to prevent hanging
+      const controller = new AbortController();
+      timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
+      
+      response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          config: {
+            provider: config.provider,
+            fromEmail: config.fromEmail,
+            fromName: config.fromName,
+            sesRegion: config.sesRegion,
+            sesAccessKeyId: config.sesAccessKeyId,
+            sesSecretAccessKey: config.sesSecretAccessKey,
+            zohoSmtpHost: config.zohoSmtpHost,
+            zohoSmtpPort: config.zohoSmtpPort,
+            zohoUsername: config.zohoUsername,
+            zohoPassword: config.zohoPassword
+          },
+          emailData: testEmail
+        })
+      });
+      
+      clearTimeout(timeoutId);
+      console.log('API response status:', response.status, response.statusText);
+    } catch (err) {
+      // Clear timeout if it wasn't already cleared
+      if (typeof timeoutId !== 'undefined') {
+        clearTimeout(timeoutId);
+      }
+      
+      // Check if it was a timeout/abort
+      if (err instanceof Error && err.name === 'AbortError') {
+        return {
+          success: false,
+          message: 'Email test timed out after 30 seconds. Check your network connection or try again.',
+          error: 'Request timeout'
+        };
+      }
+      
+      // Fallback to Vercel API
+      console.error('Backend API call failed:', err);
+      console.log('Backend not available, trying Vercel API...');
+      try {
+        const fallbackController = new AbortController();
+        const fallbackTimeoutId = setTimeout(() => fallbackController.abort(), 30000);
+        
+        response = await fetch(fallbackApiUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          signal: fallbackController.signal,
+          body: JSON.stringify({
+            config: {
+              provider: config.provider,
+              fromEmail: config.fromEmail,
+              fromName: config.fromName,
+              sesRegion: config.sesRegion,
+              sesAccessKeyId: config.sesAccessKeyId,
+              sesSecretAccessKey: config.sesSecretAccessKey,
+              zohoSmtpHost: config.zohoSmtpHost,
+              zohoSmtpPort: config.zohoSmtpPort,
+              zohoUsername: config.zohoUsername,
+              zohoPassword: config.zohoPassword
+            },
+            emailData: testEmail
+          })
+        });
+        
+        clearTimeout(fallbackTimeoutId);
+      } catch (fallbackErr) {
+        if (fallbackErr instanceof Error && fallbackErr.name === 'AbortError') {
+          return {
+            success: false,
+            message: 'Email test timed out after 30 seconds. Check your network connection or try again.',
+            error: 'Request timeout'
+          };
+        }
+        console.error('Vercel API also failed:', fallbackErr);
+        return {
+          success: false,
+          message: 'Failed to connect to email API. Make sure backend server is running on port 3002.',
+          error: `Connection error: ${fallbackErr instanceof Error ? fallbackErr.message : 'Unknown error'}`
+        };
+      }
+    }
+
+    // Parse response regardless of HTTP status code
+    // The API returns 400 for failed emails but with success:false in JSON
+    let result;
+    try {
+      result = await response.json();
+    } catch (jsonError) {
+      // If JSON parsing fails, handle HTTP error
+      if (!response.ok) {
+        return {
+          success: false,
+          message: `Email test failed with status ${response.status}`,
+          error: `HTTP ${response.status}: ${response.statusText}`
+        };
+      }
+      throw jsonError;
+    }
+    
+    // If HTTP status indicates error and result doesn't have success field, treat as error
+    if (!response.ok && result.success === undefined) {
+      return {
+        success: false,
+        message: result.error || result.message || `Email test failed with status ${response.status}`,
+        error: result.error || result.message || `HTTP ${response.status}`
+      };
+    }
+    
+    console.log('API response result:', {
+      success: result.success,
+      message: result.message,
+      error: result.error,
+      messageId: result.messageId
+    });
+    
+    if (!result.success) {
+      console.error('Email test failed:', result);
+      // Clean emojis from error messages too
+      const cleanedError = result.error ? result.error.replace(/[✅❌📧⚠️👋🎉💡📊🔄🔔📄✓☑☐]/g, '').trim() : '';
+      const cleanedMessage = result.message ? result.message.replace(/[✅❌📧⚠️👋🎉💡📊🔄🔔📄✓☑☐]/g, '').trim() : '';
+      return {
+        success: false,
+        message: cleanedMessage || cleanedError || 'Email test failed',
+        error: cleanedError || cleanedMessage
+      };
+    }
+
+    // Clean up any emojis from success message (including more emoji types)
+    const cleanedMessage = result.message ? result.message.replace(/[✅❌📧⚠️👋🎉💡📊🔄🔔📄✓☑☐]/g, '').trim() : '';
+    
+    console.log('Email test successful:', cleanedMessage);
+    
+    return {
+      success: true,
+      message: cleanedMessage || 'Email test successful'
+    };
+  } catch (error) {
+    console.error('Email test error:', error);
+    return {
+      success: false,
+      message: 'Failed to send test email',
+      error: error instanceof Error ? error.message : 'Unknown error'
+    };
+  }
 }
 
 /**
  * Generate Purchase Order email HTML
  */
-export function generatePOEmail(po: any, vendor: any): string {
+export function generatePOEmail(po: any, vendor: any, settings?: any): string {
   const itemsHtml = po.items.map((item: any) => `
     <tr>
       <td style="padding: 12px; border-bottom: 1px solid #e5e7eb;">${item.item}</td>
+      <td style="padding: 12px; border-bottom: 1px solid #e5e7eb; text-align: center;">${item.sku || ''}</td>
       <td style="padding: 12px; border-bottom: 1px solid #e5e7eb; text-align: center;">${item.qty}</td>
       <td style="padding: 12px; border-bottom: 1px solid #e5e7eb; text-align: right;">$${item.rate.toFixed(2)}</td>
       <td style="padding: 12px; border-bottom: 1px solid #e5e7eb; text-align: right;">$${(item.qty * item.rate).toFixed(2)}</td>
     </tr>
   `).join('');
 
+  // Company Information (only from settings, no defaults)
+  const companyName = settings?.general?.companyName || '';
+  const companyAddress = settings?.general?.companyAddress || '';
+  const companyCity = settings?.general?.companyCity || '';
+  const companyState = settings?.general?.companyState || '';
+  const companyZip = settings?.general?.companyZip || '';
+  const companyCountry = settings?.general?.companyCountry || '';
+  const companyTaxId = settings?.general?.companyTaxId || '';
+  const companyEmail = settings?.general?.companyEmail || settings?.email?.fromEmail || '';
+  
+  // Deliver To Information (only from settings, no defaults)
+  const deliverToName = settings?.general?.deliverToName || '';
+  const deliverToAddress = settings?.general?.deliverToAddress || '';
+  const deliverToCity = settings?.general?.deliverToCity || '';
+  const deliverToState = settings?.general?.deliverToState || '';
+  const deliverToZip = settings?.general?.deliverToZip || '';
+  const deliverToCountry = settings?.general?.deliverToCountry || '';
+  const deliverToTaxId = settings?.general?.deliverToTaxId || '';
+
   return `
-    <div style="font-family: Arial, sans-serif; max-width: 700px; margin: 0 auto; background: #ffffff;">
+    <div style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; background: #ffffff;">
+      <!-- Header with Logo and Company Info -->
+      <div style="padding: 24px; background: #ffffff; border-bottom: 2px solid #e5e7eb;">
+        <table style="width: 100%; border-collapse: collapse;">
+          <tr>
+            <td style="width: 50%; vertical-align: top;">
+              ${settings?.general?.companyLogo ? `
+                <img src="${settings.general.companyLogo}" alt="${companyName || 'Company'}" style="max-width: 200px; max-height: 60px; margin-bottom: 12px;" />
+              ` : `
+                <div style="width: 200px; height: 60px; background: #f3f4f6; border: 1px dashed #9ca3af; display: flex; align-items: center; justify-content: center; color: #6b7280; font-size: 12px; margin-bottom: 12px;">
+                  LOGO PLACEHOLDER
+                </div>
+              `}
+              ${companyName ? `<h2 style="margin: 0 0 8px 0; font-size: 18px; font-weight: 600; color: #111827;">${companyName}</h2>` : ''}
+              ${companyTaxId ? `<p style="margin: 2px 0; font-size: 11px; color: #6b7280;">Tax ID: ${companyTaxId}</p>` : ''}
+              ${companyAddress ? `<p style="margin: 2px 0; font-size: 11px; color: #6b7280;">${companyAddress}</p>` : ''}
+              ${(companyCity || companyState || companyZip) ? `<p style="margin: 2px 0; font-size: 11px; color: #6b7280;">${[companyCity, companyState, companyZip].filter(Boolean).join(' ')}</p>` : ''}
+              ${companyCountry ? `<p style="margin: 2px 0; font-size: 11px; color: #6b7280;">${companyCountry}</p>` : ''}
+              ${companyEmail ? `<p style="margin: 2px 0; font-size: 11px; color: #6b7280;">${companyEmail}</p>` : ''}
+            </td>
+            <td style="width: 50%; vertical-align: top; padding-left: 24px;">
+              <div style="margin-bottom: 20px;">
+                <p style="margin: 0 0 6px 0; font-size: 10px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">VENDOR ADDRESS</p>
+                <p style="margin: 2px 0; font-size: 12px; color: #111827; font-weight: 600;">${vendor?.name || po.vendor}</p>
+                ${vendor?.address ? `<p style="margin: 2px 0; font-size: 11px; color: #6b7280;">${vendor.address}</p>` : ''}
+                ${vendor?.city && vendor?.state && vendor?.zip ? `
+                  <p style="margin: 2px 0; font-size: 11px; color: #6b7280;">${vendor.city}</p>
+                  <p style="margin: 2px 0; font-size: 11px; color: #6b7280;">${vendor.state} ${vendor.zip}</p>
+                  ${vendor?.country ? `<p style="margin: 2px 0; font-size: 11px; color: #6b7280;">${vendor.country}</p>` : ''}
+                ` : ''}
+              </div>
+              ${(deliverToName || deliverToAddress || deliverToTaxId) ? `
+              <div>
+                <p style="margin: 0 0 6px 0; font-size: 10px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">DELIVER TO</p>
+                ${deliverToName ? `<p style="margin: 2px 0; font-size: 12px; color: #111827; font-weight: 600;">${deliverToName}</p>` : ''}
+                ${deliverToTaxId ? `<p style="margin: 2px 0; font-size: 11px; color: #6b7280;">Tax ID: ${deliverToTaxId}</p>` : ''}
+                ${deliverToAddress ? `<p style="margin: 2px 0; font-size: 11px; color: #6b7280;">${deliverToAddress}</p>` : ''}
+                ${(deliverToCity || deliverToState || deliverToZip) ? `<p style="margin: 2px 0; font-size: 11px; color: #6b7280;">${[deliverToCity, deliverToState, deliverToZip].filter(Boolean).join(' ')}</p>` : ''}
+              </div>
+              ` : ''}
+            </td>
+          </tr>
+        </table>
+      </div>
+      
+      <!-- PO Number Header -->
       <div style="background: linear-gradient(135deg, #3b82f6 0%, #1e40af 100%); padding: 32px; text-align: center;">
-        <h1 style="color: white; margin: 0; font-size: 28px;">Purchase Order</h1>
-        <p style="color: #e0e7ff; margin: 8px 0 0 0; font-size: 14px;">PO #${po.poNumber}</p>
+        <h1 style="color: white; margin: 0; font-size: 32px; font-weight: 700;"># ${po.poNumber}</h1>
+        <p style="color: #e0e7ff; margin: 8px 0 0 0; font-size: 18px;">Purchase Order</p>
+        <p style="color: #e0e7ff; margin: 12px 0 0 0; font-size: 14px;">Date: ${new Date(po.date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
       </div>
       
       <div style="padding: 32px;">
-        <div style="display: flex; justify-content: space-between; margin-bottom: 24px;">
-          <div>
-            <p style="margin: 0; color: #6b7280; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;">Vendor</p>
-            <p style="margin: 4px 0 0 0; font-size: 18px; font-weight: 600; color: #111827;">${vendor.name}</p>
-            <p style="margin: 4px 0 0 0; color: #6b7280; font-size: 14px;">${vendor.email}</p>
-            <p style="margin: 2px 0 0 0; color: #6b7280; font-size: 14px;">${vendor.phone}</p>
-          </div>
-          <div style="text-align: right;">
-            <p style="margin: 0; color: #6b7280; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;">Date</p>
-            <p style="margin: 4px 0 0 0; font-size: 16px; color: #111827;">${new Date(po.date).toLocaleDateString()}</p>
-          </div>
-        </div>
 
         <table style="width: 100%; border-collapse: collapse; margin: 24px 0;">
           <thead>
             <tr style="background: #f3f4f6;">
               <th style="padding: 12px; text-align: left; color: #374151; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;">Item</th>
+              <th style="padding: 12px; text-align: center; color: #374151; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;">SKU</th>
               <th style="padding: 12px; text-align: center; color: #374151; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;">Qty</th>
               <th style="padding: 12px; text-align: right; color: #374151; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;">Rate</th>
               <th style="padding: 12px; text-align: right; color: #374151; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;">Amount</th>

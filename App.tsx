@@ -154,7 +154,7 @@ function AppContent() {
           if (!hasData) {
             // Show welcome message for first-time users
             import('sonner').then(({ toast }) => {
-              toast.info('Welcome to Woo Inventory! 👋', {
+              toast.info('Welcome to Woo Inventory', {
                 description: 'Start by adding products or configure WooCommerce in Settings to sync your store.',
                 duration: 8000
               });
@@ -274,22 +274,31 @@ function AppContent() {
     // Test credentials: admin@wooinventory.com / Demo123!
     console.log('Login attempt:', email);
     
-    // Check demo admin account
-    const isAdminLogin = email === 'admin@wooinventory.com' && password === 'Demo123!';
+    // Trim whitespace from inputs
+    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedPassword = password.trim();
+    
+    // Check demo admin account (case-insensitive email)
+    const isAdminLogin = trimmedEmail === 'admin@wooinventory.com' && trimmedPassword === 'Demo123!';
     
     // Check registered demo users
     const demoUsers = JSON.parse(localStorage.getItem('demo_user_credentials') || '[]');
-    const registeredUser = demoUsers.find((u: any) => u.email === email && u.password === password);
+    const registeredUser = demoUsers.find((u: any) => 
+      u.email?.trim().toLowerCase() === trimmedEmail && u.password?.trim() === trimmedPassword
+    );
     
     if (isAdminLogin || registeredUser) {
+      // Use the original email (before trimming) for display, but normalize for storage
+      const normalizedEmail = isAdminLogin ? 'admin@wooinventory.com' : (registeredUser?.email || trimmedEmail);
+      
       // Set session for the user
       import('./utils/storage').then(({ setSession }) => {
-        const token = btoa(email + ':' + Date.now()); // Simple demo token
+        const token = btoa(normalizedEmail + ':' + Date.now()); // Simple demo token
         setSession(token, keepSignedIn); // Save session to localStorage
       });
       
       // Find and set the current user
-      const user = users.find(u => u.email === email) || users[0];
+      const user = users.find(u => u.email?.toLowerCase() === normalizedEmail.toLowerCase()) || users[0];
       if (user) {
         setCurrentUser(user);
       }
@@ -297,6 +306,7 @@ function AppContent() {
       setIsAuthenticated(true);
       return true;
     } else {
+      console.log('Login failed - Email:', trimmedEmail, 'Password length:', trimmedPassword.length);
       return false;
     }
   };

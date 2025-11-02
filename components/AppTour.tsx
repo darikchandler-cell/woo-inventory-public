@@ -10,7 +10,7 @@ interface TourStep {
 const tourSteps: TourStep[] = [
   {
     target: '[data-tour="dashboard"]',
-    title: 'Welcome to Woo Inventory! 👋',
+    title: 'Welcome to Woo Inventory!',
     content: 'This is your dashboard where you can see an overview of your inventory, purchase orders, and sales metrics at a glance.',
     position: 'bottom'
   },

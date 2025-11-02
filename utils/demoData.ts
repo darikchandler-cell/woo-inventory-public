@@ -674,6 +674,7 @@ export const demoSalesData: SalesData[] = [
   {
     date: '2025-01-20',
     orderId: 1002,
+    units: 15,
     quantity: 15,
     total: 1879.85,
     items: [
@@ -684,6 +685,7 @@ export const demoSalesData: SalesData[] = [
   {
     date: '2025-01-19',
     orderId: 1003,
+    units: 42,
     quantity: 42,
     total: 1584.68,
     items: [
@@ -695,6 +697,7 @@ export const demoSalesData: SalesData[] = [
   {
     date: '2025-01-18',
     orderId: 1004,
+    units: 8,
     quantity: 8,
     total: 969.91,
     items: [
@@ -705,6 +708,7 @@ export const demoSalesData: SalesData[] = [
   {
     date: '2025-01-17',
     orderId: 1005,
+    units: 28,
     quantity: 28,
     total: 1329.72,
     items: [
@@ -715,6 +719,7 @@ export const demoSalesData: SalesData[] = [
   {
     date: '2025-01-16',
     orderId: 1006,
+    units: 19,
     quantity: 19,
     total: 1109.82,
     items: [
@@ -725,6 +730,7 @@ export const demoSalesData: SalesData[] = [
   {
     date: '2025-01-15',
     orderId: 1007,
+    units: 35,
     quantity: 35,
     total: 1647.65,
     items: [

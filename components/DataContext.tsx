@@ -118,6 +118,7 @@ export interface SalesData {
   units: number;
   quantity: number; // Add missing quantity property
   total: number;
+  status?: string; // Order status (completed, cancelled, refunded, etc.)
   items: Array<{
     productId: number;
     sku: string;
@@ -171,11 +172,15 @@ interface DataContextType {
   
   // WooCommerce Sync
   syncFromWooCommerce: () => Promise<{ success: boolean; syncedCount: number; updatedCount: number; newCount: number; }>;
-  syncSalesFromWooCommerce: (daysBack?: number) => Promise<void>;
+  syncSalesFromWooCommerce: (daysBack?: number, customStartDate?: Date) => Promise<void>;
   isSyncing: boolean;
   lastSyncTime: Date | null;
   salesData: SalesData[];
   lastSalesSyncTime: Date | null;
+  
+  // Sales helpers
+  getSalesBySku: (sku: string) => { quantity: number; revenue: number };
+  getProductSales: (product: Product) => { quantity: number; revenue: number };
   
   // Backend Status
   backendStatus: 'connected' | 'disconnected' | 'checking' | 'unknown';
@@ -220,8 +225,9 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   });
   const [backendStatus, setBackendStatus] = useState<'connected' | 'disconnected' | 'checking' | 'unknown'>('unknown');
   
-  // Historical data for dashboard trends
-  const [historicalData, setHistoricalData] = useState(() => {
+  // Historical data for dashboard trends (reserved for future use)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const [_historicalData, _setHistoricalData] = useState(() => {
     const stored = localStorage.getItem('historicalInventoryData');
     return stored ? JSON.parse(stored) : {
       inventoryValue: [] as { date: string; value: number }[],
@@ -267,6 +273,10 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   // Initialize Products - Load from localStorage (start fresh, no demo data)
   const [products, setProducts] = useState<Product[]>(() => {
     const stored = getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []);
+    console.log(`📦 Loading products from localStorage: ${stored.length} products`);
+    if (stored.length > 0) {
+      console.log(`📦 Sample product:`, stored[0]);
+    }
     return stored;
   });
 
@@ -343,10 +353,13 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
   // Persist products to localStorage whenever they change
   useEffect(() => {
+    console.log(`💾 Saving ${products.length} products to localStorage`);
     const result = setToStorage(STORAGE_KEYS.PRODUCTS, products);
     if (!result.success && result.error) {
       console.error('Failed to save products:', result.error);
       toast.error('Failed to save products', { description: result.error });
+    } else {
+      console.log(`✅ Successfully saved ${products.length} products to localStorage`);
     }
   }, [products]);
 
@@ -400,12 +413,34 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
   // Product Functions
   const addProduct = (product: Omit<Product, 'id'>) => {
-    const newProduct = {
+    console.log(`🔧 addProduct called with:`, product);
+    
+    // Check for duplicate SKU using current state
+    const existingSku = products.find(p => p.sku === product.sku);
+    if (existingSku) {
+      console.warn(`⚠️ Duplicate SKU detected: ${product.sku}. Skipping add.`);
+      return;
+    }
+    
+    const newProduct: Product = {
       productType: 'simple' as const,
       ...product,
-      id: Date.now().toString()
+      id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}` // Unique ID
     };
-    setProducts([...products, newProduct]);
+    
+    console.log(`🔧 Adding product: ${newProduct.name} (${newProduct.sku})`);
+    
+    // Use functional update to ensure we get the latest state
+    setProducts(prevProducts => {
+      // Double-check for duplicates with latest state
+      const duplicate = prevProducts.find(p => p.sku === newProduct.sku);
+      if (duplicate) {
+        console.warn(`⚠️ Duplicate SKU detected in state: ${newProduct.sku}. Skipping.`);
+        return prevProducts;
+      }
+      console.log(`✅ Adding to state. Current count: ${prevProducts.length}, new count: ${prevProducts.length + 1}`);
+      return [...prevProducts, newProduct];
+    });
   };
 
   const updateProduct = (id: string, updatedProduct: Partial<Product>) => {
@@ -465,7 +500,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   const restoreProduct = (id: string) => {
     const product = deletedProducts.find(p => p.id === id);
     if (product) {
-      const { deletedAt, ...restoredProduct } = product as any;
+      const { deletedAt: _deletedAt, ...restoredProduct } = product as any;
       setProducts([...products, restoredProduct]);
       setDeletedProducts(deletedProducts.filter(p => p.id !== id));
       toast.success('Product restored successfully!');
@@ -840,7 +875,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   const checkBackendStatus = async (): Promise<boolean> => {
     try {
       setBackendStatus('checking');
-      const proxyUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL) || 'http://localhost:3003/api/woocommerce-proxy';
+      const proxyUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL) || 'http://localhost:3002/api/woocommerce-proxy';
       const healthUrl = proxyUrl.replace('/api/woocommerce-proxy', '/health');
       
       const response = await fetch(healthUrl, {
@@ -900,7 +935,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       console.log('📊 Fetch result:', { 
         success: result.success, 
         productCount: result.products?.length || 0,
-        error: result.error 
+        error: result.error
       });
 
       if (!result.success || !result.products) {
@@ -914,44 +949,114 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
       const wooProducts = result.products;
       console.log(`📦 Processing ${wooProducts.length} products from WooCommerce...`);
+      
+      if (!wooProducts || wooProducts.length === 0) {
+        console.error('❌ No products received from WooCommerce!');
+        throw new Error('No products received from WooCommerce. Check your store configuration.');
+      }
+      
+      console.log(`📋 First 5 products:`, wooProducts.slice(0, 5).map(p => ({
+        id: p.id,
+        name: p.name,
+        sku: p.sku || 'NO SKU',
+        hasSku: !!p.sku
+      })));
 
       // Update or add products from WooCommerce
       let syncedCount = 0;
       let updatedCount = 0;
       let newCount = 0;
+      let skippedCount = 0;
 
-      wooProducts.forEach(wooProduct => {
-        // Skip products without SKU
-        if (!wooProduct.sku) {
-          console.log(`⚠️ Skipping product without SKU: ${wooProduct.name}`);
-          return;
+      // Ensure we have at least one warehouse for inventory assignment
+      let defaultWarehouseId = warehouses[0]?.id;
+      if (warehouses.length === 0) {
+        console.warn('⚠️ No warehouses found. Creating default warehouse for sync.');
+        const defaultWarehouse = {
+          id: 'default-warehouse',
+          name: 'Default Warehouse',
+          address: 'Main Location',
+          city: 'Main City',
+          state: 'CA',
+          zip: '90210',
+          country: 'USA'
+        };
+        setWarehouses([defaultWarehouse]);
+        defaultWarehouseId = defaultWarehouse.id;
+      }
+
+      // Collect all products to add/update
+      const productsToAdd: Omit<Product, 'id'>[] = [];
+      const productsToUpdate: Array<{ id: string; updates: Partial<Product> }> = [];
+      
+      // Process all products - ensure we don't skip any
+      wooProducts.forEach((wooProduct, index) => {
+        console.log(`🔄 Processing product ${index + 1}/${wooProducts.length}: ${wooProduct.name} (SKU: ${wooProduct.sku || 'NO SKU'})`);
+        
+        // Generate SKU for products without one
+        let productSku = wooProduct.sku;
+        if (!productSku || productSku.trim() === '') {
+          // Generate SKU from product ID and name
+          const cleanName = wooProduct.name.replace(/[^a-zA-Z0-9]/g, '').substring(0, 10).toUpperCase();
+          productSku = `WC-${wooProduct.id}-${cleanName}`;
+          console.log(`🔧 Generated SKU for product without SKU: ${wooProduct.name} -> ${productSku}`);
         }
 
-        const existingProduct = products.find(p => p.sku === wooProduct.sku);
+        const existingProduct = products.find(p => p.sku === productSku);
         
         if (existingProduct) {
-          // Update existing product
-          updateProduct(existingProduct.id, {
-            name: wooProduct.name,
-            salePrice: parseFloat(wooProduct.sale_price || wooProduct.regular_price || '0')
+          console.log(`🔄 Will update existing product: ${wooProduct.name}`);
+          
+          const regularPrice = parseFloat(wooProduct.regular_price || '0');
+          const salePrice = parseFloat(wooProduct.sale_price || wooProduct.regular_price || '0');
+          const stockQty = wooProduct.stock_quantity || 0;
+          
+          // Update warehouse inventory if stock tracking is enabled
+          const warehouseUpdates: any = {};
+          if (wooProduct.manage_stock && defaultWarehouseId) {
+            warehouseUpdates[defaultWarehouseId] = stockQty;
+          }
+          
+          productsToUpdate.push({
+            id: existingProduct.id,
+            updates: {
+              name: wooProduct.name,
+              salePrice: salePrice,
+              buyPrice: regularPrice > 0 ? regularPrice * 0.6 : existingProduct.buyPrice, // Update buy price from regular price
+              // Update inventory if stock is managed
+              ...(wooProduct.manage_stock && Object.keys(warehouseUpdates).length > 0 && {
+                warehouses: {
+                  ...existingProduct.warehouses,
+                  ...warehouseUpdates
+                }
+              }),
+              trackInventory: wooProduct.manage_stock !== undefined ? wooProduct.manage_stock : existingProduct.trackInventory
+            }
           });
           updatedCount++;
         } else {
-          // Add new product from WooCommerce
+          console.log(`➕ Will add new product: ${wooProduct.name}`);
+          
           const warehouseInventory: any = {};
           const stockQty = wooProduct.stock_quantity || 0;
           
+          // Assign inventory to warehouses
+          if (defaultWarehouseId) {
+            warehouseInventory[defaultWarehouseId] = stockQty;
+          }
+          // Also set other warehouses to 0
           warehouses.forEach(w => {
-            // Put all stock in first warehouse by default
-            warehouseInventory[w.id] = w.id === warehouses[0]?.id ? stockQty : 0;
+            if (w.id !== defaultWarehouseId) {
+              warehouseInventory[w.id] = 0;
+            }
           });
 
           const regularPrice = parseFloat(wooProduct.regular_price || '0');
           const salePrice = parseFloat(wooProduct.sale_price || wooProduct.regular_price || '0');
 
-          addProduct({
+          productsToAdd.push({
             name: wooProduct.name,
-            sku: wooProduct.sku,
+            sku: productSku,
             buyPrice: regularPrice > 0 ? regularPrice * 0.6 : 0, // Assume 40% markup
             salePrice: salePrice,
             vendor: 'WooCommerce Import',
@@ -964,12 +1069,54 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         }
         syncedCount++;
       });
+      
+      // Batch update existing products
+      console.log(`📝 Updating ${productsToUpdate.length} existing products...`);
+      productsToUpdate.forEach(({ id, updates }) => {
+        updateProduct(id, updates);
+      });
+      
+      // Batch add new products all at once
+      if (productsToAdd.length > 0) {
+        console.log(`📦 Adding ${productsToAdd.length} new products in batch...`);
+        
+        // Filter out any duplicates before adding
+        const existingSkus = new Set(products.map(p => p.sku));
+        const uniqueProductsToAdd = productsToAdd.filter(p => {
+          if (existingSkus.has(p.sku)) {
+            console.warn(`⚠️ Skipping duplicate SKU: ${p.sku}`);
+            return false;
+          }
+          existingSkus.add(p.sku); // Track as we go
+          return true;
+        });
+        
+        console.log(`📦 After filtering duplicates: ${uniqueProductsToAdd.length} products to add`);
+        
+        // Add all products at once using functional update
+        setProducts(prevProducts => {
+          const newProducts = uniqueProductsToAdd.map(product => ({
+            productType: 'simple' as const,
+            ...product,
+            id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+          }));
+          
+          console.log(`✅ Batch adding ${newProducts.length} products. Previous count: ${prevProducts.length}, new count: ${prevProducts.length + newProducts.length}`);
+          return [...prevProducts, ...newProducts];
+        });
+      }
 
       const now = new Date();
       setLastSyncTime(now);
       localStorage.setItem('lastWooCommerceSync', now.toISOString());
 
-      console.log(`✅ Sync complete: ${syncedCount} total, ${newCount} new, ${updatedCount} updated, ${wooProducts.length - syncedCount} skipped (no SKU)`);
+      console.log(`✅ Sync complete:`);
+      console.log(`   - Total products from WooCommerce: ${wooProducts.length}`);
+      console.log(`   - Successfully processed: ${syncedCount}`);
+      console.log(`   - New products added: ${newCount}`);
+      console.log(`   - Existing products updated: ${updatedCount}`);
+      console.log(`   - Skipped: ${skippedCount}`);
+      console.log(`   - Current products in app: ${products.length}`);
 
       return {
         success: true,
@@ -992,7 +1139,9 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   };
 
   // Sync sales data from WooCommerce
-  const syncSalesFromWooCommerce = async (daysBack: number = 60) => {
+  // daysBack: number of days to go back (default: 60, use 365+ for full backfill)
+  // customStartDate: optional custom start date for backfilling specific periods
+  const syncSalesFromWooCommerce = async (daysBack: number = 60, customStartDate?: Date) => {
     if (isSyncing) {
       throw new Error('Sync already in progress. Please wait for the current sync to complete.');
     }
@@ -1006,14 +1155,30 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         throw new Error('WooCommerce not configured. Please go to Settings → WooCommerce to add your store credentials.');
       }
 
-      console.log('🛒 Starting WooCommerce sales sync...');
-
       const { fetchAllWooCommerceOrders } = await import('../utils/woocommerce');
 
       // Calculate date range
-      const endDate = new Date();
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() - daysBack);
+      const endDate = new Date(); // Current date/time
+      
+      // Set start date to beginning of day (00:00:00) for proper range
+      let startDate: Date;
+      if (customStartDate) {
+        startDate = new Date(customStartDate);
+        startDate.setHours(0, 0, 0, 0); // Start at beginning of day
+      } else {
+        startDate = new Date();
+        startDate.setDate(startDate.getDate() - daysBack);
+        startDate.setHours(0, 0, 0, 0); // Start at beginning of day
+      }
+
+      const daysDiff = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
+      
+      console.log(`🛒 Starting WooCommerce sales sync...`);
+      console.log(`📅 Date range: ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()} (${daysDiff} days)`);
+      
+      if (daysDiff > 365) {
+        console.log(`⚠️ Large date range detected (${daysDiff} days). This may take several minutes...`);
+      }
 
       // Fetch orders from WooCommerce
       const result = await fetchAllWooCommerceOrders({
@@ -1028,26 +1193,232 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
       const wooOrders = result.orders;
       console.log(`📦 Processing ${wooOrders.length} orders from WooCommerce...`);
+      
+      if (wooOrders.length === 0) {
+        console.warn('⚠️ No orders found in the specified date range.');
+        console.warn(`   Date range: ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()} (${daysDiff} days)`);
+        console.warn('   Possible reasons:');
+        console.warn('   1. No orders exist in WooCommerce for this period');
+        console.warn('   2. Orders are outside the selected date range');
+        console.warn('   3. Orders have statuses that are excluded (we include: completed, processing, on-hold, pending, cancelled, refunded, failed)');
+        console.warn('   4. WooCommerce API pagination or filtering issue');
+        console.warn('');
+        console.warn('   💡 Try:');
+        console.warn('   - Increase the date range (try full backfill button)');
+        console.warn('   - Check WooCommerce admin for actual order dates');
+        console.warn('   - Verify orders are not in draft or other excluded statuses');
+      } else {
+        // Show sample of orders being processed
+        console.log(`📋 Sample orders:`, wooOrders.slice(0, 3).map(o => ({
+          id: o.id,
+          date: o.date_created,
+          status: o.status,
+          total: o.total,
+          itemCount: o.line_items?.length || 0
+        })));
+      }
 
       // Convert orders to sales data
-      const newSalesData: SalesData[] = wooOrders.map(order => ({
-        date: order.date_created,
-        orderId: order.id,
-        units: order.line_items.reduce((sum, item) => sum + item.quantity, 0),
-        total: parseFloat(order.total),
-        items: order.line_items.map(item => ({
-          productId: item.product_id,
-          sku: item.sku,
-          name: item.name,
-          quantity: item.quantity,
-          total: parseFloat(item.total)
-        }))
-      }));
+      // Filter out orders without line items
+      const validOrders = wooOrders.filter(order => 
+        order.line_items && order.line_items.length > 0
+      );
+      
+      if (validOrders.length < wooOrders.length) {
+        console.warn(`⚠️ Filtered out ${wooOrders.length - validOrders.length} orders without line items`);
+      }
+      
+      const newSalesData: SalesData[] = validOrders.map(order => {
+        const totalQuantity = order.line_items.reduce((sum, item) => sum + (item.quantity || 0), 0);
+        return {
+          date: order.date_created,
+          orderId: order.id,
+          units: totalQuantity,
+          quantity: totalQuantity,
+          total: parseFloat(order.total || '0'),
+          items: order.line_items.map(item => ({
+            productId: item.product_id,
+            sku: item.sku || 'NO-SKU',
+            name: item.name || 'Unknown Product',
+            quantity: item.quantity || 0,
+            total: parseFloat(item.total || '0')
+          })),
+          status: order.status // Add order status to track cancellations/refunds
+        } as SalesData & { status: string };
+      });
 
-      // Merge with existing sales data (avoid duplicates)
-      const existingOrderIds = new Set(salesData.map(s => s.orderId));
-      const uniqueNewSales = newSalesData.filter(s => !existingOrderIds.has(s.orderId));
-      const mergedSales = [...salesData, ...uniqueNewSales];
+      // Merge with existing sales data (avoid duplicates and handle status updates)
+      const existingSalesMap = new Map(salesData.map(s => [s.orderId, s]));
+      const uniqueNewSales: SalesData[] = [];
+      const updatedSales: SalesData[] = [];
+      
+      newSalesData.forEach(newSale => {
+        const existingSale = existingSalesMap.get(newSale.orderId);
+        if (!existingSale) {
+          // New order
+          uniqueNewSales.push(newSale);
+        } else if (existingSale.status !== newSale.status) {
+          // Order status changed (e.g., completed → cancelled)
+          updatedSales.push(newSale);
+        }
+      });
+      
+      // ✅ IMPORTANT: Process inventory adjustments for orders
+      // Reduce inventory for completed/processing orders, restore for cancelled/refunded
+      const inventoryUpdates: Array<{ 
+        product: Product; 
+        warehouseId: string; 
+        qtyAdjustment: number; 
+        orderId: number; 
+        status: string;
+        reason: string;
+      }> = [];
+      
+      // Process new orders and status updates
+      [...uniqueNewSales, ...updatedSales].forEach(sale => {
+        const orderStatus = sale.status?.toLowerCase() || '';
+        const isPositiveStatus = ['completed', 'processing', 'on-hold'].includes(orderStatus);
+        const isNegativeStatus = ['cancelled', 'refunded'].includes(orderStatus);
+        const shouldAdjust = isPositiveStatus || isNegativeStatus;
+        
+        if (!shouldAdjust) {
+          return; // Skip pending/failed orders
+        }
+        
+        sale.items.forEach(item => {
+          // Find product by SKU
+          const product = products.find(p => p.sku === item.sku && p.trackInventory);
+          if (!product) {
+            console.warn(`⚠️ Product not found for SKU: ${item.sku} from order ${sale.orderId}`);
+            return;
+          }
+          
+          // Find warehouse (use first warehouse as default if not specified in order)
+          const warehouseId = warehouses[0]?.id;
+          if (!warehouseId) {
+            console.warn(`⚠️ No warehouse found. Skipping inventory update for SKU: ${item.sku}`);
+            return;
+          }
+          
+          const qty = item.quantity || 0;
+          if (qty > 0) {
+            // Positive status = reduce inventory (sale), negative status = restore inventory (cancellation/refund)
+            const qtyAdjustment = isPositiveStatus ? -qty : qty;
+            const reason = isPositiveStatus 
+              ? `WooCommerce Order #${sale.orderId} - Sale`
+              : `WooCommerce Order #${sale.orderId} - ${orderStatus === 'cancelled' ? 'Cancellation' : 'Refund'}`;
+            
+            inventoryUpdates.push({ 
+              product, 
+              warehouseId, 
+              qtyAdjustment, 
+              orderId: sale.orderId,
+              status: orderStatus,
+              reason
+            });
+          }
+        });
+      });
+      
+      // Apply inventory adjustments (handles both reductions and restorations)
+      if (inventoryUpdates.length > 0) {
+        console.log(`📦 Processing inventory adjustments for ${inventoryUpdates.length} order items...`);
+        
+        inventoryUpdates.forEach(({ product, warehouseId, qtyAdjustment, orderId, reason }) => {
+          const currentQty = product.warehouses[warehouseId] || 0;
+          // Note: newQty calculated but specific products use componentNewQty or targetNewQty below
+          const _newQty = Math.max(0, currentQty + qtyAdjustment); // Add for cancellations/refunds, subtract for sales
+          
+          // Handle linked products - adjust master product
+          let targetProduct = product;
+          if (product.productType === 'linked' && product.linkedToSku) {
+            const masterProduct = products.find(p => p.sku === product.linkedToSku);
+            if (masterProduct) {
+              targetProduct = masterProduct;
+            }
+          }
+          
+          // Handle bundle products - adjust all components
+          if (targetProduct.productType === 'bundle' && targetProduct.bundleComponents) {
+            targetProduct.bundleComponents.forEach(component => {
+              const componentProduct = products.find(p => p.sku === component.sku);
+              if (componentProduct) {
+                const componentCurrentQty = componentProduct.warehouses[warehouseId] || 0;
+                const componentAdjustment = qtyAdjustment * component.quantity;
+                const componentNewQty = Math.max(0, componentCurrentQty + componentAdjustment);
+                
+                setProducts(prevProducts => prevProducts.map(p => 
+                  p.id === componentProduct.id 
+                    ? { ...p, warehouses: { ...p.warehouses, [warehouseId]: componentNewQty } }
+                    : p
+                ));
+                
+                const warehouse = warehouses.find(w => w.id === warehouseId);
+                const adjustmentLog: InventoryAdjustment = {
+                  id: `${Date.now()}-${orderId}-${component.sku}`,
+                  productId: componentProduct.id,
+                  productName: `${componentProduct.name} (via bundle ${targetProduct.sku})`,
+                  sku: componentProduct.sku,
+                  warehouseId,
+                  warehouseName: warehouse?.name || 'Unknown',
+                  oldQty: componentCurrentQty,
+                  newQty: componentNewQty,
+                  adjustment: componentAdjustment,
+                  reason: `${reason} (Bundle: ${component.quantity}x per bundle)`,
+                  date: new Date().toISOString(),
+                  user: 'WooCommerce Sync'
+                };
+                
+                setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
+                
+                console.log(`   ✅ ${componentProduct.name} (${componentProduct.sku}): ${componentCurrentQty} → ${componentNewQty} (${componentAdjustment > 0 ? '+' : ''}${componentAdjustment})`);
+              }
+            });
+          } else {
+            // Simple or linked product - update normally
+            const targetCurrentQty = targetProduct.warehouses[warehouseId] || 0;
+            const targetNewQty = Math.max(0, targetCurrentQty + qtyAdjustment);
+            
+            setProducts(prevProducts => prevProducts.map(p => 
+              p.id === targetProduct.id 
+                ? { ...p, warehouses: { ...p.warehouses, [warehouseId]: targetNewQty } }
+                : p
+            ));
+            
+            // Log inventory adjustment
+            const warehouse = warehouses.find(w => w.id === warehouseId);
+            const adjustmentLog: InventoryAdjustment = {
+              id: `${Date.now()}-${orderId}-${targetProduct.sku}`,
+              productId: targetProduct.id,
+              productName: targetProduct.name,
+              sku: targetProduct.sku,
+              warehouseId,
+              warehouseName: warehouse?.name || 'Unknown',
+              oldQty: targetCurrentQty,
+              newQty: targetNewQty,
+              adjustment: qtyAdjustment,
+              reason,
+              date: new Date().toISOString(),
+              user: 'WooCommerce Sync'
+            };
+            
+            setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
+            
+            console.log(`   ✅ ${targetProduct.name} (${targetProduct.sku}): ${targetCurrentQty} → ${targetNewQty} (${qtyAdjustment > 0 ? '+' : ''}${qtyAdjustment})`);
+          }
+        });
+      }
+      
+      // Update existing sales with status changes, then merge with new sales
+      const updatedSalesData = salesData.map(existingSale => {
+        const updatedSale = updatedSales.find(s => s.orderId === existingSale.orderId);
+        return updatedSale || existingSale;
+      });
+      
+      const mergedSales = [...updatedSalesData, ...uniqueNewSales];
+      
+      // Sort by date (oldest first)
+      mergedSales.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
       setSalesData(mergedSales);
       localStorage.setItem('woocommerce_sales', JSON.stringify(mergedSales));
@@ -1056,7 +1427,37 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       setLastSalesSyncTime(now);
       localStorage.setItem('lastWooCommerceSalesSync', now.toISOString());
 
-      console.log(`✅ WooCommerce sales sync complete: ${wooOrders.length} orders, ${uniqueNewSales.length} new`);
+      // Aggregate unique SKUs from all sales data for logging
+      const allSkus = new Set<string>();
+      mergedSales.forEach(sale => {
+        sale.items.forEach(item => {
+          if (item.sku && item.sku !== 'NO-SKU') {
+            allSkus.add(item.sku);
+          }
+        });
+      });
+
+      console.log(`\n✅ WooCommerce sales sync complete:`);
+      console.log(`   - Total orders fetched from WooCommerce: ${wooOrders.length}`);
+      console.log(`   - Valid orders with line items: ${validOrders.length}`);
+      console.log(`   - New orders added to app: ${uniqueNewSales.length}`);
+      console.log(`   - Orders with status updates: ${updatedSales.length}`);
+      console.log(`   - Duplicate orders skipped: ${validOrders.length - uniqueNewSales.length - updatedSales.length}`);
+      console.log(`   - Inventory items updated: ${inventoryUpdates.length}`);
+      console.log(`   - Total sales records in app now: ${mergedSales.length}`);
+      console.log(`   - Unique SKUs in sales data: ${allSkus.size}`);
+      if (allSkus.size > 0 && allSkus.size <= 10) {
+        console.log(`   - Sample SKUs: ${Array.from(allSkus).slice(0, 5).join(', ')}`);
+      }
+      
+      if (wooOrders.length === 0) {
+        console.log(`\n⚠️ No orders were found. Sync completed but no data was imported.`);
+        console.log(`   Check the warnings above for troubleshooting steps.`);
+      } else if (daysDiff > 365 && uniqueNewSales.length > 0) {
+        console.log(`\n📊 Backfill complete! Added ${uniqueNewSales.length} historical orders from the past ${daysDiff} days.`);
+      } else if (uniqueNewSales.length === 0 && wooOrders.length > 0) {
+        console.log(`\nℹ️ All ${wooOrders.length} orders were already imported. No new data added.`);
+      }
 
     } catch (error) {
       console.error('WooCommerce sales sync error:', error);
@@ -1118,6 +1519,40 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     return warehouseId ? (product.warehouses[warehouseId] || 0) : product.warehouses;
   };
 
+  // Helper function to calculate total sales by SKU from sales data
+  const getSalesBySku = (sku: string): { quantity: number; revenue: number } => {
+    let quantity = 0;
+    let revenue = 0;
+
+    salesData.forEach(sale => {
+      sale.items.forEach(item => {
+        // Match by SKU (case-insensitive for better matching)
+        if (item.sku && item.sku.toLowerCase() === sku.toLowerCase()) {
+          quantity += item.quantity || 0;
+          revenue += item.total || 0;
+        }
+      });
+    });
+
+    return { quantity, revenue };
+  };
+
+  // Helper function to get sales stats for a product (handles linked products)
+  const getProductSales = (product: Product): { quantity: number; revenue: number } => {
+    // For linked products, aggregate sales from both the linked SKU and master SKU
+    if (product.productType === 'linked' && product.linkedToSku) {
+      const masterSales = getSalesBySku(product.linkedToSku);
+      const linkedSales = getSalesBySku(product.sku);
+      return {
+        quantity: masterSales.quantity + linkedSales.quantity,
+        revenue: masterSales.revenue + linkedSales.revenue
+      };
+    }
+    
+    // For other products, just get sales for this SKU
+    return getSalesBySku(product.sku);
+  };
+
   const value = {
     products,
     addProduct,
@@ -1167,6 +1602,10 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     lastSyncTime,
     salesData,
     lastSalesSyncTime,
+    
+    // Sales helpers
+    getSalesBySku,
+    getProductSales,
     
     // Backend Status
     backendStatus,

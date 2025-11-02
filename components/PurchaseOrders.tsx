@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { useData } from './DataContext';
 import { UploadIcon, PlusIcon, EmailIcon, DocumentIcon, InfoIcon, CheckIcon, EditIcon, TrashIcon, ClipboardIcon, SearchIcon, CloseIcon } from './Icons';
-import jsPDF from 'jspdf';
-import 'jspdf-autotable';
+// PDF generation moved to utils/pdf.ts - imports handled there
 import { speakPOEmailSuccess, speakPOEmailFailure } from '../utils/audio';
 import { formatCurrency, formatNumber } from '../utils/formatting';
 
@@ -18,7 +17,8 @@ export default function PurchaseOrders() {
     deletePurchaseOrder,
     receivePurchaseOrder,
     searchQuery,
-    currentUser
+    currentUser,
+    settings
   } = useData();
   
   const [showCreatePO, setShowCreatePO] = useState(false);
@@ -29,6 +29,9 @@ export default function PurchaseOrders() {
   const [emailSent, setEmailSent] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileSearchQuery, setMobileSearchQuery] = useState('');
+  const [emailTo, setEmailTo] = useState('');
+  const [emailSubject, setEmailSubject] = useState('');
+  const [emailMessage, setEmailMessage] = useState('');
   
   // Form State
   const [poForm, setPoForm] = useState({
@@ -201,24 +204,150 @@ export default function PurchaseOrders() {
   };
 
   const handleSendEmail = (po: any) => {
+    const vendor = vendors.find(v => v.name === po.vendor);
     setCurrentPO(po);
+    setEmailTo(vendor?.email || '');
+    setEmailSubject(`Purchase Order ${po.poNumber}`);
+    setEmailMessage(`Dear ${po.vendor},\n\nPlease find attached Purchase Order ${po.poNumber}.\n\nPayment Terms: ${po.paymentTerms}\nTotal Amount: ${formatCurrency(po.total)}\n\nThank you for your business.\n\nBest regards,\nWoo Inventory Team`);
     setShowEmailModal(true);
     setEmailSent(false);
   };
 
   const sendEmail = async () => {
+    if (!emailTo || !emailTo.includes('@')) {
+      toast.error('Invalid email address', {
+        description: 'Please enter a valid email address'
+      });
+      return;
+    }
+
+    if (!currentPO) return;
+
     setIsSendingEmail(true);
     
     try {
-      // Simulate email sending delay
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      const emailConfig = settings?.email;
       
-      // Simulate random failure (10% chance) for demo purposes
-      // Remove this in production
-      const shouldFail = Math.random() < 0.1;
+      if (!emailConfig || !emailConfig.provider) {
+        throw new Error('Email not configured. Please go to Settings → Email Configuration.');
+      }
+
+      // Generate PO email HTML
+      const vendor = vendors.find(v => v.name === currentPO.vendor);
       
-      if (shouldFail) {
-        throw new Error('Email delivery failed');
+      // Generate PO PDF as base64 for attachment
+      const { generatePOPDFBase64 } = await import('../utils/pdf');
+      let pdfBase64: string | undefined;
+      try {
+        pdfBase64 = generatePOPDFBase64(currentPO, warehouses, settings, vendor);
+      } catch (pdfError) {
+        console.warn('PDF generation failed, sending email without attachment:', pdfError);
+        toast.warning('PDF generation failed', {
+          description: 'Email will be sent without PDF attachment'
+        });
+        // Continue without PDF if generation fails
+      }
+      const { generatePOEmail } = await import('../utils/email');
+      const htmlBody = generatePOEmail(currentPO, vendor || { name: currentPO.vendor, email: emailTo, phone: '' }, settings);
+      
+      // Combine user message with PO HTML
+      const fullHtmlBody = `
+        <div style="font-family: Arial, sans-serif; padding: 20px; background: #f9fafb;">
+          <div style="background: white; padding: 24px; border-radius: 8px; margin-bottom: 20px;">
+            ${emailMessage.split('\n').map(line => `<p style="margin: 8px 0; color: #374151;">${line}</p>`).join('')}
+          </div>
+          ${htmlBody}
+        </div>
+      `;
+
+      // Determine API URL (use backend proxy in dev, Vercel API in prod)
+      const apiUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL) 
+        ? import.meta.env.VITE_PROXY_URL.replace('/api/woocommerce-proxy', '/api/send-email')
+        : 'http://localhost:3002/api/send-email';
+      
+      // Try Vercel API endpoint if backend proxy doesn't work
+      const fallbackApiUrl = '/api/send-email';
+
+      let response;
+      try {
+        response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            config: {
+              provider: emailConfig.provider,
+              fromEmail: emailConfig.fromEmail,
+              fromName: emailConfig.fromName,
+              sesRegion: emailConfig.sesRegion,
+              sesAccessKeyId: emailConfig.sesAccessKeyId,
+              sesSecretAccessKey: emailConfig.sesSecretAccessKey,
+              zohoSmtpHost: emailConfig.zohoSmtpHost,
+              zohoSmtpPort: emailConfig.zohoSmtpPort,
+              zohoUsername: emailConfig.zohoUsername,
+              zohoPassword: emailConfig.zohoPassword
+            },
+            emailData: {
+              to: emailTo,
+              cc: emailConfig.fromEmail, // CC sender so they get a copy
+              subject: emailSubject,
+              htmlBody: fullHtmlBody,
+              textBody: emailMessage,
+              attachments: pdfBase64 ? [{
+                filename: `PO-${currentPO.poNumber}.pdf`,
+                content: pdfBase64,
+                contentType: 'application/pdf'
+              }] : undefined
+            }
+          })
+        });
+      } catch (err) {
+        // Fallback to Vercel API
+        console.log('Backend not available, trying Vercel API...');
+        response = await fetch(fallbackApiUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            config: {
+              provider: emailConfig.provider,
+              fromEmail: emailConfig.fromEmail,
+              fromName: emailConfig.fromName,
+              sesRegion: emailConfig.sesRegion,
+              sesAccessKeyId: emailConfig.sesAccessKeyId,
+              sesSecretAccessKey: emailConfig.sesSecretAccessKey,
+              zohoSmtpHost: emailConfig.zohoSmtpHost,
+              zohoSmtpPort: emailConfig.zohoSmtpPort,
+              zohoUsername: emailConfig.zohoUsername,
+              zohoPassword: emailConfig.zohoPassword
+            },
+            emailData: {
+              to: emailTo,
+              cc: emailConfig.fromEmail, // CC sender so they get a copy
+              subject: emailSubject,
+              htmlBody: fullHtmlBody,
+              textBody: emailMessage,
+              attachments: pdfBase64 ? [{
+                filename: `PO-${currentPO.poNumber}.pdf`,
+                content: pdfBase64,
+                contentType: 'application/pdf'
+              }] : undefined
+            }
+          })
+        });
+      }
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || errorData.message || `Email failed with status ${response.status}`);
+      }
+
+      const result = await response.json();
+      
+      if (!result.success) {
+        throw new Error(result.error || result.message || 'Email sending failed');
       }
       
       setIsSendingEmail(false);
@@ -228,28 +357,30 @@ export default function PurchaseOrders() {
       speakPOEmailSuccess(currentPO.vendor);
       
       toast.success('Email sent successfully!', {
-        description: `This PO has been successfully sent to ${currentPO.vendor}`
+        description: `Purchase Order ${currentPO.poNumber} has been sent to ${emailTo}`
       });
       
       // Close modal after showing success animation
       setTimeout(() => {
         setShowEmailModal(false);
         setEmailSent(false);
-      }, 1500);
-    } catch (error) {
+      }, 2000);
+    } catch (error: any) {
       setIsSendingEmail(false);
       
       // Failure voice feedback
       speakPOEmailFailure(currentPO.vendor);
       
+      console.error('Email send error:', error);
       toast.error('Email failed to send', {
-        description: `Failed to send to ${currentPO.vendor}. Please try again.`
+        description: error.message || `Failed to send to ${emailTo}. Please check your email configuration in Settings.`,
+        duration: 5000
       });
       
       // Close modal after error
       setTimeout(() => {
         setShowEmailModal(false);
-      }, 2000);
+      }, 3000);
     }
   };
 
@@ -267,70 +398,13 @@ export default function PurchaseOrders() {
     setShowEditPO(true);
   };
 
-  const handleGeneratePDF = (po: any) => {
+  const handleGeneratePDF = async (po: any) => {
     toast.info('Generating PDF...', { description: 'Download will start shortly' });
     
     try {
-      const doc = new jsPDF();
-      
-      // Header
-      doc.setFontSize(20);
-      doc.setTextColor(59, 130, 246);
-      doc.text('PURCHASE ORDER', 20, 20);
-      
-      // PO Details
-      doc.setFontSize(10);
-      doc.setTextColor(0, 0, 0);
-      doc.text(`PO Number: ${po.poNumber}`, 20, 35);
-      doc.text(`Date: ${new Date(po.date).toLocaleDateString()}`, 20, 42);
-      doc.text(`Vendor: ${po.vendor}`, 20, 49);
-      doc.text(`Payment Terms: ${po.paymentTerms}`, 20, 56);
-      doc.text(`Warehouse: ${warehouses.find(w => w.id === po.warehouse)?.name || 'N/A'}`, 20, 63);
-      doc.text(`Status: ${po.status}`, 20, 70);
-      
-      // Items Table
-      const tableData = po.items.map((item: any) => [
-        item.item,
-        item.sku,
-        item.qty.toString(),
-        formatCurrency(item.rate, false),
-        formatCurrency(item.qty * item.rate, false)
-      ]);
-      
-      (doc as any).autoTable({
-        startY: 80,
-        head: [['Item', 'SKU', 'Qty', 'Rate', 'Amount']],
-        body: tableData,
-        theme: 'grid',
-        headStyles: { fillColor: [59, 130, 246] },
-        styles: { fontSize: 9 }
-      });
-      
-      // Totals
-      const finalY = (doc as any).lastAutoTable.finalY + 10;
-      doc.setFontSize(10);
-      doc.text(`Subtotal: ${formatCurrency(po.subtotal)}`, 140, finalY);
-      doc.text(`Tax: ${formatCurrency(po.tax)}`, 140, finalY + 7);
-      doc.setFontSize(12);
-      doc.setFont(undefined, 'bold');
-      doc.text(`Total: ${formatCurrency(po.total)}`, 140, finalY + 17);
-      
-      // Notes
-      if (po.notes) {
-        doc.setFontSize(9);
-        doc.setFont(undefined, 'normal');
-        doc.text('Notes:', 20, finalY + 30);
-        doc.text(po.notes, 20, finalY + 37, { maxWidth: 170 });
-      }
-      
-      // Footer
-      doc.setFontSize(8);
-      doc.setTextColor(128, 128, 128);
-      doc.text('Generated by Woo Inventory', 20, 280);
-      doc.text(new Date().toLocaleString(), 140, 280);
-      
-      // Save
-      doc.save(`PO-${po.poNumber}.pdf`);
+      const { generatePOPDF } = await import('../utils/pdf');
+      const vendor = vendors.find(v => v.name === po.vendor);
+      generatePOPDF(po, warehouses, settings, vendor);
       toast.success('PDF generated successfully!');
     } catch (error) {
       console.error('PDF generation error:', error);
@@ -931,16 +1005,9 @@ export default function PurchaseOrders() {
                   type="email"
                   className="form-input"
                   placeholder="vendor@example.com"
-                  defaultValue={vendors.find(v => v.name === currentPO.vendor)?.email || ''}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">CC</label>
-                <input
-                  type="email"
-                  className="form-input"
-                  placeholder="Optional CC addresses"
+                  value={emailTo}
+                  onChange={(e) => setEmailTo(e.target.value)}
+                  required
                 />
               </div>
 
@@ -949,7 +1016,8 @@ export default function PurchaseOrders() {
                 <input
                   type="text"
                   className="form-input"
-                  defaultValue={`Purchase Order ${currentPO.poNumber}`}
+                  value={emailSubject}
+                  onChange={(e) => setEmailSubject(e.target.value)}
                 />
               </div>
 
@@ -958,7 +1026,8 @@ export default function PurchaseOrders() {
                 <textarea
                   className="form-textarea"
                   rows={6}
-                  defaultValue={`Dear ${currentPO.vendor},\n\nPlease find attached Purchase Order ${currentPO.poNumber}.\n\nPayment Terms: ${currentPO.paymentTerms}\nTotal Amount: ${formatCurrency(currentPO.total)}\n\nThank you for your business.\n\nBest regards,\nWoo Inventory Team`}
+                  value={emailMessage}
+                  onChange={(e) => setEmailMessage(e.target.value)}
                 ></textarea>
               </div>
             </div>
@@ -992,7 +1061,9 @@ export default function PurchaseOrders() {
                 )}
                 {emailSent && (
                   <>
-                    <div className="email-checkmark">✓</div>
+                    <div className="email-checkmark">
+                      <CheckIcon size={14} />
+                    </div>
                     Sent!
                   </>
                 )}

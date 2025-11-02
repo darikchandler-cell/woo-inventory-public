@@ -71,18 +71,18 @@ export default function Settings() {
   });
 
   const [emailSettings, setEmailSettings] = useState({
-    provider: settings?.email?.provider || 'ses',
-    fromEmail: settings?.email?.fromEmail || '',
-    fromName: settings?.email?.fromName || 'Woo Inventory',
+    provider: emailSettingsObj.provider || 'ses',
+    fromEmail: emailSettingsObj.fromEmail || '',
+    fromName: emailSettingsObj.fromName || 'Woo Inventory',
     // AWS SES
-    sesRegion: settings?.email?.sesRegion || 'us-east-1',
-    sesAccessKeyId: settings?.email?.sesAccessKeyId || '',
-    sesSecretAccessKey: settings?.email?.sesSecretAccessKey || '',
+    sesRegion: emailSettingsObj.sesRegion || 'us-east-1',
+    sesAccessKeyId: emailSettingsObj.sesAccessKeyId || '',
+    sesSecretAccessKey: emailSettingsObj.sesSecretAccessKey || '',
     // Zoho
-    zohoSmtpHost: settings?.email?.zohoSmtpHost || 'smtp.zoho.com',
-    zohoSmtpPort: settings?.email?.zohoSmtpPort || 587,
-    zohoUsername: settings?.email?.zohoUsername || '',
-    zohoPassword: settings?.email?.zohoPassword || ''
+    zohoSmtpHost: emailSettingsObj.zohoSmtpHost || 'smtp.zoho.com',
+    zohoSmtpPort: emailSettingsObj.zohoSmtpPort || 587,
+    zohoUsername: emailSettingsObj.zohoUsername || '',
+    zohoPassword: emailSettingsObj.zohoPassword || ''
   });
   const [testingEmail, setTestingEmail] = useState(false);
 

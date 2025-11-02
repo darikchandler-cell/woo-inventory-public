@@ -153,7 +153,7 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
       ${product.trackInventory !== false},
       ${product.productType || 'simple'},
       ${product.linkedToSku || null},
-      ${product.bundleComponents ? JSON.stringify(product.bundleComponents)::jsonb : null},
+      ${product.bundleComponents ? JSON.stringify(product.bundleComponents) : null}::jsonb,
       ${userId}
     )
     RETURNING id

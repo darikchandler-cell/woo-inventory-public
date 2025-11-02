@@ -224,33 +224,35 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
             {/* Brand Header - Desktop Only */}
             <div className="brand-header-desktop">
               <span className="brand-name">WOO INVENTORY</span>
-              <span className="brand-separator">|</span>
               {settings?.general?.companyLogo && (
-                <a 
-                  href={settings?.general?.websiteUrl || 'https://backyardlandscapesupply.com'} 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  style={{ 
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    transition: 'opacity 0.2s'
-                  }}
-                  onMouseEnter={(e) => e.currentTarget.style.opacity = '0.8'}
-                  onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
-                  title="Visit website"
-                  aria-label="Visit company website"
-                >
-                  <img 
-                    src={settings?.general?.companyLogo} 
-                    alt="Company Logo" 
-                    className="brand-logo"
-                    style={{
-                      display: 'block'
+                <>
+                  <span className="brand-separator">|</span>
+                  <a 
+                    href={settings?.general?.websiteUrl || 'https://backyardlandscapesupply.com'} 
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    style={{ 
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      transition: 'opacity 0.2s'
                     }}
-                  />
-                </a>
+                    onMouseEnter={(e) => e.currentTarget.style.opacity = '0.8'}
+                    onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
+                    title="Visit website"
+                    aria-label="Visit company website"
+                  >
+                    <img 
+                      src={settings?.general?.companyLogo} 
+                      alt="Company Logo" 
+                      className="brand-logo"
+                      style={{
+                        display: 'block'
+                      }}
+                    />
+                  </a>
+                </>
               )}
             </div>
             

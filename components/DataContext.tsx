@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { toast } from 'sonner';
 import { getFromStorage, setToStorage, STORAGE_KEYS } from '../utils/storage';
+import * as db from '../utils/database';
+import { migrateLocalStorageToDatabase } from '../utils/migrateToDatabase';
 
 export interface BundleComponent {
   sku: string;
@@ -130,42 +132,42 @@ export interface SalesData {
 
 interface DataContextType {
   products: Product[];
-  addProduct: (product: Omit<Product, 'id'>) => void;
-  updateProduct: (id: string, product: Partial<Product>) => void;
-  deleteProduct: (id: string) => void;
-  restoreProduct: (id: string) => void;
+  addProduct: (product: Omit<Product, 'id'>) => Promise<void>;
+  updateProduct: (id: string, product: Partial<Product>) => Promise<void>;
+  deleteProduct: (id: string) => Promise<void>;
+  restoreProduct: (id: string) => Promise<void>;
   deletedProducts: Product[];
   adjustInventory: (productId: string, warehouseId: string, newQty: number, reason: string) => void;
   getProductInventory: (product: Product, warehouseId?: string) => number | { [warehouseId: string]: number };
   
   purchaseOrders: PurchaseOrder[];
-  addPurchaseOrder: (po: Omit<PurchaseOrder, 'id'>) => void;
-  updatePurchaseOrder: (id: string, po: Partial<PurchaseOrder>) => void;
-  deletePurchaseOrder: (id: string) => void;
+  addPurchaseOrder: (po: Omit<PurchaseOrder, 'id'>) => Promise<void>;
+  updatePurchaseOrder: (id: string, po: Partial<PurchaseOrder>) => Promise<void>;
+  deletePurchaseOrder: (id: string) => Promise<void>;
   receivePurchaseOrder: (id: string) => void;
   
   vendors: Vendor[];
-  addVendor: (vendor: Omit<Vendor, 'id' | 'totalSpent' | 'activePOs'>) => void;
-  updateVendor: (id: string, vendor: Partial<Vendor>) => void;
-  deleteVendor: (id: string) => void;
+  addVendor: (vendor: Omit<Vendor, 'id' | 'totalSpent' | 'activePOs'>) => Promise<void>;
+  updateVendor: (id: string, vendor: Partial<Vendor>) => Promise<void>;
+  deleteVendor: (id: string) => Promise<void>;
   
   warehouses: Warehouse[];
-  addWarehouse: (warehouse: Omit<Warehouse, 'id'>) => void;
-  updateWarehouse: (id: string, warehouse: Partial<Warehouse>) => void;
-  deleteWarehouse: (id: string) => void;
+  addWarehouse: (warehouse: Omit<Warehouse, 'id'>) => Promise<void>;
+  updateWarehouse: (id: string, warehouse: Partial<Warehouse>) => Promise<void>;
+  deleteWarehouse: (id: string) => Promise<void>;
   
   users: User[];
-  addUser: (user: Omit<User, 'id'>) => void;
-  updateUser: (id: string, user: Partial<User>) => void;
-  deleteUser: (id: string) => void;
+  addUser: (user: Omit<User, 'id'>) => Promise<void>;
+  updateUser: (id: string, user: Partial<User>) => Promise<void>;
+  deleteUser: (id: string) => Promise<void>;
   
   currentUser: User | null;
   setCurrentUser: (user: User | null) => void;
   
   inventoryAdjustments: InventoryAdjustment[];
   
-  settings: any;
-  updateSettings: (newSettings: any) => void;
+  settings: Record<string, unknown>;
+  updateSettings: (newSettings: Record<string, unknown>) => Promise<void>;
   
   searchQuery: string;
   setSearchQuery: (query: string) => void;
@@ -200,6 +202,8 @@ export const useData = () => {
 export const DataProvider = ({ children }: { children: ReactNode }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSyncing, setIsSyncing] = useState(false);
+  const [_isLoading, setIsLoading] = useState(true);
+  const [useDatabase, setUseDatabase] = useState(false);
   const [lastSyncTime, setLastSyncTime] = useState<Date | null>(() => {
     const stored = localStorage.getItem('lastWooCommerceSync');
     return stored ? new Date(stored) : null;
@@ -270,45 +274,23 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     };
   });
   
-  // Initialize Products - Load from localStorage (start fresh, no demo data)
-  const [products, setProducts] = useState<Product[]>(() => {
-    const stored = getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []);
-    console.log(`📦 Loading products from localStorage: ${stored.length} products`);
-    if (stored.length > 0) {
-      console.log(`📦 Sample product:`, stored[0]);
-    }
-    return stored;
-  });
+  // Initialize Products - Start with empty array, load from database
+  const [products, setProducts] = useState<Product[]>([]);
 
-  // Initialize Purchase Orders - Load from localStorage (start fresh, no demo data)
-  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>(() => {
-    const stored = getFromStorage<PurchaseOrder[]>(STORAGE_KEYS.PURCHASE_ORDERS, []);
-    return stored;
-  });
+  // Initialize Purchase Orders - Start with empty array, load from database
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
 
-  // Initialize Vendors - Load from localStorage (start fresh, no demo data)
-  const [vendors, setVendors] = useState<Vendor[]>(() => {
-    const stored = getFromStorage<Vendor[]>(STORAGE_KEYS.VENDORS, []);
-    return stored;
-  });
+  // Initialize Vendors - Start with empty array, load from database
+  const [vendors, setVendors] = useState<Vendor[]>([]);
 
-  // Initialize Warehouses - Load from localStorage (start fresh, no demo data)
-  const [warehouses, setWarehouses] = useState<Warehouse[]>(() => {
-    const stored = getFromStorage<Warehouse[]>(STORAGE_KEYS.WAREHOUSES, []);
-    return stored;
-  });
+  // Initialize Warehouses - Start with empty array, load from database
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
 
-  // Initialize Users - Load from localStorage (start fresh, no demo data)
-  const [users, setUsers] = useState<User[]>(() => {
-    const stored = getFromStorage<User[]>(STORAGE_KEYS.USERS, []);
-    return stored;
-  });
+  // Initialize Users - Start with empty array, load from database
+  const [users, setUsers] = useState<User[]>([]);
 
-  // Initialize Inventory Adjustments - Load from localStorage (start fresh, no demo data)
-  const [inventoryAdjustments, setInventoryAdjustments] = useState<InventoryAdjustment[]>(() => {
-    const stored = getFromStorage<InventoryAdjustment[]>(STORAGE_KEYS.ADJUSTMENTS, []);
-    return stored;
-  });
+  // Initialize Inventory Adjustments - Start with empty array, load from database
+  const [inventoryAdjustments, setInventoryAdjustments] = useState<InventoryAdjustment[]>([]);
 
   // Initialize Current User - Load from localStorage or use default admin
   const [currentUser, setCurrentUserState] = useState<User | null>(() => {
@@ -334,6 +316,119 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
+  // Load all data from database on mount
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadData() {
+      try {
+        setIsLoading(true);
+        
+        // Check if database is available
+        const dbAvailable = await db.checkDatabaseAvailable();
+        if (!dbAvailable) {
+          console.warn('⚠️ Database not available, using localStorage fallback');
+          setUseDatabase(false);
+          
+          // Load from localStorage as fallback
+          if (mounted) {
+            setProducts(getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []));
+            setPurchaseOrders(getFromStorage<PurchaseOrder[]>(STORAGE_KEYS.PURCHASE_ORDERS, []));
+            setVendors(getFromStorage<Vendor[]>(STORAGE_KEYS.VENDORS, []));
+            setWarehouses(getFromStorage<Warehouse[]>(STORAGE_KEYS.WAREHOUSES, []));
+            setUsers(getFromStorage<User[]>(STORAGE_KEYS.USERS, []));
+            setInventoryAdjustments(getFromStorage<InventoryAdjustment[]>(STORAGE_KEYS.ADJUSTMENTS, []));
+            
+            // Try to migrate localStorage data to database
+            const hasLocalData = getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []).length > 0;
+            if (hasLocalData) {
+              console.log('🔄 Attempting to migrate localStorage data to database...');
+              try {
+                await migrateLocalStorageToDatabase();
+                // Reload from database after migration
+                setTimeout(() => loadData(), 1000);
+                return;
+              } catch (error) {
+                console.warn('Migration failed, continuing with localStorage:', error);
+              }
+            }
+          }
+          setIsLoading(false);
+          return;
+        }
+
+        setUseDatabase(true);
+        console.log('✅ Database available, loading from Neon...');
+
+        // Load all data from database
+        if (mounted) {
+          const [productsData, posData, vendorsData, warehousesData, usersData, adjustmentsData, settingsData] = await Promise.all([
+            db.fetchProducts().catch(() => []),
+            db.fetchPurchaseOrders().catch(() => []),
+            db.fetchVendors().catch(() => []),
+            db.fetchWarehouses().catch(() => []),
+            db.fetchUsers().catch(() => []),
+            db.fetchAdjustments().catch(() => []),
+            db.fetchSettings().catch(() => null),
+          ]);
+
+          if (mounted) {
+            setProducts(productsData || []);
+            setPurchaseOrders(posData || []);
+            setVendors(vendorsData || []);
+            setWarehouses(warehousesData || []);
+            setUsers(usersData || []);
+            setInventoryAdjustments(adjustmentsData || []);
+            
+            if (settingsData) {
+              setSettings(settingsData);
+            }
+
+            // If database is empty, try migrating from localStorage
+            if (productsData.length === 0) {
+              const localProducts = getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []);
+              if (localProducts.length > 0) {
+                console.log('🔄 Migrating localStorage data to database...');
+                await migrateLocalStorageToDatabase();
+                // Reload from database
+                setTimeout(async () => {
+                  if (mounted) {
+                    const reloaded = await db.fetchProducts().catch(() => []);
+                    setProducts(reloaded || []);
+                  }
+                }, 500);
+              }
+            }
+
+            console.log(`✅ Loaded from database: ${productsData.length} products, ${posData.length} POs, ${vendorsData.length} vendors`);
+          }
+        }
+      } catch (error) {
+        console.error('❌ Failed to load data from database:', error);
+        // Fallback to localStorage
+        if (mounted) {
+          setUseDatabase(false);
+          setProducts(getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []));
+          setPurchaseOrders(getFromStorage<PurchaseOrder[]>(STORAGE_KEYS.PURCHASE_ORDERS, []));
+          setVendors(getFromStorage<Vendor[]>(STORAGE_KEYS.VENDORS, []));
+          setWarehouses(getFromStorage<Warehouse[]>(STORAGE_KEYS.WAREHOUSES, []));
+          setUsers(getFromStorage<User[]>(STORAGE_KEYS.USERS, []));
+          setInventoryAdjustments(getFromStorage<InventoryAdjustment[]>(STORAGE_KEYS.ADJUSTMENTS, []));
+        }
+      } finally {
+        if (mounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    loadData();
+
+    return () => {
+      mounted = false;
+    };
+  }, [currentUser]);
+
   // Migration: Set default productType for existing products
   useEffect(() => {
     let needsUpdate = false;
@@ -351,159 +446,144 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     }
   }, []); // Run once on mount
 
-  // Persist products to localStorage whenever they change
+  // Persist to localStorage as backup when NOT using database
   useEffect(() => {
-    console.log(`💾 Saving ${products.length} products to localStorage`);
-    const result = setToStorage(STORAGE_KEYS.PRODUCTS, products);
-    if (!result.success && result.error) {
-      console.error('Failed to save products:', result.error);
-      toast.error('Failed to save products', { description: result.error });
-    } else {
-      console.log(`✅ Successfully saved ${products.length} products to localStorage`);
+    if (!useDatabase) {
+      setToStorage(STORAGE_KEYS.PRODUCTS, products);
+      setToStorage(STORAGE_KEYS.PURCHASE_ORDERS, purchaseOrders);
+      setToStorage(STORAGE_KEYS.VENDORS, vendors);
+      setToStorage(STORAGE_KEYS.WAREHOUSES, warehouses);
+      setToStorage(STORAGE_KEYS.USERS, users);
+      setToStorage(STORAGE_KEYS.ADJUSTMENTS, inventoryAdjustments);
+      setToStorage(STORAGE_KEYS.DELETED_PRODUCTS, deletedProducts);
     }
-  }, [products]);
-
-  // Persist purchase orders to localStorage whenever they change
-  useEffect(() => {
-    const result = setToStorage(STORAGE_KEYS.PURCHASE_ORDERS, purchaseOrders);
-    if (!result.success && result.error) {
-      console.error('Failed to save purchase orders:', result.error);
-    }
-  }, [purchaseOrders]);
-
-  // Persist vendors to localStorage whenever they change
-  useEffect(() => {
-    const result = setToStorage(STORAGE_KEYS.VENDORS, vendors);
-    if (!result.success && result.error) {
-      console.error('Failed to save vendors:', result.error);
-    }
-  }, [vendors]);
-
-  // Persist warehouses to localStorage whenever they change
-  useEffect(() => {
-    const result = setToStorage(STORAGE_KEYS.WAREHOUSES, warehouses);
-    if (!result.success && result.error) {
-      console.error('Failed to save warehouses:', result.error);
-    }
-  }, [warehouses]);
-
-  // Persist users to localStorage whenever they change
-  useEffect(() => {
-    const result = setToStorage(STORAGE_KEYS.USERS, users);
-    if (!result.success && result.error) {
-      console.error('Failed to save users:', result.error);
-    }
-  }, [users]);
-
-  // Persist inventory adjustments to localStorage whenever they change
-  useEffect(() => {
-    const result = setToStorage(STORAGE_KEYS.ADJUSTMENTS, inventoryAdjustments);
-    if (!result.success && result.error) {
-      console.error('Failed to save inventory adjustments:', result.error);
-    }
-  }, [inventoryAdjustments]);
-
-  // Persist deleted products to localStorage whenever they change
-  useEffect(() => {
-    const result = setToStorage(STORAGE_KEYS.DELETED_PRODUCTS, deletedProducts);
-    if (!result.success && result.error) {
-      console.error('Failed to save deleted products:', result.error);
-    }
-  }, [deletedProducts]);
+  }, [products, purchaseOrders, vendors, warehouses, users, inventoryAdjustments, deletedProducts, useDatabase]);
 
   // Product Functions
-  const addProduct = (product: Omit<Product, 'id'>) => {
+  const addProduct = async (product: Omit<Product, 'id'>) => {
     console.log(`🔧 addProduct called with:`, product);
     
     // Check for duplicate SKU using current state
     const existingSku = products.find(p => p.sku === product.sku);
     if (existingSku) {
       console.warn(`⚠️ Duplicate SKU detected: ${product.sku}. Skipping add.`);
+      toast.error('Duplicate SKU', { description: `Product with SKU ${product.sku} already exists` });
       return;
     }
     
-    const newProduct: Product = {
+    const productData = {
       productType: 'simple' as const,
       ...product,
-      id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}` // Unique ID
     };
     
-    console.log(`🔧 Adding product: ${newProduct.name} (${newProduct.sku})`);
-    
-    // Use functional update to ensure we get the latest state
-    setProducts(prevProducts => {
-      // Double-check for duplicates with latest state
-      const duplicate = prevProducts.find(p => p.sku === newProduct.sku);
-      if (duplicate) {
-        console.warn(`⚠️ Duplicate SKU detected in state: ${newProduct.sku}. Skipping.`);
-        return prevProducts;
+    try {
+      if (useDatabase) {
+        const newProduct = await db.createProduct(productData);
+        setProducts(prev => [...prev, newProduct]);
+        toast.success('Product added successfully');
+      } else {
+        // LocalStorage fallback
+        const newProduct: Product = {
+          ...productData,
+          id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+        };
+        setProducts(prev => [...prev, newProduct]);
       }
-      console.log(`✅ Adding to state. Current count: ${prevProducts.length}, new count: ${prevProducts.length + 1}`);
-      return [...prevProducts, newProduct];
-    });
+    } catch (error: any) {
+      console.error('Failed to add product:', error);
+      toast.error('Failed to add product', { description: error.message });
+      throw error;
+    }
   };
 
-  const updateProduct = (id: string, updatedProduct: Partial<Product>) => {
-    setProducts(products.map(p => p.id === id ? { ...p, ...updatedProduct } : p));
+  const updateProduct = async (id: string, updatedProduct: Partial<Product>) => {
+    try {
+      if (useDatabase) {
+        await db.updateProduct(id, updatedProduct);
+        setProducts(prev => prev.map(p => p.id === id ? { ...p, ...updatedProduct } : p));
+      } else {
+        setProducts(prev => prev.map(p => p.id === id ? { ...p, ...updatedProduct } : p));
+      }
+    } catch (error: any) {
+      console.error('Failed to update product:', error);
+      toast.error('Failed to update product', { description: error.message });
+      throw error;
+    }
   };
 
-  const deleteProduct = (id: string) => {
+  const deleteProduct = async (id: string) => {
     const product = products.find(p => p.id === id);
-    if (product) {
-      // Check if product is used as a master SKU by other products
-      const linkedProducts = products.filter(p => 
-        p.productType === 'linked' && p.linkedToSku === product.sku
-      );
-      
-      if (linkedProducts.length > 0) {
-        toast.error('Cannot delete this product', {
-          description: `${product.name} is used as a master SKU by ${linkedProducts.length} linked product(s): ${linkedProducts.map(p => p.sku).join(', ')}`,
-          duration: 7000
-        });
-        return;
+    if (!product) return;
+
+    // Check if product is used as a master SKU by other products
+    const linkedProducts = products.filter(p => 
+      p.productType === 'linked' && p.linkedToSku === product.sku
+    );
+    
+    if (linkedProducts.length > 0) {
+      toast.error('Cannot delete this product', {
+        description: `${product.name} is used as a master SKU by ${linkedProducts.length} linked product(s): ${linkedProducts.map(p => p.sku).join(', ')}`,
+        duration: 7000
+      });
+      return;
+    }
+    
+    // Check if product is used as a component in bundles
+    const bundlesUsingProduct = products.filter(p => 
+      p.productType === 'bundle' && 
+      p.bundleComponents?.some(comp => comp.sku === product.sku)
+    );
+    
+    if (bundlesUsingProduct.length > 0) {
+      toast.error('Cannot delete this product', {
+        description: `${product.name} is used as a component in ${bundlesUsingProduct.length} bundle(s): ${bundlesUsingProduct.map(p => p.sku).join(', ')}`,
+        duration: 7000
+      });
+      return;
+    }
+    
+    // Check if product has inventory
+    const totalInventory = Object.values(product.warehouses).reduce((sum: number, qty: any) => sum + (qty || 0), 0);
+    
+    if (totalInventory > 0) {
+      toast.error('Cannot delete product with inventory', {
+        description: `${product.name} has ${totalInventory} units in stock. Adjust inventory to 0 first.`,
+        duration: 5000
+      });
+      return;
+    }
+    
+    try {
+      if (useDatabase) {
+        await db.deleteProduct(id);
       }
-      
-      // Check if product is used as a component in bundles
-      const bundlesUsingProduct = products.filter(p => 
-        p.productType === 'bundle' && 
-        p.bundleComponents?.some(comp => comp.sku === product.sku)
-      );
-      
-      if (bundlesUsingProduct.length > 0) {
-        toast.error('Cannot delete this product', {
-          description: `${product.name} is used as a component in ${bundlesUsingProduct.length} bundle(s): ${bundlesUsingProduct.map(p => p.sku).join(', ')}`,
-          duration: 7000
-        });
-        return;
-      }
-      
-      // Check if product has inventory
-      const totalInventory = Object.values(product.warehouses).reduce((sum: number, qty: any) => sum + (qty || 0), 0);
-      
-      if (totalInventory > 0) {
-        toast.error('Cannot delete product with inventory', {
-          description: `${product.name} has ${totalInventory} units in stock. Adjust inventory to 0 first.`,
-          duration: 5000
-        });
-        return;
-      }
-      
       // Soft delete - move to deleted products
       setDeletedProducts([...deletedProducts, { ...product, deletedAt: new Date().toISOString() } as any]);
       setProducts(products.filter(p => p.id !== id));
       toast.success('Product deleted', {
         description: 'Product moved to trash. You can restore it from Settings.'
       });
+    } catch (error: any) {
+      console.error('Failed to delete product:', error);
+      toast.error('Failed to delete product', { description: error.message });
     }
   };
 
-  const restoreProduct = (id: string) => {
+  const restoreProduct = async (id: string) => {
     const product = deletedProducts.find(p => p.id === id);
-    if (product) {
+    if (!product) return;
+
+    try {
       const { deletedAt: _deletedAt, ...restoredProduct } = product as any;
+      if (useDatabase) {
+        await db.createProduct(restoredProduct);
+      }
       setProducts([...products, restoredProduct]);
       setDeletedProducts(deletedProducts.filter(p => p.id !== id));
       toast.success('Product restored successfully!');
+    } catch (error: any) {
+      console.error('Failed to restore product:', error);
+      toast.error('Failed to restore product', { description: error.message });
     }
   };
 
@@ -546,6 +626,13 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           };
           
           setInventoryAdjustments([adjustmentLog, ...inventoryAdjustments]);
+          
+          // Save adjustment to database
+          if (useDatabase) {
+            db.createAdjustment(adjustmentLog).catch(err => {
+              console.error('Failed to save adjustment to database:', err);
+            });
+          }
         }
       } else if (product.productType === 'bundle' && product.bundleComponents && product.bundleComponents.length > 0) {
         // For bundle products, adjust all component products
@@ -584,6 +671,15 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         
         if (adjustmentLogs.length > 0) {
           setInventoryAdjustments([...adjustmentLogs, ...inventoryAdjustments]);
+          
+          // Save adjustments to database
+          if (useDatabase) {
+            adjustmentLogs.forEach(log => {
+              db.createAdjustment(log).catch(err => {
+                console.error('Failed to save adjustment to database:', err);
+              });
+            });
+          }
         }
       } else {
         // Simple product - update normally
@@ -615,45 +711,85 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   };
 
   // Purchase Order Functions
-  const addPurchaseOrder = (po: Omit<PurchaseOrder, 'id'>) => {
+  const addPurchaseOrder = async (po: Omit<PurchaseOrder, 'id'>) => {
     const now = new Date().toISOString();
     const newPO = {
       ...po,
-      id: Date.now().toString(),
       createdBy: currentUser?.name || 'Admin User',
       createdAt: now
     };
-    setPurchaseOrders([newPO, ...purchaseOrders]);
     
-    // Update vendor active POs
-    setVendors(vendors.map(v => 
-      v.name === po.vendor 
-        ? { ...v, activePOs: v.activePOs + 1 }
-        : v
-    ));
+    try {
+      if (useDatabase) {
+        const created = await db.createPurchaseOrder(newPO);
+        setPurchaseOrders([created, ...purchaseOrders]);
+        
+        // Update vendor active POs
+        const vendor = vendors.find(v => v.name === po.vendor);
+        if (vendor) {
+          await db.updateVendor(vendor.id, { activePOs: vendor.activePOs + 1 });
+          setVendors(vendors.map(v => 
+            v.id === vendor.id ? { ...v, activePOs: v.activePOs + 1 } : v
+          ));
+        }
+      } else {
+        const poWithId = { ...newPO, id: Date.now().toString() };
+        setPurchaseOrders([poWithId, ...purchaseOrders]);
+        setVendors(vendors.map(v => 
+          v.name === po.vendor ? { ...v, activePOs: v.activePOs + 1 } : v
+        ));
+      }
+    } catch (error: any) {
+      console.error('Failed to add purchase order:', error);
+      toast.error('Failed to add purchase order', { description: error.message });
+      throw error;
+    }
   };
 
-  const updatePurchaseOrder = (id: string, updatedPO: Partial<PurchaseOrder>) => {
+  const updatePurchaseOrder = async (id: string, updatedPO: Partial<PurchaseOrder>) => {
     const now = new Date().toISOString();
-    setPurchaseOrders(purchaseOrders.map(po => po.id === id ? { 
-      ...po, 
+    const updateData = {
       ...updatedPO,
       updatedBy: currentUser?.name || 'Admin User',
       updatedAt: now
-    } : po));
+    };
+    
+    try {
+      if (useDatabase) {
+        await db.updatePurchaseOrder(id, updateData);
+      }
+      setPurchaseOrders(purchaseOrders.map(po => po.id === id ? { ...po, ...updateData } : po));
+    } catch (error: any) {
+      console.error('Failed to update purchase order:', error);
+      toast.error('Failed to update purchase order', { description: error.message });
+      throw error;
+    }
   };
 
-  const deletePurchaseOrder = (id: string) => {
+  const deletePurchaseOrder = async (id: string) => {
     const po = purchaseOrders.find(p => p.id === id);
-    if (po) {
+    if (!po) return;
+
+    try {
+      if (useDatabase) {
+        await db.deletePurchaseOrder(id);
+      }
       setPurchaseOrders(purchaseOrders.filter(p => p.id !== id));
       
       // Update vendor active POs
-      setVendors(vendors.map(v => 
-        v.name === po.vendor && v.activePOs > 0
-          ? { ...v, activePOs: v.activePOs - 1 }
-          : v
-      ));
+      const vendor = vendors.find(v => v.name === po.vendor);
+      if (vendor && vendor.activePOs > 0) {
+        if (useDatabase) {
+          await db.updateVendor(vendor.id, { activePOs: vendor.activePOs - 1 });
+        }
+        setVendors(vendors.map(v => 
+          v.id === vendor.id ? { ...v, activePOs: v.activePOs - 1 } : v
+        ));
+      }
+    } catch (error: any) {
+      console.error('Failed to delete purchase order:', error);
+      toast.error('Failed to delete purchase order', { description: error.message });
+      throw error;
     }
   };
 
@@ -799,60 +935,142 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   };
 
   // Vendor Functions
-  const addVendor = (vendor: Omit<Vendor, 'id' | 'totalSpent' | 'activePOs'>) => {
-    const newVendor = {
+  const addVendor = async (vendor: Omit<Vendor, 'id' | 'totalSpent' | 'activePOs'>) => {
+    const vendorData = {
       ...vendor,
-      id: Date.now().toString(),
       totalSpent: 0,
       activePOs: 0
     };
-    setVendors([...vendors, newVendor]);
+    
+    try {
+      if (useDatabase) {
+        const newVendor = await db.createVendor(vendorData);
+        setVendors([...vendors, newVendor]);
+      } else {
+        const newVendor = { ...vendorData, id: Date.now().toString() };
+        setVendors([...vendors, newVendor]);
+      }
+    } catch (error: any) {
+      console.error('Failed to add vendor:', error);
+      toast.error('Failed to add vendor', { description: error.message });
+      throw error;
+    }
   };
 
-  const updateVendor = (id: string, updatedVendor: Partial<Vendor>) => {
-    setVendors(vendors.map(v => v.id === id ? { ...v, ...updatedVendor } : v));
+  const updateVendor = async (id: string, updatedVendor: Partial<Vendor>) => {
+    try {
+      if (useDatabase) {
+        await db.updateVendor(id, updatedVendor);
+      }
+      setVendors(vendors.map(v => v.id === id ? { ...v, ...updatedVendor } : v));
+    } catch (error: any) {
+      console.error('Failed to update vendor:', error);
+      toast.error('Failed to update vendor', { description: error.message });
+      throw error;
+    }
   };
 
-  const deleteVendor = (id: string) => {
-    setVendors(vendors.filter(v => v.id !== id));
+  const deleteVendor = async (id: string) => {
+    try {
+      if (useDatabase) {
+        await db.deleteVendor(id);
+      }
+      setVendors(vendors.filter(v => v.id !== id));
+    } catch (error: any) {
+      console.error('Failed to delete vendor:', error);
+      toast.error('Failed to delete vendor', { description: error.message });
+      throw error;
+    }
   };
 
   // Warehouse Functions
-  const addWarehouse = (warehouse: Omit<Warehouse, 'id'>) => {
-    const newWarehouse = {
-      ...warehouse,
-      id: Date.now().toString()
-    };
-    setWarehouses([...warehouses, newWarehouse]);
+  const addWarehouse = async (warehouse: Omit<Warehouse, 'id'>) => {
+    try {
+      if (useDatabase) {
+        const newWarehouse = await db.createWarehouse(warehouse);
+        setWarehouses([...warehouses, newWarehouse]);
+      } else {
+        const newWarehouse = { ...warehouse, id: Date.now().toString() };
+        setWarehouses([...warehouses, newWarehouse]);
+      }
+    } catch (error: any) {
+      console.error('Failed to add warehouse:', error);
+      toast.error('Failed to add warehouse', { description: error.message });
+      throw error;
+    }
   };
 
-  const updateWarehouse = (id: string, updatedWarehouse: Partial<Warehouse>) => {
-    setWarehouses(warehouses.map(w => w.id === id ? { ...w, ...updatedWarehouse } : w));
+  const updateWarehouse = async (id: string, updatedWarehouse: Partial<Warehouse>) => {
+    try {
+      if (useDatabase) {
+        await db.updateWarehouse(id, updatedWarehouse);
+      }
+      setWarehouses(warehouses.map(w => w.id === id ? { ...w, ...updatedWarehouse } : w));
+    } catch (error: any) {
+      console.error('Failed to update warehouse:', error);
+      toast.error('Failed to update warehouse', { description: error.message });
+      throw error;
+    }
   };
 
-  const deleteWarehouse = (id: string) => {
-    setWarehouses(warehouses.filter(w => w.id !== id));
+  const deleteWarehouse = async (id: string) => {
+    try {
+      if (useDatabase) {
+        await db.deleteWarehouse(id);
+      }
+      setWarehouses(warehouses.filter(w => w.id !== id));
+    } catch (error: any) {
+      console.error('Failed to delete warehouse:', error);
+      toast.error('Failed to delete warehouse', { description: error.message });
+      throw error;
+    }
   };
 
   // User Functions
-  const addUser = (user: Omit<User, 'id'>) => {
-    const newUser = {
-      ...user,
-      id: Date.now().toString()
-    };
-    setUsers([...users, newUser]);
+  const addUser = async (user: Omit<User, 'id'>) => {
+    try {
+      if (useDatabase) {
+        const newUser = await db.createUser(user);
+        setUsers([...users, newUser]);
+      } else {
+        const newUser = { ...user, id: Date.now().toString() };
+        setUsers([...users, newUser]);
+      }
+    } catch (error: any) {
+      console.error('Failed to add user:', error);
+      toast.error('Failed to add user', { description: error.message });
+      throw error;
+    }
   };
 
-  const updateUser = (id: string, updatedUser: Partial<User>) => {
-    setUsers(users.map(u => u.id === id ? { ...u, ...updatedUser } : u));
+  const updateUser = async (id: string, updatedUser: Partial<User>) => {
+    try {
+      if (useDatabase) {
+        await db.updateUser(id, updatedUser);
+      }
+      setUsers(users.map(u => u.id === id ? { ...u, ...updatedUser } : u));
+    } catch (error: any) {
+      console.error('Failed to update user:', error);
+      toast.error('Failed to update user', { description: error.message });
+      throw error;
+    }
   };
 
-  const deleteUser = (id: string) => {
-    setUsers(users.filter(u => u.id !== id));
+  const deleteUser = async (id: string) => {
+    try {
+      if (useDatabase) {
+        await db.deleteUser(id);
+      }
+      setUsers(users.filter(u => u.id !== id));
+    } catch (error: any) {
+      console.error('Failed to delete user:', error);
+      toast.error('Failed to delete user', { description: error.message });
+      throw error;
+    }
   };
 
   // Settings Functions
-  const updateSettings = (newSettings: any) => {
+  const updateSettings = async (newSettings: any) => {
     setSettings(prevSettings => {
       const updated = {
         ...prevSettings,
@@ -861,12 +1079,21 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         email: { ...prevSettings.email, ...newSettings.email },
         woocommerce: { ...prevSettings.woocommerce, ...newSettings.woocommerce }
       };
-      // Persist to localStorage
-      try {
-        localStorage.setItem('inventory_settings', JSON.stringify(updated));
-      } catch (e) {
-        console.error('Failed to save settings:', e);
+      
+      // Save to database or localStorage
+      if (useDatabase) {
+        db.updateSettings(updated).catch(error => {
+          console.error('Failed to save settings to database:', error);
+          toast.error('Failed to save settings', { description: error.message });
+        });
+      } else {
+        try {
+          localStorage.setItem('inventory_settings', JSON.stringify(updated));
+        } catch (e) {
+          console.error('Failed to save settings:', e);
+        }
       }
+      
       return updated;
     });
   };

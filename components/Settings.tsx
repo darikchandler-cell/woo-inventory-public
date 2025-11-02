@@ -174,11 +174,13 @@ export default function Settings() {
   };
 
   const handleBrowseLogo = (e?: React.MouseEvent) => {
-    e?.preventDefault();
     e?.stopPropagation();
-    if (fileInputRef.current) {
-      fileInputRef.current.click();
-    }
+    // Small delay to ensure any parent click handlers have finished
+    setTimeout(() => {
+      if (fileInputRef.current) {
+        fileInputRef.current.click();
+      }
+    }, 0);
   };
 
   const handleSaveGeneralSettings = () => {

@@ -173,6 +173,14 @@ export default function Settings() {
     toast.success('Logo removed');
   };
 
+  const handleBrowseLogo = (e?: React.MouseEvent) => {
+    e?.preventDefault();
+    e?.stopPropagation();
+    if (fileInputRef.current) {
+      fileInputRef.current.click();
+    }
+  };
+
   const handleSaveGeneralSettings = () => {
     updateSettings({
       general: generalSettings
@@ -618,7 +626,7 @@ export default function Settings() {
                       e.currentTarget.style.borderColor = 'rgba(148, 163, 184, 0.2)';
                       e.currentTarget.style.background = 'rgba(15, 23, 42, 0.5)';
                     }}
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={handleBrowseLogo}
                     title="Drag a new logo here or click to change"
                   >
                     <img
@@ -657,7 +665,7 @@ export default function Settings() {
                     onDragOver={handleDragOver}
                     onDragLeave={handleDragLeave}
                     onDrop={handleDrop}
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={handleBrowseLogo}
                     style={{
                       display: 'flex',
                       flexDirection: 'column',

@@ -845,6 +845,13 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                 };
                 
                 setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
+                
+                // Save adjustment to database
+                if (useDatabase) {
+                  db.createAdjustment(adjustmentLog).catch(err => {
+                    console.error('Failed to save adjustment to database:', err);
+                  });
+                }
               }
             }
           } 
@@ -882,6 +889,13 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                   };
                   
                   setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
+                  
+                  // Save adjustment to database
+                  if (useDatabase) {
+                    db.createAdjustment(adjustmentLog).catch(err => {
+                      console.error('Failed to save adjustment to database:', err);
+                    });
+                  }
                 }
               }
             });
@@ -916,6 +930,13 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               };
               
               setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
+              
+              // Save adjustment to database
+              if (useDatabase) {
+                db.createAdjustment(adjustmentLog).catch(err => {
+                  console.error('Failed to save adjustment to database:', err);
+                });
+              }
             }
           }
         }

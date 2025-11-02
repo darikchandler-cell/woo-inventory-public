@@ -175,12 +175,9 @@ export default function Settings() {
 
   const handleBrowseLogo = (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    // Small delay to ensure any parent click handlers have finished
-    setTimeout(() => {
-      if (fileInputRef.current) {
-        fileInputRef.current.click();
-      }
-    }, 0);
+    if (fileInputRef.current) {
+      fileInputRef.current.click();
+    }
   };
 
   const handleSaveGeneralSettings = () => {

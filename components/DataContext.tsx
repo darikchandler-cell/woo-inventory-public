@@ -625,6 +625,14 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       const oldQty = product.warehouses[warehouseId] || 0;
       const adjustment = newQty - oldQty;
       
+      // Prevent negative inventory for reductions (allow additions to go negative only for special cases)
+      if (adjustment < 0 && newQty < 0) {
+        toast.error('Insufficient inventory', {
+          description: `Cannot reduce ${Math.abs(adjustment)} units. Current inventory: ${oldQty}. Adjustment cancelled.`
+        });
+        return;
+      }
+      
       // Handle different product types
       if (product.productType === 'linked' && product.linkedToSku) {
         // For linked products, adjust the master product instead
@@ -1640,8 +1648,13 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             return;
           }
           
-          // Find warehouse (use first warehouse as default if not specified in order)
-          const warehouseId = warehouses[0]?.id;
+          // Find warehouse (try to extract from order metadata, fallback to first warehouse)
+          let warehouseId = warehouses[0]?.id;
+          
+          // Try to extract warehouse from order metadata if available
+          // Note: WooCommerce orders may have custom fields with warehouse info
+          // This would require order metadata to be passed through, but for now use default
+          
           if (!warehouseId) {
             console.warn(`⚠️ No warehouse found. Skipping inventory update for SKU: ${item.sku}`);
             return;

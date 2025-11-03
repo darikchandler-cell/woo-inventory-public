@@ -610,6 +610,14 @@ export default function Products() {
 
     const newQty = parseInt(adjustForm.quantity);
     const oldQty = selectedProduct.warehouses[adjustForm.warehouse] || 0;
+    
+    // Prevent negative inventory for reductions
+    if (newQty < oldQty && newQty < 0) {
+      toast.error('Invalid inventory adjustment', {
+        description: `Cannot set inventory to negative (${newQty}). Current inventory: ${oldQty}.`
+      });
+      return;
+    }
 
     adjustInventory(
       selectedProduct.id,

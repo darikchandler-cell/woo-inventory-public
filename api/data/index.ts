@@ -26,6 +26,10 @@ try {
 
 // Helper to get or create user by email
 async function getOrCreateUser(email: string): Promise<string> {
+  if (!sql) {
+    throw new Error('Database client not initialized. DATABASE_URL is not configured.');
+  }
+  
   let userResult = await sql`
     SELECT id FROM users WHERE email = ${email} LIMIT 1
   `;

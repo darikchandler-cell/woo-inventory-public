@@ -376,6 +376,37 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               setSettings(settingsData);
             }
 
+            // Try to set currentUser from loaded users if not already set
+            if (!currentUser && usersData && usersData.length > 0) {
+              const storedEmail = localStorage.getItem('currentUser') 
+                ? JSON.parse(localStorage.getItem('currentUser') || '{}').email 
+                : null;
+              if (storedEmail) {
+                const matchedUser = usersData.find((u: User) => u.email?.toLowerCase() === storedEmail.toLowerCase());
+                if (matchedUser) {
+                  setCurrentUser(matchedUser);
+                }
+              }
+            }
+
+            // Migrate users from localStorage if they exist
+            const localUsers = getFromStorage<User[]>(STORAGE_KEYS.USERS, []);
+            if (localUsers.length > 0 && usersData.length === 0) {
+              console.log('🔄 Migrating users from localStorage to database...');
+              for (const user of localUsers) {
+                try {
+                  await db.createUser(user);
+                } catch (err) {
+                  console.warn('Failed to migrate user:', user.email, err);
+                }
+              }
+              // Reload users after migration
+              const reloadedUsers = await db.fetchUsers().catch(() => []);
+              if (mounted) {
+                setUsers(reloadedUsers || []);
+              }
+            }
+
             // If database is empty, try migrating from localStorage
             if (productsData.length === 0) {
               const localProducts = getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []);
@@ -385,14 +416,18 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                 // Reload from database
                 setTimeout(async () => {
                   if (mounted) {
-                    const reloaded = await db.fetchProducts().catch(() => []);
-                    setProducts(reloaded || []);
+                    const [reloadedProducts, reloadedUsers] = await Promise.all([
+                      db.fetchProducts().catch(() => []),
+                      db.fetchUsers().catch(() => [])
+                    ]);
+                    setProducts(reloadedProducts || []);
+                    setUsers(reloadedUsers || []);
                   }
                 }, 500);
               }
             }
 
-            console.log(`✅ Loaded from database: ${productsData.length} products, ${posData.length} POs, ${vendorsData.length} vendors`);
+            console.log(`✅ Loaded from database: ${productsData.length} products, ${posData.length} POs, ${vendorsData.length} vendors, ${usersData.length} users`);
           }
         }
       } catch (error) {

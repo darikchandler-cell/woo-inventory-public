@@ -318,8 +318,12 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         // Check if database is available
         const dbAvailable = await db.checkDatabaseAvailable();
         if (!dbAvailable) {
-          console.warn('⚠️ Database not available, using localStorage fallback');
+          console.error('❌ Database not available! All data must be stored in Neon DB.');
+          console.error('⚠️ Falling back to localStorage temporarily, but this is NOT recommended for production.');
           setUseDatabase(false);
+          // Show error via console - toast might not be available in DataContext
+          console.error('❌ Database Connection Failed - Unable to connect to Neon DB');
+          // Users will see the error in browser console
           
           // Load from localStorage as fallback
           if (mounted) {

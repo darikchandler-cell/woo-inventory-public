@@ -39,7 +39,29 @@ interface EmailData {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // CORS headers
+  // Handle preflight OPTIONS first (before method checks)
+  if (req.method === 'OPTIONS') {
+    // CORS headers for preflight
+    const origin = req.headers.origin;
+    const allowedOrigins = [
+      'https://inv.backyardlandscapesupply.com',
+      'http://localhost:5173',
+      'http://localhost:4173'
+    ];
+    
+    if (origin && allowedOrigins.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+    }
+    
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Max-Age', '86400'); // 24 hours
+    
+    return res.status(200).end();
+  }
+
+  // CORS headers for actual request
   const origin = req.headers.origin;
   const allowedOrigins = [
     'https://inv.backyardlandscapesupply.com',
@@ -52,30 +74,58 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('Access-Control-Allow-Credentials', 'true');
-
-  // Handle preflight
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
 
   // Only allow POST requests
   if (req.method !== 'POST') {
+    console.error(`Method ${req.method} not allowed. Expected POST.`);
     return res.status(405).json({ 
       error: 'Method not allowed',
-      message: 'Only POST requests are accepted'
+      message: `Only POST requests are accepted. Received: ${req.method}`,
+      received: req.method,
+      allowed: ['POST', 'OPTIONS']
     });
   }
 
   try {
-    const { config, emailData }: { config: EmailConfig; emailData: EmailData } = req.body;
+    // Parse request body (Vercel may need explicit parsing)
+    let body = req.body;
+    if (typeof body === 'string') {
+      try {
+        body = JSON.parse(body);
+      } catch (e) {
+        console.error('Failed to parse body:', e);
+        return res.status(400).json({ 
+          error: 'Invalid JSON in request body',
+          message: 'Request body must be valid JSON'
+        });
+      }
+    }
+    
+    const { config, emailData }: { config: EmailConfig; emailData: EmailData } = body;
+    
+    // Log request details for debugging
+    console.log('Email API Request:', {
+      method: req.method,
+      url: req.url,
+      hasBody: !!req.body,
+      hasConfig: !!config,
+      hasEmailData: !!emailData,
+      provider: config?.provider,
+      to: emailData?.to
+    });
     
     // Validate required parameters
     if (!config || !emailData) {
+      console.error('Missing required parameters:', { hasConfig: !!config, hasEmailData: !!emailData });
       return res.status(400).json({ 
         error: 'Missing required parameters',
-        required: ['config', 'emailData']
+        required: ['config', 'emailData'],
+        received: {
+          hasConfig: !!config,
+          hasEmailData: !!emailData
+        }
       });
     }
 

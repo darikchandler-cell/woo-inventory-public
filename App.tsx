@@ -325,7 +325,7 @@ function AppContent() {
         
         // Create user in database asynchronously
         // This ensures the user exists in Neon even if no data operations happen yet
-        addUser(newUser).then((createdUser: any) => {
+        addUser(newUser).then((createdUser) => {
           // Update currentUser with the actual database user (with real ID)
           if (createdUser && createdUser.id) {
             setCurrentUser(createdUser);

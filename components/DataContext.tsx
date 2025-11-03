@@ -144,7 +144,7 @@ interface DataContextType {
   addPurchaseOrder: (po: Omit<PurchaseOrder, 'id'>) => Promise<void>;
   updatePurchaseOrder: (id: string, po: Partial<PurchaseOrder>) => Promise<void>;
   deletePurchaseOrder: (id: string) => Promise<void>;
-  receivePurchaseOrder: (id: string) => void;
+  receivePurchaseOrder: (id: string) => Promise<void>;
   
   vendors: Vendor[];
   addVendor: (vendor: Omit<Vendor, 'id' | 'totalSpent' | 'activePOs'>) => Promise<void>;
@@ -630,14 +630,23 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         // For linked products, adjust the master product instead
         const masterProduct = products.find(p => p.sku === product.linkedToSku);
         if (masterProduct) {
-          const masterOldQty = masterProduct.warehouses[warehouseId] || 0;
-          const masterNewQty = masterOldQty + adjustment;
+          // Use functional state update to avoid race conditions
+          let masterOldQty = 0;
+          let masterNewQty = 0;
           
-          setProducts(products.map(p => 
-            p.id === masterProduct.id 
-              ? { ...p, warehouses: { ...p.warehouses, [warehouseId]: masterNewQty } }
-              : p
-          ));
+          setProducts(prevProducts => {
+            const master = prevProducts.find(p => p.id === masterProduct.id);
+            if (!master) return prevProducts;
+            
+            masterOldQty = master.warehouses[warehouseId] || 0;
+            masterNewQty = masterOldQty + adjustment;
+            
+            return prevProducts.map(p => 
+              p.id === masterProduct.id 
+                ? { ...p, warehouses: { ...p.warehouses, [warehouseId]: masterNewQty } }
+                : p
+            );
+          });
           
           // Log adjustment for master product
           const adjustmentLog: InventoryAdjustment = {
@@ -823,20 +832,49 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const receivePurchaseOrder = (id: string) => {
+  const receivePurchaseOrder = async (id: string) => {
     const po = purchaseOrders.find(p => p.id === id);
     if (po && po.status !== 'Delivered') {
       const now = new Date().toISOString();
       const userName = currentUser?.name || 'System';
       
-      // Update PO status
+      // Validate warehouse exists
+      const warehouse = warehouses.find(w => w.id === po.warehouse);
+      if (!warehouse) {
+        toast.error('Cannot receive PO', {
+          description: 'PO warehouse not found. Please contact support.'
+        });
+        return;
+      }
+      
+      // Update PO status - persist to database first
+      const updatedPO = {
+        ...po,
+        status: 'Delivered' as const,
+        receivedBy: userName,
+        receivedAt: now
+      };
+      
+      // Persist PO status to database
+      if (useDatabase) {
+        try {
+          await db.updatePurchaseOrder(id, {
+            status: 'Delivered',
+            receivedBy: userName,
+            receivedAt: now
+          });
+        } catch (error: any) {
+          console.error('Failed to persist PO status to database:', error);
+          toast.error('PO received but status not saved to database', {
+            description: error.message
+          });
+          // Continue with local state update even if DB fails
+        }
+      }
+      
+      // Update local state
       setPurchaseOrders(purchaseOrders.map(p => 
-        p.id === id ? { 
-          ...p, 
-          status: 'Delivered' as const,
-          receivedBy: userName,
-          receivedAt: now
-        } : p
+        p.id === id ? updatedPO : p
       ));
       
       // Update inventory for each item
@@ -1539,15 +1577,34 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       const existingSalesMap = new Map(salesData.map(s => [s.orderId, s]));
       const uniqueNewSales: SalesData[] = [];
       const updatedSales: SalesData[] = [];
+      const processedOrderIds = new Set<number>(); // Track orders we're about to process
       
       newSalesData.forEach(newSale => {
         const existingSale = existingSalesMap.get(newSale.orderId);
         if (!existingSale) {
-          // New order
-          uniqueNewSales.push(newSale);
+          // New order - check if already in this batch (prevent duplicates within same sync)
+          if (!processedOrderIds.has(newSale.orderId)) {
+            uniqueNewSales.push(newSale);
+            processedOrderIds.add(newSale.orderId);
+          }
         } else if (existingSale.status !== newSale.status) {
           // Order status changed (e.g., completed → cancelled)
-          updatedSales.push(newSale);
+          // Only process if status change is meaningful (inventory impact changes)
+          const oldStatus = existingSale.status?.toLowerCase() || '';
+          const newStatus = newSale.status?.toLowerCase() || '';
+          const oldWasPositive = ['completed', 'processing', 'on-hold'].includes(oldStatus);
+          const oldWasNegative = ['cancelled', 'refunded'].includes(oldStatus);
+          const newIsPositive = ['completed', 'processing', 'on-hold'].includes(newStatus);
+          const newIsNegative = ['cancelled', 'refunded'].includes(newStatus);
+          
+          // Only update if status changes between positive and negative (inventory impact changes)
+          if ((oldWasPositive && newIsNegative) || (oldWasNegative && newIsPositive) || 
+              (oldWasPositive !== newIsPositive)) {
+            if (!processedOrderIds.has(newSale.orderId)) {
+              updatedSales.push(newSale);
+              processedOrderIds.add(newSale.orderId);
+            }
+          }
         }
       });
       
@@ -1574,8 +1631,10 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         }
         
         sale.items.forEach(item => {
-          // Find product by SKU
-          const product = products.find(p => p.sku === item.sku && p.trackInventory);
+          // Find product by SKU (case-insensitive matching)
+          const product = products.find(p => 
+            p.sku?.toLowerCase() === item.sku?.toLowerCase() && p.trackInventory
+          );
           if (!product) {
             console.warn(`⚠️ Product not found for SKU: ${item.sku} from order ${sale.orderId}`);
             return;

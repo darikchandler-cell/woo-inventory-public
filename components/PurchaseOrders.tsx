@@ -185,17 +185,24 @@ export default function PurchaseOrders() {
     }
   };
 
-  const handleReceivePO = (po: any) => {
+  const handleReceivePO = async (po: any) => {
     if (po.status === 'Delivered') {
       toast.info('This PO has already been received');
       return;
     }
 
     if (window.confirm(`Mark PO ${po.poNumber} as received? This will update inventory.`)) {
-      receivePurchaseOrder(po.id);
-      toast.success('PO received and inventory updated!', {
-        description: `${po.items.length} item(s) added to ${warehouses.find(w => w.id === po.warehouse)?.name}`
-      });
+      try {
+        await receivePurchaseOrder(po.id);
+        toast.success('PO received and inventory updated!', {
+          description: `${po.items.length} item(s) added to ${warehouses.find(w => w.id === po.warehouse)?.name}`
+        });
+      } catch (error: any) {
+        console.error('Failed to receive PO:', error);
+        toast.error('Failed to receive PO', {
+          description: error.message || 'An error occurred while receiving the purchase order'
+        });
+      }
     }
   };
 
@@ -778,8 +785,9 @@ export default function PurchaseOrders() {
             <div className="modal-body">
               <div className="form-row">
                 <div className="form-group">
-                  <label className="form-label">PO Number *</label>
+                  <label htmlFor="po-number" className="form-label">PO Number *</label>
                   <input
+                    id="po-number"
                     type="text"
                     className="form-input"
                     value={poForm.poNumber}
@@ -790,8 +798,9 @@ export default function PurchaseOrders() {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Date *</label>
+                  <label htmlFor="po-date" className="form-label">Date *</label>
                   <input
+                    id="po-date"
                     type="date"
                     className="form-input"
                     value={poForm.date}
@@ -802,8 +811,9 @@ export default function PurchaseOrders() {
 
               <div className="form-row">
                 <div className="form-group">
-                  <label className="form-label">Vendor *</label>
+                  <label htmlFor="po-vendor" className="form-label">Vendor *</label>
                   <select 
+                    id="po-vendor"
                     className="form-select"
                     value={poForm.vendor}
                     onChange={(e) => setPoForm({...poForm, vendor: e.target.value})}
@@ -816,8 +826,9 @@ export default function PurchaseOrders() {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Payment Terms *</label>
+                  <label htmlFor="po-payment-terms" className="form-label">Payment Terms *</label>
                   <select 
+                    id="po-payment-terms"
                     className="form-select"
                     value={poForm.paymentTerms}
                     onChange={(e) => setPoForm({...poForm, paymentTerms: e.target.value})}
@@ -833,8 +844,9 @@ export default function PurchaseOrders() {
               </div>
 
               <div className="form-group">
-                <label className="form-label">Ship To Warehouse *</label>
+                <label htmlFor="po-warehouse" className="form-label">Ship To Warehouse *</label>
                 <select 
+                  id="po-warehouse"
                   className="form-select"
                   value={poForm.warehouse}
                   onChange={(e) => setPoForm({...poForm, warehouse: e.target.value})}
@@ -882,6 +894,7 @@ export default function PurchaseOrders() {
                               className="form-select"
                               style={{ fontSize: '13px', minWidth: '200px' }}
                               value={item.productId}
+                              aria-label={`Product for line item ${item.id}`}
                               onChange={(e) => handleProductSelect(item.id, e.target.value)}
                             >
                               <option value="">Select product...</option>
@@ -903,6 +916,7 @@ export default function PurchaseOrders() {
                               value={item.qty}
                               onChange={(e) => updateLineItem(item.id, 'qty', parseInt(e.target.value) || 0)}
                               min="1"
+                              aria-label={`Quantity for line item ${item.id}`}
                             />
                           </td>
                           <td style={{ padding: '8px' }}>
@@ -913,6 +927,7 @@ export default function PurchaseOrders() {
                               value={item.rate}
                               onChange={(e) => updateLineItem(item.id, 'rate', parseFloat(e.target.value) || 0)}
                               step="0.01"
+                              aria-label={`Rate for line item ${item.id}`}
                             />
                           </td>
                           <td style={{ padding: '8px' }}>
@@ -922,6 +937,7 @@ export default function PurchaseOrders() {
                               style={{ fontSize: '13px', padding: '6px 8px' }}
                               value={item.tax}
                               onChange={(e) => updateLineItem(item.id, 'tax', parseFloat(e.target.value) || 0)}
+                              aria-label={`Tax for line item ${item.id}`}
                               step="0.01"
                             />
                           </td>
@@ -1016,8 +1032,9 @@ export default function PurchaseOrders() {
               </div>
 
               <div className="form-group">
-                <label className="form-label">To *</label>
+                <label htmlFor="email-to" className="form-label">To *</label>
                 <input
+                  id="email-to"
                   type="email"
                   className="form-input"
                   placeholder="vendor@example.com"
@@ -1028,8 +1045,9 @@ export default function PurchaseOrders() {
               </div>
 
               <div className="form-group">
-                <label className="form-label">Subject</label>
+                <label htmlFor="email-subject" className="form-label">Subject</label>
                 <input
+                  id="email-subject"
                   type="text"
                   className="form-input"
                   value={emailSubject}
@@ -1038,8 +1056,9 @@ export default function PurchaseOrders() {
               </div>
 
               <div className="form-group">
-                <label className="form-label">Message</label>
+                <label htmlFor="email-message" className="form-label">Message</label>
                 <textarea
+                  id="email-message"
                   className="form-textarea"
                   rows={6}
                   value={emailMessage}

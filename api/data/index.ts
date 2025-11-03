@@ -24,25 +24,32 @@ try {
   sql = null;
 }
 
-// Helper to get or create user by email
+// Helper to get or create user by email (case-insensitive)
 async function getOrCreateUser(email: string): Promise<string> {
   if (!sql) {
     throw new Error('Database client not initialized. DATABASE_URL is not configured.');
   }
   
+  // Normalize email to lowercase for consistent matching
+  const normalizedEmail = email.toLowerCase().trim();
+  
+  // Use case-insensitive matching
   let userResult = await sql`
-    SELECT id FROM users WHERE email = ${email} LIMIT 1
+    SELECT id FROM users WHERE LOWER(email) = ${normalizedEmail} LIMIT 1
   `;
   
   if (userResult.length === 0) {
+    console.log(`🆕 Creating new user in database: ${normalizedEmail}`);
     const newUser = await sql`
       INSERT INTO users (email, password_hash, name, role)
-      VALUES (${email}, 'temp_hash_${Date.now()}', ${email}, 'user')
+      VALUES (${normalizedEmail}, 'temp_hash_${Date.now()}', ${normalizedEmail.split('@')[0]}, 'user')
       RETURNING id
     `;
+    console.log(`✅ User created with ID: ${newUser[0].id}`);
     return newUser[0].id;
   }
   
+  console.log(`✅ User found in database: ${normalizedEmail}, ID: ${userResult[0].id}`);
   return userResult[0].id;
 }
 
@@ -219,39 +226,42 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
       }));
     }
 
-    case 'users': {
-      // Return all users - frontend will filter by current user if needed
-      // For admin users, show all users; for regular users, show themselves
-      const currentUserRole = await sql`
-        SELECT role FROM users WHERE id = ${userId} LIMIT 1
-      `;
-      const isAdmin = currentUserRole.length > 0 && (currentUserRole[0].role === 'admin' || currentUserRole[0].role === 'Administrator');
-      
-      let users;
-      if (isAdmin) {
-        // Admin can see all users
-        users = await sql`
-          SELECT id, name, email, role, status
-          FROM users
-          ORDER BY created_at DESC
+      case 'users': {
+        // Return all users - frontend will filter by current user if needed
+        // For admin users, show all users; for regular users, show themselves
+        const currentUserRole = await sql`
+          SELECT role FROM users WHERE id = ${userId} LIMIT 1
         `;
-      } else {
-        // Regular users see themselves and any admin users
-        users = await sql`
-          SELECT id, name, email, role, status
-          FROM users WHERE id = ${userId} OR role = 'admin' OR role = 'Administrator'
-          ORDER BY created_at DESC
-        `;
+        const isAdmin = currentUserRole.length > 0 && (currentUserRole[0].role === 'admin' || currentUserRole[0].role === 'Administrator');
+        
+        let users;
+        if (isAdmin) {
+          // Admin can see all users
+          users = await sql`
+            SELECT id, name, email, role, status, created_at
+            FROM users
+            ORDER BY created_at DESC
+          `;
+        } else {
+          // Regular users see themselves and any admin users
+          users = await sql`
+            SELECT id, name, email, role, status, created_at
+            FROM users WHERE id = ${userId} OR role = 'admin' OR role = 'Administrator'
+            ORDER BY created_at DESC
+          `;
+        }
+        
+        console.log(`📋 Fetching users: Found ${users.length} users (isAdmin: ${isAdmin})`);
+        
+        return res.json(users.map(u => ({
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          role: u.role,
+          status: u.status,
+          createdAt: u.created_at
+        })));
       }
-      
-      return res.json(users.map(u => ({
-        id: u.id,
-        name: u.name,
-        email: u.email,
-        role: u.role,
-        status: u.status
-      })));
-    }
 
     case 'settings': {
       const settings = await sql`
@@ -411,25 +421,53 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
       }
 
       case 'users': {
-        // Check if user already exists by email
+        // Normalize email to lowercase for consistent matching
+        const normalizedEmail = (data.email || '').toLowerCase().trim();
+        
+        if (!normalizedEmail) {
+          return res.status(400).json({ error: 'Email is required' });
+        }
+        
+        console.log(`📝 Creating user via POST: ${normalizedEmail}`);
+        
+        // Check if user already exists by email (case-insensitive)
         const existing = await sql`
-          SELECT id FROM users WHERE email = ${data.email} LIMIT 1
+          SELECT id, name, email, role, status FROM users WHERE LOWER(email) = ${normalizedEmail} LIMIT 1
         `;
         if (existing.length > 0) {
-          return res.json({ id: existing[0].id, ...data });
+          console.log(`✅ User already exists: ${normalizedEmail}, ID: ${existing[0].id}`);
+          // Return existing user, but update with provided data if needed
+          const updatedUser = {
+            id: existing[0].id,
+            name: data.name || existing[0].name,
+            email: existing[0].email, // Keep existing email (case from DB)
+            role: data.role || existing[0].role,
+            status: data.status || existing[0].status
+          };
+          return res.json(updatedUser);
         }
         
         // Create new user (getOrCreateUser already handles this, but explicit creation for consistency)
-        const userName = data.name || data.email.split('@')[0] || 'user';
+        const userName = data.name || normalizedEmail.split('@')[0] || 'user';
         const userRole = data.role || 'user';
         const userStatus = data.status || 'active';
         const tempHash = `temp_hash_${Date.now().toString()}`;
+        
+        console.log(`🆕 Inserting new user: ${normalizedEmail}`);
         const result = await sql`
           INSERT INTO users (email, password_hash, name, role, status)
-          VALUES (${data.email}, ${tempHash}, ${userName}, ${userRole}, ${userStatus})
-          RETURNING id
+          VALUES (${normalizedEmail}, ${tempHash}, ${userName}, ${userRole}, ${userStatus})
+          RETURNING id, name, email, role, status
         `;
-        return res.json({ id: result[0].id, ...data });
+        
+        console.log(`✅ User created successfully: ${normalizedEmail}, ID: ${result[0].id}`);
+        return res.json({
+          id: result[0].id,
+          name: result[0].name,
+          email: result[0].email,
+          role: result[0].role,
+          status: result[0].status
+        });
       }
 
       default:

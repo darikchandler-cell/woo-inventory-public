@@ -158,14 +158,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       result.error = result.error.replace(emojiPattern, '').trim();
     }
 
+    // Log result for debugging
+    if (!result.success) {
+      console.error('[send-email] Email send failed:', {
+        provider: config.provider,
+        error: result.error,
+        message: result.message
+      });
+    } else {
+      console.log('[send-email] Email sent successfully via', config.provider);
+    }
+
     return res.status(result.success ? 200 : 400).json(result);
     
   } catch (error: any) {
-    console.error('Email API error:', error);
+    console.error('[send-email] Email API error:', error);
+    console.error('[send-email] Error stack:', error.stack);
+    console.error('[send-email] Request body:', JSON.stringify(req.body, null, 2));
     return res.status(500).json({
       success: false,
       message: 'Failed to send email',
-      error: error instanceof Error ? error.message : 'Unknown error'
+      error: error instanceof Error ? error.message : 'Unknown error',
+      stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
     });
   }
 }

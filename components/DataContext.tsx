@@ -728,7 +728,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           adjustment,
           reason,
           date: new Date().toISOString(),
-          user: currentUser?.name || 'Admin User'
+          user: currentUser?.name || currentUser?.email || 'System'
         };
         
         setInventoryAdjustments([adjustmentLog, ...inventoryAdjustments]);

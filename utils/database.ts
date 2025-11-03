@@ -20,9 +20,26 @@ function getApiBase(): string {
 function getUserEmail(): string {
   try {
     const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
-    return currentUser?.email || 'admin@wooinventory.com';
+    if (currentUser?.email) {
+      return currentUser.email;
+    }
+    // Try to get from session or fallback to system user
+    const session = localStorage.getItem('session_token');
+    if (session) {
+      try {
+        const decoded = atob(session);
+        const email = decoded.split(':')[0];
+        if (email) return email;
+      } catch {
+        // Ignore decode errors
+      }
+    }
+    // Last resort: return empty string to force error rather than wrong user
+    console.warn('No user email found in localStorage or session');
+    return '';
   } catch {
-    return 'admin@wooinventory.com';
+    console.warn('Failed to get user email from localStorage');
+    return '';
   }
 }
 

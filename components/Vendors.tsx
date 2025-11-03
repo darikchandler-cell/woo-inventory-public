@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { useData } from './DataContext';
-import { PlusIcon, EyeIcon, EmailIcon, PhoneIcon, EditIcon, TrashIcon, VendorIcon, SearchIcon, CloseIcon } from './Icons';
+import { PlusIcon, EyeIcon, EmailIcon, PhoneIcon, EditIcon, TrashIcon, VendorIcon, SearchIcon, CloseIcon, ClockIcon } from './Icons';
 
 export default function Vendors() {
   const { vendors, addVendor, updateVendor, deleteVendor, searchQuery } = useData();

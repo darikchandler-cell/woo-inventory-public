@@ -19,7 +19,7 @@ export default function Products() {
     searchQuery,
     setSearchQuery,
     syncFromWooCommerce,
-    syncSalesFromWooCommerce,
+    syncSalesFromWooCommerce: _syncSalesFromWooCommerce,
     isSyncing,
     lastSyncTime,
     getProductInventory,
@@ -39,7 +39,7 @@ export default function Products() {
   const [mobileSearchQuery, setMobileSearchQuery] = useState('');
   const csvImportRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const _menuButtonRef = useRef<HTMLButtonElement>(null);
   
   // Add Product Form State
   const [addForm, setAddForm] = useState({
@@ -236,12 +236,13 @@ export default function Products() {
             bValue = typeof inventoryB === 'number' ? inventoryB : (inventoryB['2'] || 0);
           }
           break;
-        case 'status':
+        case 'status': {
           // Sort by status: out-of-stock (0) < low-stock (1) < in-stock (2)
           const statusOrder = { 'out-of-stock': 0, 'low-stock': 1, 'in-stock': 2 };
           aValue = statusOrder[getProductStatus(a)];
           bValue = statusOrder[getProductStatus(b)];
           break;
+        }
         default:
           aValue = a[sortField];
           bValue = b[sortField];
@@ -271,9 +272,9 @@ export default function Products() {
   };
 
   // Sort indicator
-  const SortIndicator = ({ field }: { field: SortField }) => {
-    if (sortField !== field) return null;
-    return <span style={{ marginLeft: '4px' }}>{sortDirection === 'asc' ? '↑' : '↓'}</span>;
+  const SortIndicator = ({ field, sortField: currentSortField, sortOrder: currentSortOrder }: { field: SortField; sortField: SortField; sortOrder: 'asc' | 'desc' }) => {
+    if (currentSortField !== field) return null;
+    return <span style={{ marginLeft: '4px' }}>{currentSortOrder === 'asc' ? '↑' : '↓'}</span>;
   };
 
   // CSV Export
@@ -325,7 +326,7 @@ export default function Products() {
       try {
         const text = event.target?.result as string;
         const lines = text.split('\n').filter(line => line.trim());
-        const headers = lines[0].split(',').map(h => h.trim());
+        const _headers = lines[0].split(',').map(h => h.trim());
         
         let imported = 0;
         for (let i = 1; i < lines.length; i++) {
@@ -913,29 +914,29 @@ export default function Products() {
                 onClick={() => handleSort('name')}
                 style={{ cursor: 'pointer', userSelect: 'none', fontWeight: 400 }}
               >
-                Product Info <SortIndicator field="name" />
+                Product Info <SortIndicator field="name" sortField={sortField} sortOrder={sortDirection} />
               </th>
-              {warehouses.slice(0, 2).map((warehouse, index) => (
+              {warehouses.slice(0, 2).map((warehouse) => (
                 <th 
                   key={warehouse.id} 
                   onClick={() => handleSort(`warehouse-${warehouse.id}` as SortField)}
                   style={{ cursor: 'pointer', userSelect: 'none', fontWeight: 400 }}
                   title={warehouse.name}
                 >
-                  {warehouse.name.length > 4 ? warehouse.name.substring(0, 4) + '...' : warehouse.name} <SortIndicator field={`warehouse-${warehouse.id}` as SortField} />
+                  {warehouse.name.length > 4 ? warehouse.name.substring(0, 4) + '...' : warehouse.name} <SortIndicator field={`warehouse-${warehouse.id}` as SortField} sortField={sortField} sortOrder={sortDirection} />
                 </th>
               ))}
               <th 
                 onClick={() => handleSort('totalOnHand')}
                 style={{ cursor: 'pointer', userSelect: 'none', fontWeight: 400 }}
               >
-                Total <SortIndicator field="totalOnHand" />
+                Total <SortIndicator field="totalOnHand" sortField={sortField} sortOrder={sortDirection} />
               </th>
               <th 
                 onClick={() => handleSort('reorderLevel')}
                 style={{ cursor: 'pointer', userSelect: 'none', fontWeight: 400 }}
               >
-                Reorder <SortIndicator field="reorderLevel" />
+                Reorder <SortIndicator field="reorderLevel" sortField={sortField} sortOrder={sortDirection} />
               </th>
               <th 
                 onClick={() => handleSort('status')}

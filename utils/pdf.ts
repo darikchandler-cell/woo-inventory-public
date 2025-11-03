@@ -14,7 +14,7 @@ export function generatePOPDFAsBase64(po: any, warehouses: any[], settings?: any
   
   // Company colors matching email template
   const primaryColor = [59, 130, 246]; // #3b82f6
-  const darkBlue = [30, 64, 175]; // #1e40af
+  const _darkBlue = [30, 64, 175]; // #1e40af
   const textColor = [17, 24, 39]; // #111827
   const grayColor = [107, 114, 128]; // #6b7280
   const lightGray = [243, 244, 246]; // #f3f4f6
@@ -40,11 +40,11 @@ export function generatePOPDFAsBase64(po: any, warehouses: any[], settings?: any
   const deliverToCity = warehouse?.city || settings?.general?.deliverToCity || '';
   const deliverToState = warehouse?.state || settings?.general?.deliverToState || '';
   const deliverToZip = warehouse?.zip || settings?.general?.deliverToZip || '';
-  const deliverToCountry = warehouse?.country || settings?.general?.deliverToCountry || '';
+  const _deliverToCountry = warehouse?.country || settings?.general?.deliverToCountry || '';
   const deliverToTaxId = settings?.general?.deliverToTaxId || '';
   
   // Company Logo (if available) - try to add it
-  let logoAdded = false;
+  let _logoAdded = false;
   if (settings?.general?.companyLogo) {
     try {
       const logoData = settings.general.companyLogo;
@@ -55,16 +55,16 @@ export function generatePOPDFAsBase64(po: any, warehouses: any[], settings?: any
           const logoWidth = 50;
           const logoHeight = 18;
           doc.addImage(logoData, imgFormat, leftMargin, currentY, logoWidth, logoHeight);
-          logoAdded = true;
+          _logoAdded = true;
           currentY += logoHeight + 8;
         } catch (e) {
           console.warn('Logo image failed to load in PDF:', e);
-          logoAdded = false;
+          _logoAdded = false;
         }
       }
     } catch (e) {
       console.warn('Error processing logo for PDF:', e);
-      logoAdded = false;
+          _logoAdded = false;
     }
   } else {
     // Logo placeholder box
@@ -74,7 +74,7 @@ export function generatePOPDFAsBase64(po: any, warehouses: any[], settings?: any
     doc.setFontSize(8);
     doc.setTextColor(grayColor[0], grayColor[1], grayColor[2]);
     doc.text('LOGO', leftMargin + 25, currentY + 11, { align: 'center' });
-    logoAdded = true;
+    _logoAdded = true;
     currentY += 18 + 8;
   }
   

@@ -90,7 +90,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
 async function handleGet(req: VercelRequest, res: VercelResponse, userId: string, type: string) {
   switch (type) {
-    case 'products':
+    case 'products': {
       const products = await sql`
         SELECT id, name, sku, buy_price as "buyPrice", sale_price as "salePrice",
                vendor, reorder_level as "reorderLevel", 
@@ -114,8 +114,9 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
         linkedToSku: p.linkedToSku || undefined,
         bundleComponents: p.bundleComponents || undefined
       })));
+    }
 
-    case 'purchase-orders':
+    case 'purchase-orders': {
       const pos = await sql`
         SELECT id, po_number as "poNumber", vendor, date, items,
                payment_terms as "paymentTerms", warehouse, status, paid,
@@ -138,8 +139,9 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
         total: Number(po.total),
         notes: po.notes || undefined
       })));
+    }
 
-    case 'vendors':
+    case 'vendors': {
       const vendors = await sql`
         SELECT id, name, email, phone, address, total_spent as "totalSpent",
                active_pos as "activePOs"
@@ -154,8 +156,9 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
         totalSpent: Number(v.totalSpent),
         activePOs: Number(v.activePOs)
       })));
+    }
 
-    case 'warehouses':
+    case 'warehouses': {
       const warehouses = await sql`
         SELECT id, name, location
         FROM warehouses WHERE user_id = ${userId} ORDER BY created_at DESC
@@ -178,8 +181,9 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
           country: location.country || 'USA'
         };
       }));
+    }
 
-    case 'users':
+    case 'users': {
       // Return all users - frontend will filter by current user if needed
       // For admin users, show all users; for regular users, show themselves
       const currentUserRole = await sql`
@@ -211,8 +215,9 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
         role: u.role,
         status: u.status
       })));
+    }
 
-    case 'settings':
+    case 'settings': {
       const settings = await sql`
         SELECT * FROM user_settings WHERE user_id = ${userId} LIMIT 1
       `;
@@ -243,8 +248,9 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
           zohoPassword: s.smtp_password || ''
         }
       });
+    }
 
-    case 'adjustments':
+    case 'adjustments': {
       const adjustments = await sql`
         SELECT id, product_id as "productId", sku, product_name as "productName",
                warehouse_id as "warehouseId", warehouse_name as "warehouseName",
@@ -267,6 +273,7 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
         date: a.date,
         userEmail: a.userEmail
       })));
+    }
 
     default:
       return res.status(400).json({ error: `Unknown data type: ${type}` });

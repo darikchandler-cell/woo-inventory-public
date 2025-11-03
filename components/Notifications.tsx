@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { WarningIcon, CheckIcon, DocumentIcon, TrashIcon, BellIcon, FilterIcon, RefreshIcon } from './Icons';
+import { WarningIcon, CheckIcon, DocumentIcon, TrashIcon, BellIcon, FilterIcon } from './Icons';
 
 interface Notification {
   id: string;

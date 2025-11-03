@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useData } from './DataContext';
-import { RocketIcon, ClipboardIcon, RefreshIcon, ClockIcon, ChartIcon, SearchIcon, DownloadIcon, DocumentIcon, UserIcon } from './Icons';
+import { RocketIcon, ClipboardIcon, RefreshIcon, ChartIcon, SearchIcon, DownloadIcon, DocumentIcon, UserIcon } from './Icons';
 import { toast } from 'sonner';
 import { formatCurrency, formatNumber } from '../utils/formatting';
 import jsPDF from 'jspdf';
@@ -557,7 +557,7 @@ export default function Reports() {
                           width: 'fit-content'
                         }}>
                           <UserIcon size={12} color="#60a5fa" />
-                          <span style={{ color: '#e2e8f0', fontSize: '13px' }}>{adj.user}</span>
+                          <span style={{ color: '#e2e8f0', fontSize: '13px' }}>{adj.userEmail || 'System'}</span>
                         </div>
                       </td>
                     </tr>

@@ -74,8 +74,9 @@ export async function sendEmail(config: EmailConfig, emailData: EmailData): Prom
 
 /**
  * Send email via AWS SES
+ * Note: This function is not used - email sending is handled via API endpoint
  */
-async function sendViaSES(config: EmailConfig, emailData: EmailData): Promise<{ success: boolean; message: string; error?: string }> {
+async function _sendViaSES(config: EmailConfig, emailData: EmailData): Promise<{ success: boolean; message: string; error?: string }> {
   if (!config.sesAccessKeyId || !config.sesSecretAccessKey || !config.sesRegion) {
     return {
       success: false,
@@ -163,8 +164,9 @@ function stripHtml(html: string): string {
 
 /**
  * Send email via Zoho Mail SMTP
+ * Note: This function is not used - email sending is handled via API endpoint
  */
-async function sendViaZoho(config: EmailConfig, emailData: EmailData): Promise<{ success: boolean; message: string; error?: string }> {
+async function _sendViaZoho(config: EmailConfig, emailData: EmailData): Promise<{ success: boolean; message: string; error?: string }> {
   // In production, use nodemailer or similar SMTP library
   // This is a simulation for demo purposes
   
@@ -264,7 +266,8 @@ export async function testEmailConfig(config: EmailConfig): Promise<{ success: b
     const fallbackApiUrl = '/api/send-email';
 
     let response;
-    let timeoutId: NodeJS.Timeout | undefined;
+     
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
       console.log('Sending test email to API:', apiUrl);
       console.log('Email config:', {
@@ -403,8 +406,9 @@ export async function testEmailConfig(config: EmailConfig): Promise<{ success: b
     if (!result.success) {
       console.error('Email test failed:', result);
       // Clean emojis from error messages too
-      const cleanedError = result.error ? result.error.replace(/[✅❌📧⚠️👋🎉💡📊🔄🔔📄✓☑☐]/g, '').trim() : '';
-      const cleanedMessage = result.message ? result.message.replace(/[✅❌📧⚠️👋🎉💡📊🔄🔔📄✓☑☐]/g, '').trim() : '';
+      const emojiPattern = /[\u2700-\u27BF\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu;
+      const cleanedError = result.error ? result.error.replace(emojiPattern, '').trim() : '';
+      const cleanedMessage = result.message ? result.message.replace(emojiPattern, '').trim() : '';
       return {
         success: false,
         message: cleanedMessage || cleanedError || 'Email test failed',
@@ -413,7 +417,8 @@ export async function testEmailConfig(config: EmailConfig): Promise<{ success: b
     }
 
     // Clean up any emojis from success message (including more emoji types)
-    const cleanedMessage = result.message ? result.message.replace(/[✅❌📧⚠️👋🎉💡📊🔄🔔📄✓☑☐]/g, '').trim() : '';
+    const emojiPattern = /[\u2700-\u27BF\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu;
+    const cleanedMessage = result.message ? result.message.replace(emojiPattern, '').trim() : '';
     
     console.log('Email test successful:', cleanedMessage);
     
@@ -462,7 +467,7 @@ export function generatePOEmail(po: any, vendor: any, settings?: any, warehouses
   const deliverToCity = warehouse?.city || settings?.general?.deliverToCity || '';
   const deliverToState = warehouse?.state || settings?.general?.deliverToState || '';
   const deliverToZip = warehouse?.zip || settings?.general?.deliverToZip || '';
-  const deliverToCountry = warehouse?.country || settings?.general?.deliverToCountry || '';
+  const _deliverToCountry = warehouse?.country || settings?.general?.deliverToCountry || '';
   const deliverToTaxId = settings?.general?.deliverToTaxId || '';
 
   return `

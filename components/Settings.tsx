@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
 import { useData } from './DataContext';
 import { getGeneralSettings, getWooCommerceSettings, getEmailSettings } from '../utils/settingsHelpers';
-import { SettingsIcon, GlobeIcon, EmailIcon, UsersIcon, BellIcon, ShieldIcon, SaveIcon, UploadIcon, TrashIcon, PlusIcon, UserIcon, BuildingIcon, RefreshIcon, ClipboardIcon, ProductIcon, CheckIcon, CloseIcon, EditIcon, MoreVerticalIcon } from './Icons';
+import { SettingsIcon, GlobeIcon, EmailIcon, SaveIcon, UploadIcon, TrashIcon, PlusIcon, UserIcon, BuildingIcon, RefreshIcon, ClipboardIcon, CheckIcon, CloseIcon, EditIcon, MoreVerticalIcon } from './Icons';
 import { testEmailConfig } from '../utils/email';
 import { testWooCommerceConnection, diagnoseWooCommerceSetup, getWooCommerceConfig } from '../utils/woocommerce';
 
@@ -227,7 +227,8 @@ export default function Settings() {
       const result = await testEmailConfig(emailSettings as any);
       
       // Clean emojis from all messages
-      const cleanEmoji = (str: string | undefined) => str ? str.replace(/[✅❌📧⚠️👋🎉💡📊🔄🔔📄✓☑☐]/g, '').trim() : '';
+      const emojiPattern = /[\u2700-\u27BF\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu;
+      const cleanEmoji = (str: string | undefined) => str ? str.replace(emojiPattern, '').trim() : '';
       
       if (result.success) {
         toast.success('Email Test Successful', {
@@ -294,7 +295,7 @@ export default function Settings() {
     }
   };
 
-  const handleDiagnoseWooCommerce = async () => {
+  const _handleDiagnoseWooCommerce = async () => {
     setTestingWoo(true);
     
     try {

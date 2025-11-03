@@ -4,7 +4,8 @@ import { useData } from './DataContext';
 import { UserIcon, MailIcon, LockIcon, SaveIcon, EyeIcon, EyeOffIcon } from './Icons';
 
 export default function UserProfile() {
-  const { currentUser, updateUser } = useData();
+  const { currentUser } = useData();
+  const _updateUser = useData().updateUser;
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);

@@ -16,7 +16,7 @@ const sql = neon(connectionString);
 
 // Helper to get user_id from request
 // For now, using email from headers (will need proper auth later)
-function getUserId(req: VercelRequest): string | null {
+function _getUserId(req: VercelRequest): string | null {
   const email = req.headers['x-user-email'] as string;
   if (!email) return null;
   

@@ -118,7 +118,7 @@ async function sendViaSES(config: EmailConfig, emailData: EmailData): Promise<{ 
 /**
  * Strip HTML tags from string
  */
-function stripHtml(html: string): string {
+function _stripHtml(html: string): string {
   return html
     .replace(/<[^>]*>/g, '')
     .replace(/&nbsp;/g, ' ')

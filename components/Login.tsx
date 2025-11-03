@@ -15,7 +15,7 @@ export default function Login({ onLogin }: LoginProps) {
   const [isSignUp, setIsSignUp] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
-  const [keepSignedIn, setKeepSignedIn] = useState(false);
+  const [_keepSignedIn, _setKeepSignedIn] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
@@ -82,7 +82,7 @@ export default function Login({ onLogin }: LoginProps) {
     }
     
     // Login
-    const success = onLogin(email, password, keepSignedIn);
+    const success = onLogin(email, password, _keepSignedIn);
     if (!success) {
       toast.error('Login Failed', {
         description: 'Invalid email or password. Please check your credentials and try again.',
@@ -91,7 +91,7 @@ export default function Login({ onLogin }: LoginProps) {
     } else {
       // Set session on successful login
       const token = btoa(email + ':' + Date.now());
-      setSession(token, keepSignedIn);
+      setSession(token, _keepSignedIn);
       
       // Play welcome sounds (ding + voice)
       playWelcomeSounds();

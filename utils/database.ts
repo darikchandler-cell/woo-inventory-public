@@ -29,6 +29,7 @@ function getUserEmail(): string {
 // Generic API fetch with error handling
 async function apiFetch(
   endpoint: string, 
+  // eslint-disable-next-line no-undef
   options: RequestInit = {}
 ): Promise<any> {
   const baseUrl = getApiBase();

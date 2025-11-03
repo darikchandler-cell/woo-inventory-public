@@ -243,7 +243,7 @@ function AppContent() {
     return () => {
       document.removeEventListener('keydown', forceSelectAll, {
         capture: true
-      } as EventListenerOptions);
+      });
     };
   }, []);
 

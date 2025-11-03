@@ -230,7 +230,6 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   const [backendStatus, setBackendStatus] = useState<'connected' | 'disconnected' | 'checking' | 'unknown'>('unknown');
   
   // Historical data for dashboard trends (reserved for future use)
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [_historicalData, _setHistoricalData] = useState(() => {
     const stored = localStorage.getItem('historicalInventoryData');
     return stored ? JSON.parse(stored) : {

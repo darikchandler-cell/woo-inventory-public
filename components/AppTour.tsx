@@ -134,8 +134,8 @@ export default function AppTour({ onComplete }: AppTourProps) {
   }
 
   const rect = element.getBoundingClientRect();
-  const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-  const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+  const _scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+  const _scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
 
   const getTooltipStyle = () => {
     const baseStyle = {
@@ -152,7 +152,7 @@ export default function AppTour({ onComplete }: AppTourProps) {
 
     // Calculate center position with boundary checks
     const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
+    const _centerY = rect.top + rect.height / 2;
     
     // Calculate tooltip bounds to ensure it stays within viewport
     const tooltipHalfWidth = tooltipWidth / 2;
@@ -166,7 +166,7 @@ export default function AppTour({ onComplete }: AppTourProps) {
     }
 
     switch (tooltipPosition) {
-      case 'top':
+      case 'top': {
         // For top positioning, ensure we have enough space above
         const topSpace = rect.top;
         const adjustedTop = topSpace < tooltipHeight + padding 
@@ -179,7 +179,8 @@ export default function AppTour({ onComplete }: AppTourProps) {
           left: `${constrainedCenterX}px`,
           transform: 'translateX(-50%)'
         };
-      case 'bottom':
+      }
+      case 'bottom': {
         // For bottom positioning, check if we have space below
         const bottomSpace = window.innerHeight - rect.bottom;
         let adjustedBottom;
@@ -198,7 +199,8 @@ export default function AppTour({ onComplete }: AppTourProps) {
           left: `${constrainedCenterX}px`,
           transform: 'translateX(-50%)'
         };
-      case 'left':
+      }
+      case 'left': {
         const leftSpace = rect.left;
         const adjustedLeft = leftSpace < tooltipWidth + padding
           ? rect.right + padding
@@ -210,7 +212,8 @@ export default function AppTour({ onComplete }: AppTourProps) {
           right: `${Math.max(padding, window.innerWidth - adjustedLeft - tooltipWidth)}px`,
           transform: 'translateY(-50%)'
         };
-      case 'right':
+      }
+      case 'right': {
         const rightSpace = window.innerWidth - rect.right;
         const adjustedRight = rightSpace < tooltipWidth + padding
           ? rect.left - tooltipWidth - padding
@@ -222,6 +225,9 @@ export default function AppTour({ onComplete }: AppTourProps) {
           left: `${Math.max(padding, adjustedRight)}px`,
           transform: 'translateY(-50%)'
         };
+      }
+      default:
+        return baseStyle;
     }
   };
 

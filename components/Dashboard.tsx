@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useData } from './DataContext';
-import { WarningIcon, ClipboardIcon, ChartIcon, ProductIcon, DocumentIcon, TrendingIcon, CheckIcon } from './Icons';
+import { WarningIcon, ChartIcon, ProductIcon, DocumentIcon, TrendingIcon, CheckIcon } from './Icons';
 import { toast } from 'sonner';
-import { formatCurrency, formatNumber } from '../utils/formatting';
+import { formatCurrency } from '../utils/formatting';
 import { useCountUp } from '../utils/useCountUp';
 import { getWooCommerceSettings } from '../utils/settingsHelpers';
 
@@ -199,7 +199,7 @@ export default function Dashboard() {
       prevStart = new Date(now.getFullYear() - 2, 0, 1);
       prevEnd = new Date(now.getFullYear() - 2, 11, 31, 23, 59, 59, 999);
       break;
-    case 'custom':
+    case 'custom': {
       if (customStartDate) {
         startDate = new Date(customStartDate);
         startDate.setHours(0, 0, 0, 0);
@@ -212,6 +212,7 @@ export default function Dashboard() {
       prevStart = new Date(startDate.getTime() - diff);
       prevEnd = new Date(startDate);
       break;
+    }
   }
 
   // Filter sales data for the selected time period
@@ -265,8 +266,6 @@ export default function Dashboard() {
     return poDate.getMonth() === lastMonth && poDate.getFullYear() === year;
   }).length;
 
-  const totalSpent = vendors.reduce((sum, vendor) => sum + vendor.totalSpent, 0);
-  
   // Calculate spending for filtered period
   const recentPOs = purchaseOrders.filter(po => {
     const poDate = new Date(po.date);
@@ -286,7 +285,7 @@ export default function Dashboard() {
   // Calculate percentage changes
   const inventoryChange = '0.0%'; // No historical data yet
   
-  const poChange = posLastMonth > 0 
+  const _poChange = posLastMonth > 0 
     ? `${((posThisMonth - posLastMonth) / posLastMonth * 100).toFixed(1)}%`
     : posThisMonth > 0 ? '+100%' : '0.0%';
     

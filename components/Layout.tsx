@@ -12,7 +12,7 @@ interface LayoutProps {
 }
 
 export default function Layout({ children, currentPage, onNavigate, onLogout }: LayoutProps) {
-  const { currentUser, searchQuery, setSearchQuery, settings, backendStatus, checkBackendStatus } = useData();
+  const { currentUser, searchQuery, setSearchQuery, settings, checkBackendStatus } = useData();
   const [notifications] = useState(3);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);

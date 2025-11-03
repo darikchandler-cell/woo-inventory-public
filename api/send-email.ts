@@ -149,11 +149,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // Clean emojis from result message/error before sending to frontend
+    // Use character class that avoids combined characters
+    const emojiPattern = /[\u2700-\u27BF\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu;
     if (result.message) {
-      result.message = result.message.replace(/[✅❌📧⚠️👋🎉💡📊🔄🔔📄✓☑☐]/g, '').trim();
+      result.message = result.message.replace(emojiPattern, '').trim();
     }
     if (result.error) {
-      result.error = result.error.replace(/[✅❌📧⚠️👋🎉💡📊🔄🔔📄✓☑☐]/g, '').trim();
+      result.error = result.error.replace(emojiPattern, '').trim();
     }
 
     return res.status(result.success ? 200 : 400).json(result);

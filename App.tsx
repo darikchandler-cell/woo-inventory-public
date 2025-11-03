@@ -325,7 +325,13 @@ function AppContent() {
         
         // Create user in database asynchronously
         // This ensures the user exists in Neon even if no data operations happen yet
-        addUser(newUser).catch((err) => {
+        addUser(newUser).then((createdUser) => {
+          // Update currentUser with the actual database user (with real ID)
+          if (createdUser && createdUser.id) {
+            setCurrentUser(createdUser);
+            console.log('✅ User created in database:', createdUser.email);
+          }
+        }).catch((err) => {
           console.warn('Failed to create user in database:', err);
           // User will still be created via getOrCreateUser on first API call
         });

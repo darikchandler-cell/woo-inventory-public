@@ -39,29 +39,7 @@ interface EmailData {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // Handle preflight OPTIONS first (before method checks)
-  if (req.method === 'OPTIONS') {
-    // CORS headers for preflight
-    const origin = req.headers.origin;
-    const allowedOrigins = [
-      'https://inv.backyardlandscapesupply.com',
-      'http://localhost:5173',
-      'http://localhost:4173'
-    ];
-    
-    if (origin && allowedOrigins.includes(origin)) {
-      res.setHeader('Access-Control-Allow-Origin', origin);
-    }
-    
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    res.setHeader('Access-Control-Allow-Credentials', 'true');
-    res.setHeader('Access-Control-Max-Age', '86400'); // 24 hours
-    
-    return res.status(200).end();
-  }
-
-  // CORS headers for actual request
+  // CORS headers - set for all requests
   const origin = req.headers.origin;
   const allowedOrigins = [
     'https://inv.backyardlandscapesupply.com',
@@ -76,10 +54,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Access-Control-Max-Age', '86400'); // 24 hours
+
+  // Handle preflight OPTIONS
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
 
   // Only allow POST requests
   if (req.method !== 'POST') {
-    console.error(`Method ${req.method} not allowed. Expected POST.`);
+    console.error(`[send-email] Method ${req.method} not allowed. Expected POST.`);
     return res.status(405).json({ 
       error: 'Method not allowed',
       message: `Only POST requests are accepted. Received: ${req.method}`,
@@ -87,6 +71,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       allowed: ['POST', 'OPTIONS']
     });
   }
+  
+  // Log request for debugging
+  console.log(`[send-email] Received POST request from ${origin || 'unknown origin'}`);
 
   try {
     // Parse request body (Vercel may need explicit parsing)

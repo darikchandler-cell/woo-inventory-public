@@ -16,7 +16,13 @@ if (!connectionString) {
   console.error('⚠️ Format: postgresql://user:password@host/database?sslmode=requireser:password@host/database?sslmode=requireser:password@host.neon.tech/dbname?sslmode=require');
 }
 
-const sql = neon(connectionString);
+let sql: any;
+try {
+  sql = connectionString ? neon(connectionString) : null;
+} catch (error) {
+  console.error('❌ Failed to initialize Neon client:', error);
+  sql = null;
+}
 
 // Helper to get or create user by email
 async function getOrCreateUser(email: string): Promise<string> {
@@ -63,6 +69,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(401).json({ error: 'User email required' });
   }
 
+  // Check if database is configured
+  if (!connectionString || !sql) {
+    console.error('❌ DATABASE_URL not configured');
+    return res.status(500).json({ 
+      error: 'Database not configured',
+      message: 'DATABASE_URL environment variable is not set. Please configure it in Vercel project settings.',
+      details: process.env.NODE_ENV === 'development' ? 'Set DATABASE_URL in .env.local or Vercel environment variables' : undefined
+    });
+  }
+
   try {
     const userId = await getOrCreateUser(userEmail);
     const dataType = req.query.type as string;
@@ -81,9 +97,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   } catch (error: any) {
     console.error('Data API error:', error);
+    console.error('Error stack:', error.stack);
+    console.error('User email:', userEmail);
+    console.error('Request type:', req.query.type);
+    console.error('Request method:', req.method);
+    
+    // Provide more detailed error messages
+    let errorMessage = 'Database error';
+    if (error.message?.includes('connection') || error.message?.includes('connect')) {
+      errorMessage = 'Database connection failed. Please check your DATABASE_URL and ensure Neon database is active.';
+    } else if (error.message?.includes('relation') || error.message?.includes('does not exist')) {
+      errorMessage = 'Database table does not exist. Please run the schema.sql migration in Neon.';
+    } else if (error.message) {
+      errorMessage = error.message;
+    }
+    
     return res.status(500).json({ 
       error: 'Database error', 
-      message: error.message 
+      message: errorMessage,
+      details: process.env.NODE_ENV === 'development' ? error.stack : undefined
     });
   }
 }

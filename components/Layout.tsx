@@ -135,7 +135,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
             style={{ cursor: 'pointer' }}
           >
             <div className="user-avatar" style={{ width: '32px', height: '32px', fontSize: '14px' }}>
-              AD
+              {currentUser ? (currentUser.name?.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2) || currentUser.email[0].toUpperCase()) : 'U'}
             </div>
           </div>
 
@@ -296,7 +296,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
               onClick={() => setShowUserMenu(!showUserMenu)}
               style={{ cursor: 'pointer', display: window.innerWidth <= 768 ? 'none' : 'flex' }}
             >
-              AD
+              {currentUser ? (currentUser.name?.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2) || currentUser.email[0].toUpperCase()) : 'U'}
             </div>
           </div>
         </div>

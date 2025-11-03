@@ -157,7 +157,7 @@ interface DataContextType {
   deleteWarehouse: (id: string) => Promise<void>;
   
   users: User[];
-  addUser: (user: Omit<User, 'id'>) => Promise<void>;
+  addUser: (user: Omit<User, 'id'>) => Promise<User>;
   updateUser: (id: string, user: Partial<User>) => Promise<void>;
   deleteUser: (id: string) => Promise<void>;
   
@@ -649,7 +649,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             adjustment,
             reason: `${reason} (Linked from ${product.sku})`,
             date: new Date().toISOString(),
-            user: currentUser?.name || 'Admin User'
+            user: currentUser?.name || 'System'
           };
           
           setInventoryAdjustments([adjustmentLog, ...inventoryAdjustments]);
@@ -691,7 +691,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               adjustment: componentAdjustment,
               reason: `${reason} (Bundle component: ${component.quantity}x per bundle)`,
               date: new Date().toISOString(),
-              user: currentUser?.name || 'Admin User'
+              user: currentUser?.name || 'System'
             });
           }
         });
@@ -742,7 +742,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     const now = new Date().toISOString();
     const newPO = {
       ...po,
-      createdBy: currentUser?.name || 'Admin User',
+      createdBy: currentUser?.name || 'System',
       createdAt: now
     };
     
@@ -777,7 +777,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     const now = new Date().toISOString();
     const updateData = {
       ...updatedPO,
-      updatedBy: currentUser?.name || 'Admin User',
+      updatedBy: currentUser?.name || 'System',
       updatedAt: now
     };
     
@@ -824,7 +824,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     const po = purchaseOrders.find(p => p.id === id);
     if (po && po.status !== 'Delivered') {
       const now = new Date().toISOString();
-      const userName = currentUser?.name || 'Admin User';
+      const userName = currentUser?.name || 'System';
       
       // Update PO status
       setPurchaseOrders(purchaseOrders.map(p => 
@@ -1075,14 +1075,16 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   };
 
   // User Functions
-  const addUser = async (user: Omit<User, 'id'>) => {
+  const addUser = async (user: Omit<User, 'id'>): Promise<User> => {
     try {
       if (useDatabase) {
         const newUser = await db.createUser(user);
         setUsers([...users, newUser]);
+        return newUser as User;
       } else {
-        const newUser = { ...user, id: Date.now().toString() };
+        const newUser = { ...user, id: Date.now().toString() } as User;
         setUsers([...users, newUser]);
+        return newUser;
       }
     } catch (error: any) {
       console.error('Failed to add user:', error);

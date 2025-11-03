@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { useData } from './DataContext';
+import { getEmailSettings } from '../utils/settingsHelpers';
 import { UploadIcon, PlusIcon, EmailIcon, DocumentIcon, CheckIcon, EditIcon, TrashIcon, ClipboardIcon, SearchIcon, CloseIcon } from './Icons';
 // PDF generation moved to utils/pdf.ts - imports handled there
 import { speakPOEmailSuccess, speakPOEmailFailure } from '../utils/audio';
@@ -128,7 +129,7 @@ export default function PurchaseOrders() {
       tax,
       total,
       notes: poForm.notes,
-      createdBy: currentUser?.name || 'Admin User',
+      createdBy: currentUser?.name || 'System',
       createdAt: now
     });
 
@@ -168,7 +169,7 @@ export default function PurchaseOrders() {
       tax,
       total,
       notes: poForm.notes,
-      updatedBy: currentUser?.name || 'Admin User',
+      updatedBy: currentUser?.name || 'System',
       updatedAt: now
     });
 

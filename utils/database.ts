@@ -162,10 +162,11 @@ export async function fetchUsers(): Promise<any[]> {
 }
 
 export async function createUser(user: any): Promise<any> {
-  return apiFetch('/data?type=users', {
+  const result = await apiFetch('/data?type=users', {
     method: 'POST',
     body: JSON.stringify(user),
   });
+  return result;
 }
 
 export async function updateUser(id: string, updates: any): Promise<void> {

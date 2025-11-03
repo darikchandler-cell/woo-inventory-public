@@ -65,10 +65,12 @@ export default function UserProfile() {
 
         {/* Profile Avatar Section */}
         <div className="profile-card-modern">
-          <div className="profile-avatar-large">AD</div>
+          <div className="profile-avatar-large">
+            {currentUser ? (currentUser.name?.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2) || currentUser.email[0].toUpperCase()) : 'U'}
+          </div>
           <div className="profile-info">
-            <h3 className="profile-name">Admin User</h3>
-            <p className="profile-role">Administrator</p>
+            <h3 className="profile-name">{currentUser?.name || 'User'}</h3>
+            <p className="profile-role">{currentUser?.role || 'User'}</p>
           </div>
         </div>
 

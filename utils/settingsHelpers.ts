@@ -8,6 +8,21 @@ export interface Settings {
     companyName?: string;
     companyLogo?: string;
     websiteUrl?: string;
+    companyAddress?: string;
+    companyCity?: string;
+    companyState?: string;
+    companyZip?: string;
+    companyCountry?: string;
+    companyTaxId?: string;
+    companyEmail?: string;
+    deliverToName?: string;
+    deliverToAddress?: string;
+    deliverToCity?: string;
+    deliverToState?: string;
+    deliverToZip?: string;
+    deliverToCountry?: string;
+    deliverToTaxId?: string;
+    deliverToCompany?: string;
   };
   woocommerce?: {
     storeUrl?: string;

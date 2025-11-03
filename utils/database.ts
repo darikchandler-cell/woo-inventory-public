@@ -179,12 +179,25 @@ export async function fetchUsers(): Promise<any[]> {
   return apiFetch('/data?type=users');
 }
 
-export async function createUser(user: any): Promise<any> {
-  const result = await apiFetch('/data?type=users', {
-    method: 'POST',
-    body: JSON.stringify(user),
-  });
-  return result;
+export async function createUser(user: any): Promise<User> {
+  console.log('📡 Creating user via API:', user.email);
+  try {
+    const result = await apiFetch('/data?type=users', {
+      method: 'POST',
+      body: JSON.stringify(user),
+    });
+    console.log('✅ User API response:', result);
+    
+    // Validate response has required fields
+    if (!result || !result.id || !result.email) {
+      throw new Error('Invalid user response from API: missing required fields');
+    }
+    
+    return result as User;
+  } catch (error: any) {
+    console.error('❌ User creation API error:', error);
+    throw error;
+  }
 }
 
 export async function updateUser(id: string, updates: any): Promise<void> {
@@ -228,10 +241,16 @@ export async function createAdjustment(adjustment: any): Promise<any> {
 // Check if database is available
 export async function checkDatabaseAvailable(): Promise<boolean> {
   try {
-    await apiFetch('/data?type=products');
+    // Try a simple health check - fetch users or settings (lighter than products)
+    await apiFetch('/data?type=users');
+    console.log('✅ Database connection verified');
     return true;
-  } catch (error) {
-    console.warn('Database not available, falling back to localStorage:', error);
+  } catch (error: any) {
+    console.error('❌ Database availability check failed:', error);
+    // Log specific error for debugging
+    if (error.message) {
+      console.error('Error message:', error.message);
+    }
     return false;
   }
 }

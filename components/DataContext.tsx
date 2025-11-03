@@ -315,43 +315,46 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       try {
         setIsLoading(true);
         
+        // In production, ALWAYS use database - never fall back to localStorage
+        const isProduction = typeof window !== 'undefined' && 
+          window.location.hostname !== 'localhost' && 
+          window.location.hostname !== '127.0.0.1';
+        
         // Check if database is available
         const dbAvailable = await db.checkDatabaseAvailable();
+        
         if (!dbAvailable) {
-          console.error('❌ Database not available! All data must be stored in Neon DB.');
-          console.error('⚠️ Falling back to localStorage temporarily, but this is NOT recommended for production.');
-          setUseDatabase(false);
-          // Show error via console - toast might not be available in DataContext
-          console.error('❌ Database Connection Failed - Unable to connect to Neon DB');
-          // Users will see the error in browser console
-          
-          // Load from localStorage as fallback
-          if (mounted) {
-            setProducts(getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []));
-            setPurchaseOrders(getFromStorage<PurchaseOrder[]>(STORAGE_KEYS.PURCHASE_ORDERS, []));
-            setVendors(getFromStorage<Vendor[]>(STORAGE_KEYS.VENDORS, []));
-            setWarehouses(getFromStorage<Warehouse[]>(STORAGE_KEYS.WAREHOUSES, []));
-            setUsers(getFromStorage<User[]>(STORAGE_KEYS.USERS, []));
-            setInventoryAdjustments(getFromStorage<InventoryAdjustment[]>(STORAGE_KEYS.ADJUSTMENTS, []));
+          if (isProduction) {
+            // In production, database is REQUIRED - show error but still try to use DB
+            console.error('❌ Database not available in PRODUCTION!');
+            console.error('⚠️ This should not happen - database must be configured.');
+            toast.error('Database connection failed', {
+              description: 'Unable to connect to database. Please refresh the page or contact support.',
+              duration: 10000
+            });
+            // Still set useDatabase to true to force DB usage (will error if DB fails)
+            setUseDatabase(true);
+            setIsLoading(false);
+            return;
+          } else {
+            // Development fallback to localStorage
+            console.warn('⚠️ Database not available in development, using localStorage');
+            setUseDatabase(false);
             
-            // Try to migrate localStorage data to database
-            const hasLocalData = getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []).length > 0;
-            if (hasLocalData) {
-              console.log('🔄 Attempting to migrate localStorage data to database...');
-              try {
-                await migrateLocalStorageToDatabase();
-                // Reload from database after migration
-                setTimeout(() => loadData(), 1000);
-                return;
-              } catch (error) {
-                console.warn('Migration failed, continuing with localStorage:', error);
-              }
+            if (mounted) {
+              setProducts(getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []));
+              setPurchaseOrders(getFromStorage<PurchaseOrder[]>(STORAGE_KEYS.PURCHASE_ORDERS, []));
+              setVendors(getFromStorage<Vendor[]>(STORAGE_KEYS.VENDORS, []));
+              setWarehouses(getFromStorage<Warehouse[]>(STORAGE_KEYS.WAREHOUSES, []));
+              setUsers(getFromStorage<User[]>(STORAGE_KEYS.USERS, []));
+              setInventoryAdjustments(getFromStorage<InventoryAdjustment[]>(STORAGE_KEYS.ADJUSTMENTS, []));
             }
+            setIsLoading(false);
+            return;
           }
-          setIsLoading(false);
-          return;
         }
 
+        // Database is available - always use it
         setUseDatabase(true);
         console.log('✅ Database available, loading from Neon...');
 
@@ -1124,20 +1127,34 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   };
 
   // User Functions
+  // IMPORTANT: User creation MUST always use database in production
   const addUser = async (user: Omit<User, 'id'>): Promise<User> => {
     try {
-      if (useDatabase) {
+      // Check if we're in production - always use database there
+      const isProduction = typeof window !== 'undefined' && 
+        window.location.hostname !== 'localhost' && 
+        window.location.hostname !== '127.0.0.1';
+      
+      // Always use database in production, or if useDatabase is true
+      if (useDatabase || isProduction) {
+        console.log('📝 Creating user in database:', user.email);
         const newUser = await db.createUser(user);
+        console.log('✅ User created in database:', newUser.email, 'ID:', newUser.id);
         setUsers([...users, newUser]);
         return newUser as User;
       } else {
+        // Development fallback only
+        console.warn('⚠️ Using localStorage for user (development only)');
         const newUser = { ...user, id: Date.now().toString() } as User;
         setUsers([...users, newUser]);
         return newUser;
       }
     } catch (error: any) {
-      console.error('Failed to add user:', error);
-      toast.error('Failed to add user', { description: error.message });
+      console.error('❌ Failed to add user:', error);
+      toast.error('Failed to create user account', { 
+        description: error.message || 'Database connection failed. Please try again.',
+        duration: 10000
+      });
       throw error;
     }
   };

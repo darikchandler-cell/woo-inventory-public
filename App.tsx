@@ -273,26 +273,25 @@ function AppContent() {
   }, []);
 
   const handleLogin = async (email: string, password: string, keepSignedIn: boolean = false) => {
-    // In production, integrate with AWS Cognito
-    // Test credentials: admin@wooinventory.com / Demo123!
-    console.log('Login attempt:', email);
+    console.log('🔐 Login attempt:', email);
     
     // Trim whitespace from inputs
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedPassword = password.trim();
     
     // Check demo admin account (case-insensitive email)
+    // NOTE: Admin credentials still work but now go through database
     const isAdminLogin = trimmedEmail === 'admin@wooinventory.com' && trimmedPassword === 'Demo123!';
     
-    // Check registered demo users
+    // Check registered demo users from localStorage (for backward compatibility)
     const demoUsers = JSON.parse(localStorage.getItem('demo_user_credentials') || '[]');
     const registeredUser = demoUsers.find((u: any) => 
       u.email?.trim().toLowerCase() === trimmedEmail && u.password?.trim() === trimmedPassword
     );
     
     if (isAdminLogin || registeredUser) {
-      // Use the original email (before trimming) for display, but normalize for storage
-      const normalizedEmail = isAdminLogin ? 'admin@wooinventory.com' : (registeredUser?.email || trimmedEmail);
+      // Use normalized email (lowercase) for all operations
+      const normalizedEmail = trimmedEmail; // Always use normalized (lowercase) email
       
       // Set session for the user
       import('./utils/storage').then(({ setSession }) => {
@@ -300,57 +299,51 @@ function AppContent() {
         setSession(token, keepSignedIn); // Save session to localStorage
       });
       
-      // Find existing user or create new user in database
-      const existingUser = users.find(u => u.email?.toLowerCase() === normalizedEmail.toLowerCase());
+      // IMPORTANT: Always check database first, then create if needed
+      // The users array might not be loaded yet, so we need to ensure user exists in DB
+      let existingUser = users.find(u => u.email?.toLowerCase() === normalizedEmail.toLowerCase());
       
-      if (existingUser) {
-        setCurrentUser(existingUser);
-        // Ensure currentUser is stored in localStorage for API calls
-        localStorage.setItem('currentUser', JSON.stringify(existingUser));
-        console.log('✅ User found and logged in:', existingUser.email);
-      } else {
-        // Create user in database if using database, otherwise create in memory
+      // If not found in local state, try to create/fetch from database
+      // This ensures the user exists in Neon DB regardless of localStorage
+      if (!existingUser) {
+        console.log('🔄 User not found in local state, ensuring user exists in database...');
+        
         const newUser = {
-          name: registeredUser?.fullName || normalizedEmail.split('@')[0],
+          name: registeredUser?.fullName || normalizedEmail.split('@')[0] || 'User',
           email: normalizedEmail,
           role: isAdminLogin ? 'Administrator' : 'user',
           status: 'active' as const
         };
         
-        // Set user in memory immediately for UI
-        const tempUser = {
-          id: Date.now().toString(),
-          ...newUser
-        };
-        setCurrentUser(tempUser);
-        // Store in localStorage immediately so API calls can find it
-        localStorage.setItem('currentUser', JSON.stringify(tempUser));
-        
-        // Create user in database asynchronously - CRITICAL: This must succeed
-        console.log('🔄 Creating user in database:', normalizedEmail);
         try {
+          // CRITICAL: Always create user in database - this will check for existing user or create new
+          console.log('📝 Ensuring user exists in database:', normalizedEmail);
           const createdUser = await addUser(newUser);
-          // Update currentUser with the actual database user (with real ID)
+          
           if (createdUser && createdUser.id) {
+            existingUser = createdUser;
             setCurrentUser(createdUser);
             localStorage.setItem('currentUser', JSON.stringify(createdUser));
-            console.log('✅ User created in database:', createdUser.email, 'ID:', createdUser.id);
+            console.log('✅ User ensured in database:', createdUser.email, 'ID:', createdUser.id);
           } else {
-            console.error('❌ User creation failed: Invalid response', createdUser);
-            throw new Error('Invalid user response from database');
+            throw new Error('User creation returned invalid response');
           }
         } catch (err: any) {
-          console.error('❌ Failed to create user in database:', err);
-          // Show error to user - this is critical
+          console.error('❌ CRITICAL: Failed to ensure user in database:', err);
           import('sonner').then(({ toast }) => {
             toast.error('Failed to create user account', {
-              description: err.message || 'Please try logging in again'
+              description: err.message || 'Database connection failed. Please refresh and try again.',
+              duration: 10000
             });
           });
-          // Don't allow login if user creation fails - we need the user in the DB
           setIsAuthenticated(false);
           return false;
         }
+      } else {
+        // User found in local state - ensure it's set as current user
+        setCurrentUser(existingUser);
+        localStorage.setItem('currentUser', JSON.stringify(existingUser));
+        console.log('✅ User found and logged in:', existingUser.email);
       }
       
       setIsAuthenticated(true);

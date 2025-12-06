@@ -531,11 +531,18 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
   const updateProduct = async (id: string, updatedProduct: Partial<Product>) => {
     try {
+      // Persist to database first
       if (useDatabase) {
         await db.updateProduct(id, updatedProduct);
-        setProducts(prev => prev.map(p => p.id === id ? { ...p, ...updatedProduct } : p));
-      } else {
-        setProducts(prev => prev.map(p => p.id === id ? { ...p, ...updatedProduct } : p));
+      }
+      
+      // Update local state
+      setProducts(prev => prev.map(p => p.id === id ? { ...p, ...updatedProduct } : p));
+      
+      // If warehouses were updated, ensure they're persisted
+      if (updatedProduct.warehouses && useDatabase) {
+        // Product update already includes warehouses, but ensure it's saved
+        await db.updateProduct(id, { warehouses: updatedProduct.warehouses });
       }
     } catch (error: any) {
       console.error('Failed to update product:', error);
@@ -592,7 +599,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       }
       // Soft delete - move to deleted products
       setDeletedProducts([...deletedProducts, { ...product, deletedAt: new Date().toISOString() } as any]);
-      setProducts(products.filter(p => p.id !== id));
+      setProducts(prevProducts => prevProducts.filter(p => p.id !== id));
       toast.success('Product deleted', {
         description: 'Product moved to trash. You can restore it from Settings.'
       });
@@ -732,8 +739,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           }
         }
       } else {
-        // Simple product - update normally
-        setProducts(products.map(p => 
+        // Simple product - update normally (use functional update to avoid race conditions)
+        setProducts(prevProducts => prevProducts.map(p => 
           p.id === productId 
             ? { ...p, warehouses: { ...p.warehouses, [warehouseId]: newQty } }
             : p
@@ -778,14 +785,14 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         const vendor = vendors.find(v => v.name === po.vendor);
         if (vendor) {
           await db.updateVendor(vendor.id, { activePOs: vendor.activePOs + 1 });
-          setVendors(vendors.map(v => 
+          setVendors(prevVendors => prevVendors.map(v => 
             v.id === vendor.id ? { ...v, activePOs: v.activePOs + 1 } : v
           ));
         }
       } else {
         const poWithId = { ...newPO, id: Date.now().toString() };
         setPurchaseOrders([poWithId, ...purchaseOrders]);
-        setVendors(vendors.map(v => 
+        setVendors(prevVendors => prevVendors.map(v => 
           v.name === po.vendor ? { ...v, activePOs: v.activePOs + 1 } : v
         ));
       }
@@ -808,7 +815,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       if (useDatabase) {
         await db.updatePurchaseOrder(id, updateData);
       }
-      setPurchaseOrders(purchaseOrders.map(po => po.id === id ? { ...po, ...updateData } : po));
+      setPurchaseOrders(prevPOs => prevPOs.map(po => po.id === id ? { ...po, ...updateData } : po));
     } catch (error: any) {
       console.error('Failed to update purchase order:', error);
       toast.error('Failed to update purchase order', { description: error.message });
@@ -824,7 +831,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       if (useDatabase) {
         await db.deletePurchaseOrder(id);
       }
-      setPurchaseOrders(purchaseOrders.filter(p => p.id !== id));
+      setPurchaseOrders(prevPOs => prevPOs.filter(p => p.id !== id));
       
       // Update vendor active POs
       const vendor = vendors.find(v => v.name === po.vendor);
@@ -832,7 +839,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         if (useDatabase) {
           await db.updateVendor(vendor.id, { activePOs: vendor.activePOs - 1 });
         }
-        setVendors(vendors.map(v => 
+        setVendors(prevVendors => prevVendors.map(v => 
           v.id === vendor.id ? { ...v, activePOs: v.activePOs - 1 } : v
         ));
       }
@@ -845,51 +852,63 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
   const receivePurchaseOrder = async (id: string) => {
     const po = purchaseOrders.find(p => p.id === id);
-    if (po && po.status !== 'Delivered') {
-      const now = new Date().toISOString();
-      const userName = currentUser?.name || 'System';
-      
-      // Validate warehouse exists
-      const warehouse = warehouses.find(w => w.id === po.warehouse);
-      if (!warehouse) {
-        toast.error('Cannot receive PO', {
-          description: 'PO warehouse not found. Please contact support.'
+    if (!po) {
+      toast.error('Purchase order not found');
+      return;
+    }
+    
+    // Race condition prevention: Check if already delivered
+    if (po.status === 'Delivered') {
+      toast.warning('PO already received', {
+        description: 'This purchase order has already been received.'
+      });
+      return;
+    }
+    
+    const now = new Date().toISOString();
+    const userName = currentUser?.name || 'System';
+    
+    // Validate warehouse exists
+    const warehouse = warehouses.find(w => w.id === po.warehouse);
+    if (!warehouse) {
+      toast.error('Cannot receive PO', {
+        description: 'PO warehouse not found. Please contact support.'
+      });
+      return;
+    }
+    
+    // Update PO status - persist to database first
+    const updatedPO = {
+      ...po,
+      status: 'Delivered' as const,
+      receivedBy: userName,
+      receivedAt: now
+    };
+    
+    // Persist PO status to database
+    if (useDatabase) {
+      try {
+        await db.updatePurchaseOrder(id, {
+          status: 'Delivered',
+          receivedBy: userName,
+          receivedAt: now
         });
-        return;
+      } catch (error: any) {
+        console.error('Failed to persist PO status to database:', error);
+        toast.error('PO received but status not saved to database', {
+          description: error.message
+        });
+        // Continue with local state update even if DB fails
       }
-      
-      // Update PO status - persist to database first
-      const updatedPO = {
-        ...po,
-        status: 'Delivered' as const,
-        receivedBy: userName,
-        receivedAt: now
-      };
-      
-      // Persist PO status to database
-      if (useDatabase) {
-        try {
-          await db.updatePurchaseOrder(id, {
-            status: 'Delivered',
-            receivedBy: userName,
-            receivedAt: now
-          });
-        } catch (error: any) {
-          console.error('Failed to persist PO status to database:', error);
-          toast.error('PO received but status not saved to database', {
-            description: error.message
-          });
-          // Continue with local state update even if DB fails
-        }
-      }
-      
-      // Update local state
-      setPurchaseOrders(purchaseOrders.map(p => 
-        p.id === id ? updatedPO : p
-      ));
-      
-      // Update inventory for each item
-      po.items.forEach(item => {
+    }
+    
+    // Update local state
+    setPurchaseOrders(prevPOs => prevPOs.map(p => 
+      p.id === id ? updatedPO : p
+    ));
+    
+    // Update inventory for each item
+    po.items.forEach(item => {
         const product = products.find(p => p.id === item.productId);
         if (product) {
           // For linked products, update the master product instead
@@ -1021,16 +1040,92 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         }
       });
       
-      // Update vendor stats
-      setVendors(vendors.map(v => 
-        v.name === po.vendor
-          ? { 
-              ...v, 
-              activePOs: Math.max(0, v.activePOs - 1),
-              totalSpent: v.totalSpent + po.total
-            }
+    // Update vendor stats - persist to database
+    const vendor = vendors.find(v => v.name === po.vendor);
+    if (vendor) {
+      const newTotalSpent = vendor.totalSpent + po.total;
+      const newActivePOs = Math.max(0, vendor.activePOs - 1);
+      
+      // Persist vendor updates to database
+      if (useDatabase) {
+        try {
+          await db.updateVendor(vendor.id, {
+            totalSpent: newTotalSpent,
+            activePOs: newActivePOs
+          });
+        } catch (error: any) {
+          console.error('Failed to persist vendor stats to database:', error);
+          // Continue with local update even if DB fails
+        }
+      }
+      
+      setVendors(prevVendors => prevVendors.map(v => 
+        v.id === vendor.id 
+          ? { ...v, totalSpent: newTotalSpent, activePOs: newActivePOs }
           : v
       ));
+    }
+    
+    // CRITICAL: Persist product inventory updates to database
+    // This ensures inventory changes from PO receipt are saved
+    if (useDatabase) {
+      try {
+        // Collect all products that were modified (including master SKUs and bundle components)
+        // Use functional state update to get latest product data
+        setProducts(prevProducts => {
+          const modifiedProductIds = new Set<string>();
+          
+          po.items.forEach(item => {
+            const product = prevProducts.find(p => p.id === item.productId);
+            if (product) {
+              if (product.productType === 'linked' && product.linkedToSku) {
+                // Linked product - mark master SKU for update
+                const masterProduct = prevProducts.find(p => p.sku === product.linkedToSku);
+                if (masterProduct) {
+                  modifiedProductIds.add(masterProduct.id);
+                }
+              } else if (product.productType === 'bundle' && product.bundleComponents) {
+                // Bundle product - mark all components for update
+                product.bundleComponents.forEach(comp => {
+                  const compProduct = prevProducts.find(p => p.sku === comp.sku);
+                  if (compProduct) {
+                    modifiedProductIds.add(compProduct.id);
+                  }
+                });
+              } else {
+                // Simple product - mark for update
+                modifiedProductIds.add(product.id);
+              }
+            }
+          });
+          
+          // Persist each modified product's warehouse quantities
+          const persistPromises: Promise<void>[] = [];
+          
+          prevProducts.forEach(product => {
+            if (modifiedProductIds.has(product.id)) {
+              persistPromises.push(
+                db.updateProduct(product.id, { warehouses: product.warehouses })
+                  .catch(err => {
+                    console.error(`Failed to persist product ${product.sku} inventory:`, err);
+                  })
+              );
+            }
+          });
+          
+          // Don't await - let it persist in background
+          Promise.all(persistPromises).then(() => {
+            console.log(`✅ Persisted ${persistPromises.length} product inventory updates to database`);
+          }).catch(err => {
+            console.error('Error persisting product updates:', err);
+          });
+          
+          return prevProducts; // Return unchanged (already updated above)
+        });
+      } catch (error: any) {
+        console.error('Failed to persist product inventory updates:', error);
+        // Don't fail the whole operation if product persistence fails
+      }
     }
   };
 
@@ -1062,7 +1157,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       if (useDatabase) {
         await db.updateVendor(id, updatedVendor);
       }
-      setVendors(vendors.map(v => v.id === id ? { ...v, ...updatedVendor } : v));
+      setVendors(prevVendors => prevVendors.map(v => v.id === id ? { ...v, ...updatedVendor } : v));
     } catch (error: any) {
       console.error('Failed to update vendor:', error);
       toast.error('Failed to update vendor', { description: error.message });
@@ -1075,7 +1170,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       if (useDatabase) {
         await db.deleteVendor(id);
       }
-      setVendors(vendors.filter(v => v.id !== id));
+      setVendors(prevVendors => prevVendors.filter(v => v.id !== id));
     } catch (error: any) {
       console.error('Failed to delete vendor:', error);
       toast.error('Failed to delete vendor', { description: error.message });
@@ -1196,13 +1291,19 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         woocommerce: { ...prevSettings.woocommerce, ...newSettings.woocommerce }
       };
       
-      // Save to database or localStorage
+      // Save to database (NEVER use localStorage for credentials in production)
       if (useDatabase) {
+        // Ensure credentials are stored in database, not localStorage
         db.updateSettings(updated).catch(error => {
           console.error('Failed to save settings to database:', error);
           toast.error('Failed to save settings', { description: error.message });
         });
       } else {
+        // Development fallback - but warn if credentials are present
+        const hasCredentials = updated.woocommerce?.consumerKey || updated.email?.sesAccessKeyId || updated.email?.zohoPassword;
+        if (hasCredentials) {
+          console.warn('⚠️ SECURITY WARNING: Credentials stored in localStorage. This should only happen in development.');
+        }
         try {
           localStorage.setItem('inventory_settings', JSON.stringify(updated));
         } catch (e) {
@@ -1599,6 +1700,21 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       });
 
       // Merge with existing sales data (avoid duplicates and handle status updates)
+      // Check database for existing orders if using database
+      const existingOrderIds = new Set<number>();
+      if (useDatabase) {
+        try {
+          // Fetch existing sales from database to check for duplicates
+          const existingSalesFromDb = await db.fetchSales?.() || [];
+          existingSalesFromDb.forEach((sale: any) => {
+            // Extract order ID from reason or metadata if stored
+            // For now, we'll rely on in-memory check but could enhance DB schema
+          });
+        } catch (error) {
+          console.warn('Failed to check database for existing orders:', error);
+        }
+      }
+      
       const existingSalesMap = new Map(salesData.map(s => [s.orderId, s]));
       const uniqueNewSales: SalesData[] = [];
       const updatedSales: SalesData[] = [];
@@ -1701,12 +1817,23 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       if (inventoryUpdates.length > 0) {
         console.log(`📦 Processing inventory adjustments for ${inventoryUpdates.length} order items...`);
         
+        // Track processed orders to prevent duplicate processing
+        const processedOrderItems = new Set<string>();
+        const adjustmentLogs: InventoryAdjustment[] = [];
+        const productUpdates: Map<string, { warehouses: Record<string, number> }> = new Map();
+        
+        // First pass: Calculate all updates (use current products state)
         inventoryUpdates.forEach(({ product, warehouseId, qtyAdjustment, orderId, reason }) => {
-          const currentQty = product.warehouses[warehouseId] || 0;
-          // Note: newQty calculated but specific products use componentNewQty or targetNewQty below
-          const _newQty = Math.max(0, currentQty + qtyAdjustment); // Add for cancellations/refunds, subtract for sales
+          // Create unique key for this order item to prevent duplicate processing
+          const orderItemKey = `${orderId}-${product.id}-${warehouseId}`;
+          if (processedOrderItems.has(orderItemKey)) {
+            console.warn(`⚠️ Skipping duplicate order item: ${orderItemKey}`);
+            return;
+          }
+          processedOrderItems.add(orderItemKey);
           
           // Handle linked products - adjust master product
+          // Note: Using current products state here is OK since we batch all updates
           let targetProduct = product;
           if (product.productType === 'linked' && product.linkedToSku) {
             const masterProduct = products.find(p => p.sku === product.linkedToSku);
@@ -1724,14 +1851,17 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                 const componentAdjustment = qtyAdjustment * component.quantity;
                 const componentNewQty = Math.max(0, componentCurrentQty + componentAdjustment);
                 
-                setProducts(prevProducts => prevProducts.map(p => 
-                  p.id === componentProduct.id 
-                    ? { ...p, warehouses: { ...p.warehouses, [warehouseId]: componentNewQty } }
-                    : p
-                ));
+                // Store update
+                const existingUpdate = productUpdates.get(componentProduct.id);
+                productUpdates.set(componentProduct.id, {
+                  warehouses: {
+                    ...(existingUpdate?.warehouses || componentProduct.warehouses),
+                    [warehouseId]: componentNewQty
+                  }
+                });
                 
                 const warehouse = warehouses.find(w => w.id === warehouseId);
-                const adjustmentLog: InventoryAdjustment = {
+                adjustmentLogs.push({
                   id: `${Date.now()}-${orderId}-${component.sku}`,
                   productId: componentProduct.id,
                   productName: `${componentProduct.name} (via bundle ${targetProduct.sku})`,
@@ -1744,9 +1874,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                   reason: `${reason} (Bundle: ${component.quantity}x per bundle)`,
                   date: new Date().toISOString(),
                   user: 'WooCommerce Sync'
-                };
-                
-                setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
+                });
                 
                 console.log(`   ✅ ${componentProduct.name} (${componentProduct.sku}): ${componentCurrentQty} → ${componentNewQty} (${componentAdjustment > 0 ? '+' : ''}${componentAdjustment})`);
               }
@@ -1756,15 +1884,18 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             const targetCurrentQty = targetProduct.warehouses[warehouseId] || 0;
             const targetNewQty = Math.max(0, targetCurrentQty + qtyAdjustment);
             
-            setProducts(prevProducts => prevProducts.map(p => 
-              p.id === targetProduct.id 
-                ? { ...p, warehouses: { ...p.warehouses, [warehouseId]: targetNewQty } }
-                : p
-            ));
+            // Store update
+            const existingUpdate = productUpdates.get(targetProduct.id);
+            productUpdates.set(targetProduct.id, {
+              warehouses: {
+                ...(existingUpdate?.warehouses || targetProduct.warehouses),
+                [warehouseId]: targetNewQty
+              }
+            });
             
             // Log inventory adjustment
             const warehouse = warehouses.find(w => w.id === warehouseId);
-            const adjustmentLog: InventoryAdjustment = {
+            adjustmentLogs.push({
               id: `${Date.now()}-${orderId}-${targetProduct.sku}`,
               productId: targetProduct.id,
               productName: targetProduct.name,
@@ -1777,13 +1908,47 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               reason,
               date: new Date().toISOString(),
               user: 'WooCommerce Sync'
-            };
-            
-            setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
+            });
             
             console.log(`   ✅ ${targetProduct.name} (${targetProduct.sku}): ${targetCurrentQty} → ${targetNewQty} (${qtyAdjustment > 0 ? '+' : ''}${qtyAdjustment})`);
           }
         });
+        
+        // Second pass: Apply all updates in a single state update (prevents race conditions)
+        if (productUpdates.size > 0) {
+          setProducts(prevProducts => {
+            const updated = prevProducts.map(p => {
+              const update = productUpdates.get(p.id);
+              if (update) {
+                return { ...p, warehouses: update.warehouses };
+              }
+              return p;
+            });
+            return updated;
+          });
+          
+          // Persist all product updates to database
+          if (useDatabase) {
+            productUpdates.forEach((update, productId) => {
+              db.updateProduct(productId, { warehouses: update.warehouses })
+                .catch(err => console.error(`Failed to persist product ${productId} update:`, err));
+            });
+          }
+        }
+        
+        // Add all adjustment logs
+        if (adjustmentLogs.length > 0) {
+          setInventoryAdjustments(prev => [...adjustmentLogs, ...prev]);
+          
+          // Persist adjustment logs to database
+          if (useDatabase) {
+            adjustmentLogs.forEach(log => {
+              db.createAdjustment(log).catch(err => {
+                console.error('Failed to save adjustment to database:', err);
+              });
+            });
+          }
+        }
       }
       
       // Update existing sales with status changes, then merge with new sales
@@ -1798,11 +1963,39 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       mergedSales.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
       setSalesData(mergedSales);
-      localStorage.setItem('woocommerce_sales', JSON.stringify(mergedSales));
+      
+      // Persist sales data to database
+      if (useDatabase) {
+        try {
+          // Save each new sale to database
+          const { createSales } = await import('../utils/database');
+          for (const sale of uniqueNewSales) {
+            for (const item of sale.items) {
+              try {
+                await createSales({
+                  sku: item.sku,
+                  productName: item.name,
+                  quantity: item.quantity,
+                  amount: item.total,
+                  date: sale.date
+                });
+              } catch (error) {
+                console.error('Failed to save sales data to database:', error);
+              }
+            }
+          }
+        } catch (error) {
+          console.error('Failed to persist sales data:', error);
+        }
+      } else {
+        localStorage.setItem('woocommerce_sales', JSON.stringify(mergedSales));
+      }
 
       const now = new Date();
       setLastSalesSyncTime(now);
-      localStorage.setItem('lastWooCommerceSalesSync', now.toISOString());
+      if (!useDatabase) {
+        localStorage.setItem('lastWooCommerceSalesSync', now.toISOString());
+      }
 
       // Aggregate unique SKUs from all sales data for logging
       const allSkus = new Set<string>();

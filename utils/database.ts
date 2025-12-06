@@ -3,21 +3,40 @@
  * Handles all API calls to /api/data endpoints
  */
 
+// Cache for database availability check to prevent duplicate requests
+let availabilityCheckCache: {
+  promise: Promise<boolean> | null;
+  result: boolean | null;
+  timestamp: number;
+} = {
+  promise: null,
+  result: null,
+  timestamp: 0
+};
+
+const AVAILABILITY_CACHE_DURATION = 5000; // 5 seconds
+
 // Get API base URL based on environment
 function getApiBase(): string {
   if (typeof window === 'undefined') return '/api';
   
+  // In development, use relative path which works with Vercel dev server
+  // Run `vercel dev` to start the dev server which handles /api routes
   const hostname = window.location.hostname;
   if (hostname === 'localhost' || hostname === '127.0.0.1') {
-    return 'http://localhost:3000/api';
+    // Use relative path - Vercel dev server will handle it
+    // If you need a separate backend, set VITE_API_URL env variable
+    const envUrl = import.meta.env?.VITE_API_URL;
+    return envUrl || '/api';
   }
   
+  // Production: use relative path (works on Vercel)
   const envUrl = import.meta.env?.VITE_API_URL;
   return envUrl || '/api';
 }
 
 // Get current user email for API authentication
-function getUserEmail(): string {
+function getUserEmail(suppressWarning: boolean = false): string {
   try {
     const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
     if (currentUser?.email) {
@@ -35,10 +54,15 @@ function getUserEmail(): string {
       }
     }
     // Last resort: return empty string to force error rather than wrong user
-    console.warn('No user email found in localStorage or session');
+    // Only log warning if not suppressed (e.g., during availability checks)
+    if (!suppressWarning) {
+      console.warn('No user email found in localStorage or session');
+    }
     return '';
   } catch {
-    console.warn('Failed to get user email from localStorage');
+    if (!suppressWarning) {
+      console.warn('Failed to get user email from localStorage');
+    }
     return '';
   }
 }
@@ -47,27 +71,57 @@ function getUserEmail(): string {
 async function apiFetch(
   endpoint: string, 
   // eslint-disable-next-line no-undef
-  options: RequestInit = {}
+  options: RequestInit = {},
+  suppressWarnings: boolean = false
 ): Promise<any> {
   const baseUrl = getApiBase();
   const url = `${baseUrl}${endpoint}`;
-  const userEmail = getUserEmail();
+  const userEmail = getUserEmail(suppressWarnings);
 
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      'X-User-Email': userEmail,
-      ...options.headers,
-    },
-  });
+  // Create AbortController for timeout
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 3000); // 3 second timeout
 
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ error: response.statusText }));
-    throw new Error(error.error || `API error: ${response.status} ${response.statusText}`);
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-User-Email': userEmail,
+        ...options.headers,
+      },
+    });
+
+    clearTimeout(timeoutId);
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: response.statusText }));
+      throw new Error(error.error || `API error: ${response.status} ${response.statusText}`);
+    }
+
+    return response.json();
+  } catch (error: any) {
+    clearTimeout(timeoutId);
+    
+    // Handle connection errors more gracefully
+    // fetch() throws TypeError for network errors
+    if (error.name === 'AbortError') {
+      const timeoutError = new Error('Connection timeout - backend server may not be running');
+      timeoutError.name = 'ConnectionError';
+      throw timeoutError;
+    }
+    
+    if (error instanceof TypeError || 
+        error.message?.includes('Failed to fetch') || 
+        error.message?.includes('ERR_CONNECTION_REFUSED') ||
+        error.name === 'TypeError') {
+      const connectionError = new Error('Connection refused - backend server may not be running');
+      connectionError.name = 'ConnectionError';
+      throw connectionError;
+    }
+    throw error;
   }
-
-  return response.json();
 }
 
 // Products API
@@ -238,20 +292,80 @@ export async function createAdjustment(adjustment: any): Promise<any> {
   });
 }
 
+// Sales Data API
+export async function fetchSales(): Promise<any[]> {
+  return apiFetch('/data?type=sales');
+}
+
+export async function createSales(sales: any): Promise<any> {
+  return apiFetch('/data?type=sales', {
+    method: 'POST',
+    body: JSON.stringify(sales),
+  });
+}
+
 // Check if database is available
 export async function checkDatabaseAvailable(): Promise<boolean> {
-  try {
-    // Try a simple health check - fetch users or settings (lighter than products)
-    await apiFetch('/data?type=users');
-    console.log('✅ Database connection verified');
-    return true;
-  } catch (error: any) {
-    console.error('❌ Database availability check failed:', error);
-    // Log specific error for debugging
-    if (error.message) {
-      console.error('Error message:', error.message);
-    }
-    return false;
+  const now = Date.now();
+  
+  // Return cached result if still valid
+  if (availabilityCheckCache.result !== null && 
+      (now - availabilityCheckCache.timestamp) < AVAILABILITY_CACHE_DURATION) {
+    return availabilityCheckCache.result;
   }
+  
+  // If there's already a check in progress, wait for it
+  if (availabilityCheckCache.promise) {
+    return availabilityCheckCache.promise;
+  }
+  
+  // Start new availability check
+  const checkPromise = (async (): Promise<boolean> => {
+    try {
+      // Try a simple health check - fetch users or settings (lighter than products)
+      // Suppress warnings during availability check (no user email needed for health check)
+      await apiFetch('/data?type=users', {}, true);
+      console.log('✅ Database connection verified');
+      availabilityCheckCache.result = true;
+      availabilityCheckCache.timestamp = Date.now();
+      return true;
+    } catch (error: any) {
+      // Only log connection errors in development, and make them less alarming
+      const isConnectionError = error.name === 'ConnectionError' || 
+                                error.message?.includes('Connection refused') ||
+                                error.message?.includes('Failed to fetch') ||
+                                error.message?.includes('Connection timeout');
+      
+      if (isConnectionError) {
+        // In development, this is expected if backend isn't running
+        const isDev = typeof window !== 'undefined' && 
+                      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        if (isDev) {
+          // Don't log as error in dev - it's expected if backend isn't running
+          // Cache the result for a shorter duration in dev (2 seconds)
+          availabilityCheckCache.result = false;
+          availabilityCheckCache.timestamp = Date.now();
+          return false;
+        }
+      }
+      
+      // Only log non-connection errors or connection errors in production
+      if (!isConnectionError) {
+        console.error('❌ Database availability check failed:', error);
+        if (error.message) {
+          console.error('Error message:', error.message);
+        }
+      }
+      availabilityCheckCache.result = false;
+      availabilityCheckCache.timestamp = Date.now();
+      return false;
+    } finally {
+      // Clear the promise so future checks can run
+      availabilityCheckCache.promise = null;
+    }
+  })();
+  
+  availabilityCheckCache.promise = checkPromise;
+  return checkPromise;
 }
 

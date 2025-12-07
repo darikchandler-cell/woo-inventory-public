@@ -838,9 +838,9 @@ export default function Dashboard() {
       <div className="responsive-content-grid">
         {/* Low Stock Alerts */}
         <div className="glass-card">
-          <div className="card-header" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <WarningIcon size={20} color="#f59e0b" />
-            <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0 }}>Low Stock Alerts</h2>
+          <div className="card-header" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'nowrap' }}>
+            <WarningIcon size={20} color="#f59e0b" style={{ flexShrink: 0 }} />
+            <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0, whiteSpace: 'nowrap' }}>Low Stock Alerts</h2>
             {lowStockItems.length > 0 && (
               <span style={{
                 marginLeft: 'auto',
@@ -964,9 +964,9 @@ export default function Dashboard() {
 
         {/* Recent Purchase Orders */}
         <div className="glass-card">
-          <div className="card-header" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <DocumentIcon size={20} color="#3b82f6" />
-            <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0 }}>Recent Purchase Orders</h2>
+          <div className="card-header" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'nowrap' }}>
+            <DocumentIcon size={20} color="#3b82f6" style={{ flexShrink: 0 }} />
+            <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0, whiteSpace: 'nowrap' }}>Recent Purchase Orders</h2>
           </div>
           <div className="card-body">
             {recentPOsList.length === 0 ? (

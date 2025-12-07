@@ -348,9 +348,9 @@ export default function Reports() {
       {reportType === 'po-spending' && (
         <div className="glass-card">
           <div className="card-header">
-            <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
-              <ChartIcon size={20} color="#3b82f6" />
-              PO Spending by Vendor
+            <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0, flexWrap: 'nowrap' }}>
+              <ChartIcon size={20} color="#3b82f6" style={{ flexShrink: 0 }} />
+              <span style={{ whiteSpace: 'nowrap' }}>PO Spending by Vendor</span>
             </h3>
           </div>
           <div className="table-container" style={{ border: 'none', borderRadius: 0 }}>
@@ -427,9 +427,9 @@ export default function Reports() {
       {reportType === 'fast-moving' && (
         <div className="glass-card">
           <div className="card-header">
-            <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
-              <RocketIcon size={20} color="#3b82f6" />
-              Top 10 Fast-Moving SKUs
+            <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0, flexWrap: 'nowrap' }}>
+              <RocketIcon size={20} color="#3b82f6" style={{ flexShrink: 0 }} />
+              <span style={{ whiteSpace: 'nowrap' }}>Top 10 Fast-Moving SKUs</span>
             </h3>
           </div>
           <div className="table-container" style={{ border: 'none', borderRadius: 0 }}>
@@ -477,9 +477,9 @@ export default function Reports() {
       {reportType === 'adjustments' && (
         <div className="glass-card">
           <div className="card-header">
-            <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
-              <ClipboardIcon size={20} color="#3b82f6" />
-              Inventory Adjustment Log
+            <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0, flexWrap: 'nowrap' }}>
+              <ClipboardIcon size={20} color="#3b82f6" style={{ flexShrink: 0 }} />
+              <span style={{ whiteSpace: 'nowrap' }}>Inventory Adjustment Log</span>
               {filteredAdjustments.length > 0 && (
                 <span style={{
                   marginLeft: '12px',
@@ -572,9 +572,9 @@ export default function Reports() {
       {reportType === 'turnover' && (
         <div className="glass-card">
           <div className="card-header">
-            <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
-              <RefreshIcon size={20} color="#3b82f6" />
-              Stock Turnover Analysis
+            <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0, flexWrap: 'nowrap' }}>
+              <RefreshIcon size={20} color="#3b82f6" style={{ flexShrink: 0 }} />
+              <span style={{ whiteSpace: 'nowrap' }}>Stock Turnover Analysis</span>
             </h3>
           </div>
           <div className="table-container" style={{ border: 'none', borderRadius: 0 }}>

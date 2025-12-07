@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getVersionString } from '../utils/version';
 import Logo from './Logo';
 import { DashboardIcon, ProductIcon, DocumentIcon, BuildingIcon, ChartIcon, SettingsIcon, BellIcon, LogoutIcon, MenuIcon, SearchIcon, WarningIcon, CheckIcon, UserIcon, CloseIcon } from './Icons';
 import { useData } from './DataContext';
@@ -326,7 +327,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
             onMouseEnter={(e) => e.currentTarget.style.color = '#3b82f6'}
             onMouseLeave={(e) => e.currentTarget.style.color = '#64748b'}
           >
-            Woo Inventory v1.0.0
+            Woo Inventory {getVersionString()}
           </div>
           <div style={{ fontSize: '11px', marginTop: '4px', opacity: 0.7 }}>
             © {new Date().getFullYear()} All rights reserved
@@ -559,7 +560,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                     color: '#94a3b8',
                     marginTop: '2px'
                   }}>
-                    Woo Inventory v1.0.0
+                    Woo Inventory {getVersionString()}
                   </p>
                 </div>
               </div>

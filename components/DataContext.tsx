@@ -327,8 +327,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         if (!dbAvailable) {
           if (isProduction) {
             // In production, database is REQUIRED - show error but still try to use DB
-            devError('❌ Database not available in PRODUCTION!');
-            devError('⚠️ This should not happen - database must be configured.');
+            // Don't log to console in production - use toast instead
             toast.error('Database connection failed', {
               description: 'Unable to connect to database. Please refresh the page or contact support.',
               duration: 10000

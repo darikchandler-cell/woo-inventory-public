@@ -36,8 +36,8 @@ export const devError = (...args: any[]) => {
   if (isDevelopment) {
     console.error(...args);
   }
-  // In production, you might want to send to error tracking service
-  // but don't spam the console
+  // In production, completely suppress - don't log anything to console
+  // Errors are handled via UI/toast messages instead
 };
 
 /**

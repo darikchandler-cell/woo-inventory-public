@@ -494,16 +494,15 @@ export async function checkDatabaseAvailable(): Promise<boolean> {
         return false;
       }
       
-      // Only log unexpected errors or errors in production
-      if (!isConnectionError && !isHtmlResponseError) {
+      // Only log unexpected errors in development
+      // In production, suppress all errors (they'll be handled by UI/toast)
+      if (isDev && !isConnectionError && !isHtmlResponseError) {
         devError('❌ Database availability check failed:', error);
         if (error.message) {
           devError('Error message:', error.message);
         }
-      } else if (!isDev) {
-        // In production, log connection errors (they're unexpected)
-        devError('❌ Database connection failed:', error.message || error);
       }
+      // In production, don't log to console - errors are shown via toast/UI
       
       availabilityCheckCache.result = false;
       availabilityCheckCache.timestamp = Date.now();

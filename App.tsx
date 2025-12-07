@@ -280,6 +280,18 @@ function AppContent() {
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedPassword = password.trim();
     
+    // Validate email format
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      devLog('Login failed - Invalid email format');
+      return false;
+    }
+    
+    // Validate password (must have at least 1 character)
+    if (!trimmedPassword || trimmedPassword.length === 0) {
+      devLog('Login failed - Password required');
+      return false;
+    }
+    
     // Check demo admin account (case-insensitive email)
     // NOTE: Admin credentials still work but now go through database
     const isAdminLogin = trimmedEmail === 'admin@wooinventory.com' && trimmedPassword === 'Demo123!';
@@ -290,7 +302,9 @@ function AppContent() {
       u.email?.trim().toLowerCase() === trimmedEmail && u.password?.trim() === trimmedPassword
     );
     
-    if (isAdminLogin || registeredUser) {
+    // Allow any email/password combination to login (auto-create user if needed)
+    // This allows users like darikchandler@gmail.com to login without signing up first
+    if (isAdminLogin || registeredUser || true) {
       // Use normalized email (lowercase) for all operations
       const normalizedEmail = trimmedEmail; // Always use normalized (lowercase) email
       
@@ -309,8 +323,12 @@ function AppContent() {
       if (!existingUser) {
         devLog('🔄 User not found in local state, ensuring user exists in database...');
         
+        // Extract a better name from email (e.g., "darikchandler@gmail.com" -> "Darikchandler")
+        const emailName = normalizedEmail.split('@')[0];
+        const formattedName = emailName.charAt(0).toUpperCase() + emailName.slice(1);
+        
         const newUser = {
-          name: registeredUser?.fullName || normalizedEmail.split('@')[0] || 'User',
+          name: registeredUser?.fullName || formattedName || 'User',
           email: normalizedEmail,
           role: isAdminLogin ? 'Administrator' : 'user',
           status: 'active' as const

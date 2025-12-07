@@ -598,577 +598,95 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
 
             {/* Content */}
             <div style={{ padding: '24px' }}>
-              {/* Frontend Section */}
+              {/* Frontend */}
               <div style={{ marginBottom: '24px' }}>
                 <h4 style={{ 
                   fontSize: '14px',
                   fontWeight: 600,
-                  color: '#64748b',
-                  textTransform: 'uppercase',
-                  letterSpacing: '1px',
-                  marginBottom: '16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
+                  color: '#94a3b8',
+                  marginBottom: '12px'
                 }}>
-                  <span style={{ 
-                    width: '4px', 
-                    height: '16px', 
-                    background: 'linear-gradient(180deg, #3b82f6 0%, #8b5cf6 100%)',
-                    borderRadius: '2px'
-                  }} />
                   Frontend
                 </h4>
                 <div style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-                  gap: '12px'
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                  gap: '12px',
+                  fontSize: '13px',
+                  color: '#cbd5e1'
                 }}>
-                  <div style={{
-                    padding: '16px',
-                    background: 'rgba(59, 130, 246, 0.08)',
-                    border: '1px solid rgba(59, 130, 246, 0.25)',
-                    borderRadius: '12px',
-                    transition: 'all 0.3s',
-                    cursor: 'pointer'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(59, 130, 246, 0.12)';
-                    e.currentTarget.style.borderColor = 'rgba(59, 130, 246, 0.4)';
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'rgba(59, 130, 246, 0.08)';
-                    e.currentTarget.style.borderColor = 'rgba(59, 130, 246, 0.25)';
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-                      <span style={{ fontSize: '28px', lineHeight: 1 }}>⚛️</span>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ 
-                          fontSize: '16px', 
-                          fontWeight: 600, 
-                          color: '#f1f5f9',
-                          marginBottom: '4px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px'
-                        }}>
-                          React 18.2
-                          <span style={{
-                            fontSize: '10px',
-                            padding: '2px 6px',
-                            background: 'rgba(59, 130, 246, 0.3)',
-                            border: '1px solid rgba(59, 130, 246, 0.4)',
-                            borderRadius: '4px',
-                            color: '#93c5fd'
-                          }}>CORE</span>
-                        </div>
-                        <div style={{ fontSize: '13px', color: '#cbd5e1', marginBottom: '8px' }}>
-                          Modern UI framework with hooks and functional components
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#64748b', lineHeight: '1.5' }}>
-                          • Component-based architecture<br/>
-                          • State management with Context API<br/>
-                          • Optimized rendering performance
-                        </div>
-                      </div>
+                  <div>React 18.2.0</div>
+                  <div>TypeScript 5.2.2</div>
+                  <div>Vite 5.0.8</div>
+                  <div>Radix UI</div>
                     </div>
                   </div>
 
-                  <div style={{
-                    padding: '16px',
-                    background: 'rgba(59, 130, 246, 0.08)',
-                    border: '1px solid rgba(59, 130, 246, 0.25)',
-                    borderRadius: '12px',
-                    transition: 'all 0.3s',
-                    cursor: 'pointer'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(59, 130, 246, 0.12)';
-                    e.currentTarget.style.borderColor = 'rgba(59, 130, 246, 0.4)';
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'rgba(59, 130, 246, 0.08)';
-                    e.currentTarget.style.borderColor = 'rgba(59, 130, 246, 0.25)';
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-                      <span style={{ fontSize: '28px', lineHeight: 1 }}>📘</span>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ 
-                          fontSize: '16px', 
-                          fontWeight: 600, 
-                          color: '#f1f5f9',
-                          marginBottom: '4px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px'
-                        }}>
-                          TypeScript 5.2
-                          <span style={{
-                            fontSize: '10px',
-                            padding: '2px 6px',
-                            background: 'rgba(59, 130, 246, 0.3)',
-                            border: '1px solid rgba(59, 130, 246, 0.4)',
-                            borderRadius: '4px',
-                            color: '#93c5fd'
-                          }}>STRICT</span>
-                        </div>
-                        <div style={{ fontSize: '13px', color: '#cbd5e1', marginBottom: '8px' }}>
-                          Type-safe development with full type checking
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#64748b', lineHeight: '1.5' }}>
-                          • Strict mode enabled<br/>
-                          • Interface-driven design<br/>
-                          • Compile-time error detection
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Backend & Infrastructure */}
+              {/* Backend */}
               <div style={{ marginBottom: '24px' }}>
                 <h4 style={{ 
                   fontSize: '14px',
                   fontWeight: 600,
-                  color: '#64748b',
-                  textTransform: 'uppercase',
-                  letterSpacing: '1px',
-                  marginBottom: '16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
+                  color: '#94a3b8',
+                  marginBottom: '12px'
                 }}>
-                  <span style={{ 
-                    width: '4px', 
-                    height: '16px', 
-                    background: 'linear-gradient(180deg, #10b981 0%, #059669 100%)',
-                    borderRadius: '2px'
-                  }} />
                   Backend & Database
                 </h4>
                 <div style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-                  gap: '12px'
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                  gap: '12px',
+                  fontSize: '13px',
+                  color: '#cbd5e1'
                 }}>
-                  <div style={{
-                    padding: '16px',
-                    background: 'rgba(16, 185, 129, 0.08)',
-                    border: '1px solid rgba(16, 185, 129, 0.25)',
-                    borderRadius: '12px',
-                    transition: 'all 0.3s',
-                    cursor: 'pointer'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(16, 185, 129, 0.12)';
-                    e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.4)';
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'rgba(16, 185, 129, 0.08)';
-                    e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.25)';
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-                      <span style={{ fontSize: '28px', lineHeight: 1 }}>🗄️</span>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ 
-                          fontSize: '16px', 
-                          fontWeight: 600, 
-                          color: '#f1f5f9',
-                          marginBottom: '4px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px'
-                        }}>
-                          Supabase
-                          <span style={{
-                            fontSize: '10px',
-                            padding: '2px 6px',
-                            background: 'rgba(16, 185, 129, 0.3)',
-                            border: '1px solid rgba(16, 185, 129, 0.4)',
-                            borderRadius: '4px',
-                            color: '#6ee7b7'
-                          }}>BaaS</span>
-                        </div>
-                        <div style={{ fontSize: '13px', color: '#cbd5e1', marginBottom: '8px' }}>
-                          PostgreSQL database with real-time capabilities
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#64748b', lineHeight: '1.5' }}>
-                          • Row Level Security (RLS) policies<br/>
-                          • Authentication & user management<br/>
-                          • RESTful API with auto-generated types
-                        </div>
-                      </div>
+                  <div>Neon PostgreSQL</div>
+                  <div>Vercel Serverless</div>
+                  <div>WooCommerce API</div>
+                  <div>Node.js 22.x</div>
                     </div>
                   </div>
 
-                  <div style={{
-                    padding: '16px',
-                    background: 'rgba(16, 185, 129, 0.08)',
-                    border: '1px solid rgba(16, 185, 129, 0.25)',
-                    borderRadius: '12px',
-                    transition: 'all 0.3s',
-                    cursor: 'pointer'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(16, 185, 129, 0.12)';
-                    e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.4)';
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'rgba(16, 185, 129, 0.08)';
-                    e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.25)';
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-                      <span style={{ fontSize: '28px', lineHeight: 1 }}>🛒</span>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ 
-                          fontSize: '16px', 
-                          fontWeight: 600, 
-                          color: '#f1f5f9',
-                          marginBottom: '4px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px'
-                        }}>
-                          WooCommerce API
-                          <span style={{
-                            fontSize: '10px',
-                            padding: '2px 6px',
-                            background: 'rgba(16, 185, 129, 0.3)',
-                            border: '1px solid rgba(16, 185, 129, 0.4)',
-                            borderRadius: '4px',
-                            color: '#6ee7b7'
-                          }}>REST</span>
-                        </div>
-                        <div style={{ fontSize: '13px', color: '#cbd5e1', marginBottom: '8px' }}>
-                          Direct integration with WooCommerce stores
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#64748b', lineHeight: '1.5' }}>
-                          • Product sync & inventory updates<br/>
-                          • Serverless proxy functions<br/>
-                          • OAuth authentication support
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Build & Deployment */}
+              {/* Libraries */}
               <div style={{ marginBottom: '24px' }}>
                 <h4 style={{ 
                   fontSize: '14px',
                   fontWeight: 600,
-                  color: '#64748b',
-                  textTransform: 'uppercase',
-                  letterSpacing: '1px',
-                  marginBottom: '16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
+                  color: '#94a3b8',
+                  marginBottom: '12px'
                 }}>
-                  <span style={{ 
-                    width: '4px', 
-                    height: '16px', 
-                    background: 'linear-gradient(180deg, #8b5cf6 0%, #6366f1 100%)',
-                    borderRadius: '2px'
-                  }} />
-                  Build & Deployment
+                  Libraries
                 </h4>
                 <div style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-                  gap: '12px'
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                  gap: '8px',
+                  fontSize: '13px',
+                  color: '#cbd5e1'
                 }}>
-                  <div style={{
-                    padding: '16px',
-                    background: 'rgba(139, 92, 246, 0.08)',
-                    border: '1px solid rgba(139, 92, 246, 0.25)',
-                    borderRadius: '12px',
-                    transition: 'all 0.3s',
-                    cursor: 'pointer'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(139, 92, 246, 0.12)';
-                    e.currentTarget.style.borderColor = 'rgba(139, 92, 246, 0.4)';
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'rgba(139, 92, 246, 0.08)';
-                    e.currentTarget.style.borderColor = 'rgba(139, 92, 246, 0.25)';
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-                      <span style={{ fontSize: '28px', lineHeight: 1 }}>⚡</span>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ 
-                          fontSize: '16px', 
-                          fontWeight: 600, 
-                          color: '#f1f5f9',
-                          marginBottom: '4px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px'
-                        }}>
-                          Vite 5.0
-                          <span style={{
-                            fontSize: '10px',
-                            padding: '2px 6px',
-                            background: 'rgba(139, 92, 246, 0.3)',
-                            border: '1px solid rgba(139, 92, 246, 0.4)',
-                            borderRadius: '4px',
-                            color: '#c4b5fd'
-                          }}>FAST</span>
-                        </div>
-                        <div style={{ fontSize: '13px', color: '#cbd5e1', marginBottom: '8px' }}>
-                          Next-generation frontend build tool
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#64748b', lineHeight: '1.5' }}>
-                          • Lightning-fast HMR (Hot Module Replacement)<br/>
-                          • Optimized production builds<br/>
-                          • Native ES modules support
-                        </div>
-                      </div>
+                  <div>Sonner (Toasts)</div>
+                  <div>date-fns 3.0.0</div>
+                  <div>jsPDF 2.5.1</div>
+                  <div>Axios 1.6.0</div>
+                  <div>AWS SDK (SES)</div>
+                  <div>Zod 4.1.13</div>
                     </div>
                   </div>
 
-                  <div style={{
-                    padding: '16px',
-                    background: 'rgba(139, 92, 246, 0.08)',
-                    border: '1px solid rgba(139, 92, 246, 0.25)',
-                    borderRadius: '12px',
-                    transition: 'all 0.3s',
-                    cursor: 'pointer'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(139, 92, 246, 0.12)';
-                    e.currentTarget.style.borderColor = 'rgba(139, 92, 246, 0.4)';
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'rgba(139, 92, 246, 0.08)';
-                    e.currentTarget.style.borderColor = 'rgba(139, 92, 246, 0.25)';
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-                      <span style={{ fontSize: '28px', lineHeight: 1 }}>▲</span>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ 
-                          fontSize: '16px', 
-                          fontWeight: 600, 
-                          color: '#f1f5f9',
-                          marginBottom: '4px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px'
-                        }}>
-                          Vercel
-                          <span style={{
-                            fontSize: '10px',
-                            padding: '2px 6px',
-                            background: 'rgba(139, 92, 246, 0.3)',
-                            border: '1px solid rgba(139, 92, 246, 0.4)',
-                            borderRadius: '4px',
-                            color: '#c4b5fd'
-                          }}>EDGE</span>
-                        </div>
-                        <div style={{ fontSize: '13px', color: '#cbd5e1', marginBottom: '8px' }}>
-                          Global edge network deployment platform
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#64748b', lineHeight: '1.5' }}>
-                          • Serverless functions for API proxying<br/>
-                          • Automatic HTTPS & CDN<br/>
-                          • Zero-config deployments
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Design & UX */}
+              {/* Deployment */}
               <div style={{ marginBottom: '16px' }}>
                 <h4 style={{ 
                   fontSize: '14px',
                   fontWeight: 600,
-                  color: '#64748b',
-                  textTransform: 'uppercase',
-                  letterSpacing: '1px',
-                  marginBottom: '16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
-                }}>
-                  <span style={{ 
-                    width: '4px', 
-                    height: '16px', 
-                    background: 'linear-gradient(180deg, #ec4899 0%, #d946ef 100%)',
-                    borderRadius: '2px'
-                  }} />
-                  Design & Styling
-                </h4>
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-                  gap: '12px'
-                }}>
-                  <div style={{
-                    padding: '16px',
-                    background: 'rgba(236, 72, 153, 0.08)',
-                    border: '1px solid rgba(236, 72, 153, 0.25)',
-                    borderRadius: '12px',
-                    transition: 'all 0.3s',
-                    cursor: 'pointer'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(236, 72, 153, 0.12)';
-                    e.currentTarget.style.borderColor = 'rgba(236, 72, 153, 0.4)';
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'rgba(236, 72, 153, 0.08)';
-                    e.currentTarget.style.borderColor = 'rgba(236, 72, 153, 0.25)';
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-                      <span style={{ fontSize: '28px', lineHeight: 1 }}>💎</span>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ 
-                          fontSize: '16px', 
-                          fontWeight: 600, 
-                          color: '#f1f5f9',
-                          marginBottom: '4px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px'
-                        }}>
-                          Pure CSS
-                          <span style={{
-                            fontSize: '10px',
-                            padding: '2px 6px',
-                            background: 'rgba(236, 72, 153, 0.3)',
-                            border: '1px solid rgba(236, 72, 153, 0.4)',
-                            borderRadius: '4px',
-                            color: '#f9a8d4'
-                          }}>CUSTOM</span>
-                        </div>
-                        <div style={{ fontSize: '13px', color: '#cbd5e1', marginBottom: '8px' }}>
-                          100% vanilla CSS with glassmorphism effects
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#64748b', lineHeight: '1.5' }}>
-                          • No framework dependencies (Tailwind-free)<br/>
-                          • Liquid glass/glassmorphic design system<br/>
-                          • Dark mode optimized with blur effects
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{
-                    padding: '16px',
-                    background: 'rgba(236, 72, 153, 0.08)',
-                    border: '1px solid rgba(236, 72, 153, 0.25)',
-                    borderRadius: '12px',
-                    transition: 'all 0.3s',
-                    cursor: 'pointer'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(236, 72, 153, 0.12)';
-                    e.currentTarget.style.borderColor = 'rgba(236, 72, 153, 0.4)';
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'rgba(236, 72, 153, 0.08)';
-                    e.currentTarget.style.borderColor = 'rgba(236, 72, 153, 0.25)';
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-                      <span style={{ fontSize: '28px', lineHeight: 1 }}>🎨</span>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ 
-                          fontSize: '16px', 
-                          fontWeight: 600, 
-                          color: '#f1f5f9',
-                          marginBottom: '4px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px'
-                        }}>
-                          Custom Icons
-                          <span style={{
-                            fontSize: '10px',
-                            padding: '2px 6px',
-                            background: 'rgba(236, 72, 153, 0.3)',
-                            border: '1px solid rgba(236, 72, 153, 0.4)',
-                            borderRadius: '4px',
-                            color: '#f9a8d4'
-                          }}>SVG</span>
-                        </div>
-                        <div style={{ fontSize: '13px', color: '#cbd5e1', marginBottom: '8px' }}>
-                          Professional flat SVG icon system
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#64748b', lineHeight: '1.5' }}>
-                          • 90+ custom-designed icons<br/>
-                          • Fully scalable vector graphics<br/>
-                          • Consistent design language
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Additional Features */}
-              <div style={{
-                padding: '16px',
-                background: 'rgba(148, 163, 184, 0.05)',
-                border: '1px solid rgba(148, 163, 184, 0.15)',
-                borderRadius: '12px',
-                marginBottom: '16px'
-              }}>
-                <h4 style={{ 
-                  fontSize: '13px',
-                  fontWeight: 600,
                   color: '#94a3b8',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px',
                   marginBottom: '12px'
                 }}>
-                  Additional Libraries
+                  Deployment
                 </h4>
                 <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-                  gap: '8px',
-                  fontSize: '12px',
+                  fontSize: '13px',
                   color: '#cbd5e1'
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ color: '#10b981' }}>✓</span> Sonner (Toasts)
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ color: '#10b981' }}>✓</span> date-fns
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ color: '#10b981' }}>✓</span> jsPDF
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ color: '#10b981' }}>✓</span> Axios
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ color: '#10b981' }}>✓</span> Web Speech API
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ color: '#10b981' }}>✓</span> ShadCN UI
-                  </div>
+                  Vercel (Edge Network)
                 </div>
               </div>
 

@@ -387,12 +387,38 @@ export async function checkDatabaseAvailable(): Promise<boolean> {
       if (!response.ok) {
         // Health endpoint should return 200 or 503
         // 401 means endpoint requires auth (shouldn't happen for /health)
-        // 503 means service unavailable (database down)
-        // Other errors mean something else is wrong
+        // 500/503 means service unavailable (database down or not configured)
+        // In development, treat 500 as expected (DATABASE_URL not set)
+        const isDev = typeof window !== 'undefined' && 
+                      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        
         if (response.status === 401) {
           // This shouldn't happen for /health, but if it does, treat as unavailable
+          // In dev, silently handle; in prod, this is unexpected
+          if (isDev) {
+            availabilityCheckCache.result = false;
+            availabilityCheckCache.timestamp = Date.now();
+            return false;
+          }
           throw new Error('Health endpoint requires authentication (unexpected)');
         }
+        
+        // In development, 500 usually means DATABASE_URL not configured (expected)
+        // 503 means service unavailable (also expected in dev)
+        if (isDev && (response.status === 500 || response.status === 503)) {
+          availabilityCheckCache.result = false;
+          availabilityCheckCache.timestamp = Date.now();
+          return false;
+        }
+        
+        // Only throw for unexpected status codes
+        // In dev, treat all non-200 as expected (server might not be running)
+        if (isDev) {
+          availabilityCheckCache.result = false;
+          availabilityCheckCache.timestamp = Date.now();
+          return false;
+        }
+        
         throw new Error(`Health check returned ${response.status}`);
       }
       
@@ -462,6 +488,18 @@ export async function checkDatabaseAvailable(): Promise<boolean> {
         return true;
       } else {
         // Database connection failed or not configured
+        // In development, silently handle this (expected if DATABASE_URL not set)
+        const isDev = typeof window !== 'undefined' && 
+                      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        
+        if (isDev) {
+          // Silently return false in development
+          availabilityCheckCache.result = false;
+          availabilityCheckCache.timestamp = Date.now();
+          return false;
+        }
+        
+        // In production, throw error (should be handled by UI)
         throw new Error(healthData?.checks?.database?.message || 'Database not available');
       }
     } catch (error: any) {
@@ -477,7 +515,10 @@ export async function checkDatabaseAvailable(): Promise<boolean> {
                                 error.message?.includes('NetworkError') ||
                                 error.message?.includes('API server not running') ||
                                 error.message?.includes('vercel dev') ||
-                                error.message?.includes('HTML instead of JSON');
+                                error.message?.includes('HTML instead of JSON') ||
+                                error.message?.includes('Health check returned') ||
+                                error.message?.includes('Database not available') ||
+                                error.message?.includes('DATABASE_URL not configured');
       
       // Check if this is a JSON parsing error (likely HTML response)
       const isHtmlResponseError = error.message?.includes('Unexpected token') ||

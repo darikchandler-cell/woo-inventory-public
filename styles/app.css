@@ -1418,6 +1418,13 @@ body {
   margin-bottom: 20px;
 }
 
+/* Warehouse header - keep icon and title on same line */
+.warehouse-header-inline {
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+}
+
 .card-title {
   font-size: 18px;
   font-weight: 600;
@@ -3223,6 +3230,12 @@ body {
     gap: 8px !important;
   }
 
+  /* Warehouse header - keep icon and title on same line even on mobile */
+  .warehouse-header-inline {
+    flex-direction: row !important;
+    align-items: center !important;
+  }
+
   /* Ensure all form inputs and buttons don't overflow */
   .form-input,
   .form-select,
@@ -3939,6 +3952,31 @@ body {
 @media (max-width: 768px) {
   .desktop-only-inline {
     display: none;
+  }
+}
+
+/* Active Products stat - mobile inline vendors count */
+@media (max-width: 768px) {
+  /* Hide desktop change display on mobile */
+  .stat-change-desktop {
+    display: none !important;
+  }
+  
+  /* Show mobile inline change */
+  .stat-change-mobile-inline {
+    display: flex !important;
+  }
+}
+
+@media (min-width: 769px) {
+  /* Show desktop change display */
+  .stat-change-desktop {
+    display: flex !important;
+  }
+  
+  /* Hide mobile inline change on desktop */
+  .stat-change-mobile-inline {
+    display: none !important;
   }
 }
 

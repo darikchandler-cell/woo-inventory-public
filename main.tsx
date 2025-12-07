@@ -20,7 +20,10 @@ window.addEventListener('unhandledrejection', (event) => {
     errorMessage.includes('Failed to fetch') ||
     errorMessage.includes('Connection timeout') ||
     errorMessage.includes('HTML instead of JSON') ||
-    errorMessage.includes('Unexpected token');
+    errorMessage.includes('Unexpected token') ||
+    errorMessage.includes('Health check returned') ||
+    errorMessage.includes('Database not available') ||
+    errorMessage.includes('DATABASE_URL not configured');
   
   // Only log unexpected errors, or all errors in development
   if (!isExpectedError || isDev) {
@@ -44,7 +47,10 @@ window.addEventListener('error', (event) => {
     errorMessage.includes('API server not running') ||
     errorMessage.includes('vercel dev') ||
     errorMessage.includes('Connection refused') ||
-    errorMessage.includes('Failed to fetch');
+    errorMessage.includes('Failed to fetch') ||
+    errorMessage.includes('Health check returned') ||
+    errorMessage.includes('Database not available') ||
+    errorMessage.includes('DATABASE_URL not configured');
   
   // Only log unexpected errors, or all errors in development
   if (!isExpectedError || isDev) {

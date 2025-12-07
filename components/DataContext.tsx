@@ -187,7 +187,7 @@ interface DataContextType {
   
   // Backend Status
   backendStatus: 'connected' | 'disconnected' | 'checking' | 'unknown';
-  checkBackendStatus: () => Promise<boolean>;
+  checkBackendStatus: (force?: boolean) => Promise<boolean>;
 }
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
@@ -229,6 +229,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     return [];
   });
   const [backendStatus, setBackendStatus] = useState<'connected' | 'disconnected' | 'checking' | 'unknown'>('unknown');
+  const [lastBackendCheck, setLastBackendCheck] = useState<number>(0);
+  const BACKEND_CHECK_INTERVAL = 60000; // Only check every 60 seconds (reduced from 30)
   
   // Historical data for dashboard trends (reserved for future use)
   const [_historicalData, _setHistoricalData] = useState(() => {
@@ -321,39 +323,18 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           window.location.hostname !== 'localhost' && 
           window.location.hostname !== '127.0.0.1';
         
-        // Check if database is available
+        // Check if database is available - REQUIRED for all environments
         const dbAvailable = await db.checkDatabaseAvailable();
         
         if (!dbAvailable) {
-          if (isProduction) {
-            // In production, database is REQUIRED - show error but still try to use DB
-            // Don't log to console in production - use toast instead
-            toast.error('Database connection failed', {
-              description: 'Unable to connect to database. Please refresh the page or contact support.',
-              duration: 10000
-            });
-            // Still set useDatabase to true to force DB usage (will error if DB fails)
-            setUseDatabase(true);
-            setIsLoading(false);
-            return;
-          } else {
-            // Development fallback to localStorage
-            // Only show warning if this is unexpected (not just API server not running)
-            // The checkDatabaseAvailable already handled the API server case silently
-            devLog('ℹ️ Using localStorage in development (API server not running or database not configured)');
-            setUseDatabase(false);
-            
-            if (mounted) {
-              setProducts(getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []));
-              setPurchaseOrders(getFromStorage<PurchaseOrder[]>(STORAGE_KEYS.PURCHASE_ORDERS, []));
-              setVendors(getFromStorage<Vendor[]>(STORAGE_KEYS.VENDORS, []));
-              setWarehouses(getFromStorage<Warehouse[]>(STORAGE_KEYS.WAREHOUSES, []));
-              setUsers(getFromStorage<User[]>(STORAGE_KEYS.USERS, []));
-              setInventoryAdjustments(getFromStorage<InventoryAdjustment[]>(STORAGE_KEYS.ADJUSTMENTS, []));
-            }
-            setIsLoading(false);
-            return;
-          }
+          // Database is REQUIRED - show error
+          toast.error('Database connection required', {
+            description: 'Unable to connect to database. Please ensure the database is configured and the API server is running.',
+            duration: 10000
+          });
+          setUseDatabase(true); // Still set to true to attempt DB operations
+          setIsLoading(false);
+          return;
         }
 
         // Database is available - always use it
@@ -440,16 +421,11 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         }
       } catch (error) {
         devError('❌ Failed to load data from database:', error);
-        // Fallback to localStorage
-        if (mounted) {
-          setUseDatabase(false);
-          setProducts(getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []));
-          setPurchaseOrders(getFromStorage<PurchaseOrder[]>(STORAGE_KEYS.PURCHASE_ORDERS, []));
-          setVendors(getFromStorage<Vendor[]>(STORAGE_KEYS.VENDORS, []));
-          setWarehouses(getFromStorage<Warehouse[]>(STORAGE_KEYS.WAREHOUSES, []));
-          setUsers(getFromStorage<User[]>(STORAGE_KEYS.USERS, []));
-          setInventoryAdjustments(getFromStorage<InventoryAdjustment[]>(STORAGE_KEYS.ADJUSTMENTS, []));
-        }
+        // Database is required - show error instead of falling back
+        toast.error('Failed to load data', {
+          description: 'Unable to load data from database. Please check your connection and try again.',
+          duration: 10000
+        });
       } finally {
         if (mounted) {
           setIsLoading(false);
@@ -512,18 +488,10 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     };
     
     try {
-      if (useDatabase) {
-        const newProduct = await db.createProduct(productData);
-        setProducts(prev => [...prev, newProduct]);
-        toast.success('Product added successfully');
-      } else {
-        // LocalStorage fallback
-        const newProduct: Product = {
-          ...productData,
-          id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
-        };
-        setProducts(prev => [...prev, newProduct]);
-      }
+      // Always use database - no fallback
+      const newProduct = await db.createProduct(productData);
+      setProducts(prev => [...prev, newProduct]);
+      toast.success('Product added successfully');
     } catch (error: any) {
       devError('Failed to add product:', error);
       toast.error('Failed to add product', { description: error.message });
@@ -1227,25 +1195,12 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   // IMPORTANT: User creation MUST always use database in production
   const addUser = async (user: Omit<User, 'id'>): Promise<User> => {
     try {
-      // Check if we're in production - always use database there
-      const isProduction = typeof window !== 'undefined' && 
-        window.location.hostname !== 'localhost' && 
-        window.location.hostname !== '127.0.0.1';
-      
-      // Always use database in production, or if useDatabase is true
-      if (useDatabase || isProduction) {
-        devLog('📝 Creating user in database:', user.email);
-        const newUser = await db.createUser(user);
-        devLog('✅ User created in database:', newUser.email, 'ID:', newUser.id);
-        setUsers([...users, newUser]);
-        return newUser as User;
-      } else {
-        // Development fallback only
-        devWarn('⚠️ Using localStorage for user (development only)');
-        const newUser = { ...user, id: Date.now().toString() } as User;
-        setUsers([...users, newUser]);
-        return newUser;
-      }
+      // Always use database - no fallback
+      devLog('📝 Creating user in database:', user.email);
+      const newUser = await db.createUser(user);
+      devLog('✅ User created in database:', newUser.email, 'ID:', newUser.id);
+      setUsers([...users, newUser]);
+      return newUser as User;
     } catch (error: any) {
       devError('❌ Failed to add user:', error);
       toast.error('Failed to create user account', { 
@@ -1301,16 +1256,12 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           toast.error('Failed to save settings', { description: error.message });
         });
       } else {
-        // Development fallback - but warn if credentials are present
-        const hasCredentials = updated.woocommerce?.consumerKey || updated.email?.sesAccessKeyId || updated.email?.zohoPassword;
-        if (hasCredentials) {
-          devWarn('⚠️ SECURITY WARNING: Credentials stored in localStorage. This should only happen in development.');
-        }
-        try {
-          localStorage.setItem('inventory_settings', JSON.stringify(updated));
-        } catch (e) {
-          devError('Failed to save settings:', e);
-        }
+        // Database is required - show error if database not available
+        toast.error('Database required', {
+          description: 'Settings must be saved to database. Please ensure database connection is available.',
+          duration: 5000
+        });
+        throw new Error('Database connection required to save settings');
       }
       
       return updated;
@@ -1318,26 +1269,31 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   };
 
   // Backend Status Check Function
-  const checkBackendStatus = async (): Promise<boolean> => {
+  const checkBackendStatus = async (force: boolean = false): Promise<boolean> => {
+    const now = Date.now();
+    const isDev = typeof window !== 'undefined' && 
+                  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    
+    // In development, throttle checks to avoid spam (only check if forced or 60s passed)
+    if (!force && isDev && (now - lastBackendCheck) < BACKEND_CHECK_INTERVAL && backendStatus !== 'unknown') {
+      return backendStatus === 'connected';
+    }
+    
     try {
       setBackendStatus('checking');
-      const proxyUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PROXY_URL) || 
-        (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1'
-          ? '/api/woocommerce-proxy'
-          : 'http://localhost:3002/api/woocommerce-proxy');
+      setLastBackendCheck(now);
       
-      // In production, always use /api/health
-      // In development, replace /api/woocommerce-proxy with /health
-      const healthUrl = (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1')
-        ? '/api/health'
-        : proxyUrl.replace('/api/woocommerce-proxy', '/health');
+      // In production, always use /api/health (Vercel serverless)
+      // In development, try /api/health (proxied through vite to vercel dev)
+      const healthUrl = '/api/health';
       
       const response = await fetch(healthUrl, {
         method: 'GET',
-        signal: AbortSignal.timeout(5000) // 5 second timeout
+        signal: AbortSignal.timeout(3000) // 3 second timeout
       });
       
-      if (response.ok) {
+      // In development, 500 is acceptable (DATABASE_URL not configured, but endpoint exists)
+      if (response.ok || (isDev && response.status === 500)) {
         setBackendStatus('connected');
         return true;
       } else {
@@ -1345,6 +1301,12 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         return false;
       }
     } catch (error) {
+      // Connection refused or timeout - expected in development if servers aren't running
+      if (isDev) {
+        // Silently fail in development - servers may not be running
+        setBackendStatus('disconnected');
+        return false;
+      }
       setBackendStatus('disconnected');
       return false;
     }

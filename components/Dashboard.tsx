@@ -796,39 +796,96 @@ export default function Dashboard() {
                   <Icon size={20} color="#3b82f6" />
                 </div>
               </div>
-              <div 
-                key={
-                  stat.label.includes('WooCommerce')
-                    ? (showSalesDollars ? 'dollars' : 'units')
-                    : (stat.label === 'Purchase Order Spending' || stat.label === 'Purchase Orders Created')
-                      ? (showSpendingDollars ? 'spending' : 'po-count')
-                      : stat.value
-                }
-                style={{ 
-                  fontSize: '28px', 
-                  fontWeight: 700, 
-                  color: '#f1f5f9', 
-                  marginBottom: '4px',
-                  animation: (stat.label.includes('WooCommerce') || stat.label === 'Purchase Order Spending' || stat.label === 'Purchase Orders Created')
-                    ? 'fadeInStat 0.5s ease-in-out' 
-                    : 'none'
-                }}
-              >
-                <AnimatedStatValue 
-                  value={stat.value} 
-                  isCurrency={stat.value.includes('$')}
-                />
-              </div>
-              <div style={{ 
-                fontSize: '13px', 
-                color: stat.positive ? '#10b981' : '#ef4444',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px'
-              }}>
-                <TrendingIcon size={14} />
-                {stat.change}
-              </div>
+              {/* For Active Products on mobile: inline layout */}
+              {stat.label === 'Active Products' ? (
+                <div style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px'
+                }}>
+                  <div 
+                    key={stat.value}
+                    style={{ 
+                      fontSize: '28px', 
+                      fontWeight: 700, 
+                      color: '#f1f5f9', 
+                      marginBottom: '4px',
+                      display: 'flex',
+                      flexDirection: 'row',
+                      alignItems: 'baseline',
+                      gap: '8px',
+                      flexWrap: 'wrap'
+                    }}
+                  >
+                    <AnimatedStatValue 
+                      value={stat.value} 
+                      isCurrency={stat.value.includes('$')}
+                    />
+                    {/* Mobile: inline vendors count */}
+                    <span style={{
+                      fontSize: '13px',
+                      color: '#10b981',
+                      fontWeight: 400,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}
+                    className="stat-change-mobile-inline"
+                    >
+                      {stat.change}
+                    </span>
+                  </div>
+                  {/* Desktop: show change below */}
+                  <div style={{ 
+                    fontSize: '13px', 
+                    color: stat.positive ? '#10b981' : '#ef4444',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}
+                  className="stat-change-desktop"
+                  >
+                    <TrendingIcon size={14} />
+                    {stat.change}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div 
+                    key={
+                      stat.label.includes('WooCommerce')
+                        ? (showSalesDollars ? 'dollars' : 'units')
+                        : (stat.label === 'Purchase Order Spending' || stat.label === 'Purchase Orders Created')
+                          ? (showSpendingDollars ? 'spending' : 'po-count')
+                          : stat.value
+                    }
+                    style={{ 
+                      fontSize: '28px', 
+                      fontWeight: 700, 
+                      color: '#f1f5f9', 
+                      marginBottom: '4px',
+                      animation: (stat.label.includes('WooCommerce') || stat.label === 'Purchase Order Spending' || stat.label === 'Purchase Orders Created')
+                        ? 'fadeInStat 0.5s ease-in-out' 
+                        : 'none'
+                    }}
+                  >
+                    <AnimatedStatValue 
+                      value={stat.value} 
+                      isCurrency={stat.value.includes('$')}
+                    />
+                  </div>
+                  <div style={{ 
+                    fontSize: '13px', 
+                    color: stat.positive ? '#10b981' : '#ef4444',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}>
+                    <TrendingIcon size={14} />
+                    {stat.change}
+                  </div>
+                </>
+              )}
             </div>
           );
         })}
@@ -838,9 +895,9 @@ export default function Dashboard() {
       <div className="responsive-content-grid">
         {/* Low Stock Alerts */}
         <div className="glass-card">
-          <div className="card-header" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'nowrap' }}>
+          <div className="card-header warehouse-header-inline" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'nowrap', flexDirection: 'row' }}>
             <WarningIcon size={20} color="#f59e0b" style={{ flexShrink: 0 }} />
-            <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0, whiteSpace: 'nowrap' }}>Low Stock Alerts</h2>
+            <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0, whiteSpace: 'nowrap', marginBlock: 0, lineHeight: '1.5' }}>Low Stock Alerts</h2>
             {lowStockItems.length > 0 && (
               <span style={{
                 marginLeft: 'auto',
@@ -964,9 +1021,9 @@ export default function Dashboard() {
 
         {/* Recent Purchase Orders */}
         <div className="glass-card">
-          <div className="card-header" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'nowrap' }}>
+          <div className="card-header warehouse-header-inline" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'nowrap', flexDirection: 'row' }}>
             <DocumentIcon size={20} color="#3b82f6" style={{ flexShrink: 0 }} />
-            <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0, whiteSpace: 'nowrap' }}>Recent Purchase Orders</h2>
+            <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0, whiteSpace: 'nowrap', marginBlock: 0, lineHeight: '1.5' }}>Recent Purchase Orders</h2>
           </div>
           <div className="card-body">
             {recentPOsList.length === 0 ? (
@@ -1132,52 +1189,83 @@ export default function Dashboard() {
 
       {/* Warehouse Summary */}
       <div className="glass-card" style={{ marginTop: '24px' }}>
-        <div className="card-header" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'nowrap' }}>
+        <div className="card-header warehouse-header-inline" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'nowrap', flexDirection: 'row' }}>
           <ChartIcon size={20} color="#3b82f6" style={{ flexShrink: 0 }} />
-          <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0, whiteSpace: 'nowrap' }}>Warehouse Inventory Summary</h2>
+          <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0, whiteSpace: 'nowrap', marginBlock: 0, lineHeight: '1.5' }}>Warehouse Inventory Summary</h2>
         </div>
         <div className="card-body">
-          <div className="responsive-filter-grid">
-            {warehouses.map(warehouse => {
-              const totalItems = products.reduce((sum, product) => {
-                return sum + (product.warehouses[warehouse.id] || 0);
-              }, 0);
-              
-              const totalValue = products.reduce((sum, product) => {
-                const qty = product.warehouses[warehouse.id] || 0;
-                return sum + (qty * product.buyPrice);
-              }, 0);
+          {warehouses.length === 0 ? (
+            <div style={{ 
+              padding: '40px 20px', 
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#94a3b8' 
+            }}>
+              <ChartIcon size={48} color="#64748b" style={{ marginBottom: '12px', opacity: 0.5 }} />
+              <p>No warehouses configured</p>
+            </div>
+          ) : warehouses.every(warehouse => {
+            const totalItems = products.reduce((sum, product) => {
+              return sum + (product.warehouses[warehouse.id] || 0);
+            }, 0);
+            return totalItems === 0;
+          }) ? (
+            <div style={{ 
+              padding: '40px 20px', 
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#94a3b8' 
+            }}>
+              <ChartIcon size={48} color="#64748b" style={{ marginBottom: '12px', opacity: 0.5 }} />
+              <p>No inventory data available</p>
+            </div>
+          ) : (
+            <div className="responsive-filter-grid">
+              {warehouses.map(warehouse => {
+                const totalItems = products.reduce((sum, product) => {
+                  return sum + (product.warehouses[warehouse.id] || 0);
+                }, 0);
+                
+                const totalValue = products.reduce((sum, product) => {
+                  const qty = product.warehouses[warehouse.id] || 0;
+                  return sum + (qty * product.buyPrice);
+                }, 0);
 
-              return (
-                <div key={warehouse.id} style={{
-                  padding: '20px',
-                  background: 'rgba(15, 23, 42, 0.5)',
-                  borderRadius: '8px',
-                  border: '1px solid rgba(148, 163, 184, 0.1)'
-                }}>
-                  <div style={{ fontSize: '14px', color: '#94a3b8', marginBottom: '8px' }}>
-                    {warehouse.name}
-                  </div>
-                  <div style={{ fontSize: '24px', fontWeight: 700, color: '#f1f5f9', marginBottom: '4px' }}>
-                    {totalItems.toLocaleString()}
-                  </div>
-                  <div style={{ fontSize: '12px', color: '#94a3b8' }}>
-                    units
-                  </div>
-                  <div style={{ 
-                    marginTop: '12px', 
-                    paddingTop: '12px', 
-                    borderTop: '1px solid rgba(148, 163, 184, 0.1)',
-                    fontSize: '13px',
-                    color: '#10b981',
-                    fontWeight: 600
+                return (
+                  <div key={warehouse.id} style={{
+                    padding: '20px',
+                    background: 'rgba(15, 23, 42, 0.5)',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(148, 163, 184, 0.1)'
                   }}>
-                    {formatCurrency(totalValue)}
+                    <div style={{ fontSize: '14px', color: '#94a3b8', marginBottom: '8px' }}>
+                      {warehouse.name}
+                    </div>
+                    <div style={{ fontSize: '24px', fontWeight: 700, color: '#f1f5f9', marginBottom: '4px' }}>
+                      {totalItems.toLocaleString()}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#94a3b8' }}>
+                      units
+                    </div>
+                    <div style={{ 
+                      marginTop: '12px', 
+                      paddingTop: '12px', 
+                      borderTop: '1px solid rgba(148, 163, 184, 0.1)',
+                      fontSize: '13px',
+                      color: '#10b981',
+                      fontWeight: 600
+                    }}>
+                      {formatCurrency(totalValue)}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

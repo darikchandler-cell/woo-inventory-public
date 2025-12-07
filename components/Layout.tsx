@@ -32,13 +32,13 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
 
   // Check backend status on mount and periodically
   useEffect(() => {
-    // Check immediately
-    checkBackendStatus();
+    // Check immediately (force check on mount)
+    checkBackendStatus(true);
 
-    // Then check every 30 seconds
+    // Then check every 60 seconds (reduced frequency to avoid spam)
     const interval = setInterval(() => {
-      checkBackendStatus();
-    }, 30000);
+      checkBackendStatus(false);
+    }, 60000);
 
     return () => clearInterval(interval);
   }, [checkBackendStatus]);
@@ -328,9 +328,6 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
             onMouseLeave={(e) => e.currentTarget.style.color = '#64748b'}
           >
             Woo Inventory {getVersionString()}
-          </div>
-          <div style={{ fontSize: '11px', marginTop: '4px', opacity: 0.7 }}>
-            © {new Date().getFullYear()} All rights reserved
           </div>
         </footer>
       </div>

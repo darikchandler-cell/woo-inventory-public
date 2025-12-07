@@ -138,97 +138,17 @@ export default function AppTour({ onComplete }: AppTourProps) {
   const _scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
 
   const getTooltipStyle = () => {
-    const baseStyle = {
+    // Center the tooltip on screen like the login page
+    return {
       position: 'fixed' as const,
+      top: '50%',
+      left: '50%',
+      transform: 'translate(-50%, -50%)',
       zIndex: 10002,
-      maxWidth: '320px'
+      maxWidth: '420px',
+      width: '100%',
+      padding: '0 20px'
     };
-
-    // Calculate available space and adjust position accordingly
-    const tooltipHeight = 200; // Approximate tooltip height
-    const tooltipWidth = 320; // Max width
-    const padding = 20;
-    const minTopPosition = padding; // Ensure tooltip is never cut off at top
-
-    // Calculate center position with boundary checks
-    const centerX = rect.left + rect.width / 2;
-    const _centerY = rect.top + rect.height / 2;
-    
-    // Calculate tooltip bounds to ensure it stays within viewport
-    const tooltipHalfWidth = tooltipWidth / 2;
-    
-    // Only constrain if the tooltip would actually go off-screen
-    let constrainedCenterX = centerX;
-    if (centerX - tooltipHalfWidth < padding) {
-      constrainedCenterX = padding + tooltipHalfWidth;
-    } else if (centerX + tooltipHalfWidth > window.innerWidth - padding) {
-      constrainedCenterX = window.innerWidth - padding - tooltipHalfWidth;
-    }
-
-    switch (tooltipPosition) {
-      case 'top': {
-        // For top positioning, ensure we have enough space above
-        const topSpace = rect.top;
-        const adjustedTop = topSpace < tooltipHeight + padding 
-          ? rect.bottom + padding 
-          : rect.top - tooltipHeight - padding;
-        
-        return {
-          ...baseStyle,
-          top: `${Math.max(minTopPosition, adjustedTop)}px`,
-          left: `${constrainedCenterX}px`,
-          transform: 'translateX(-50%)'
-        };
-      }
-      case 'bottom': {
-        // For bottom positioning, check if we have space below
-        const bottomSpace = window.innerHeight - rect.bottom;
-        let adjustedBottom;
-        
-        if (bottomSpace < tooltipHeight + padding) {
-          // Not enough space below, position above but ensure it's not cut off
-          adjustedBottom = Math.max(minTopPosition, rect.top - tooltipHeight - padding);
-        } else {
-          // Enough space below, position normally
-          adjustedBottom = rect.bottom + padding;
-        }
-        
-        return {
-          ...baseStyle,
-          top: `${adjustedBottom}px`,
-          left: `${constrainedCenterX}px`,
-          transform: 'translateX(-50%)'
-        };
-      }
-      case 'left': {
-        const leftSpace = rect.left;
-        const adjustedLeft = leftSpace < tooltipWidth + padding
-          ? rect.right + padding
-          : rect.left - tooltipWidth - padding;
-        
-        return {
-          ...baseStyle,
-          top: `${Math.max(minTopPosition, rect.top + rect.height / 2)}px`,
-          right: `${Math.max(padding, window.innerWidth - adjustedLeft - tooltipWidth)}px`,
-          transform: 'translateY(-50%)'
-        };
-      }
-      case 'right': {
-        const rightSpace = window.innerWidth - rect.right;
-        const adjustedRight = rightSpace < tooltipWidth + padding
-          ? rect.left - tooltipWidth - padding
-          : rect.right + padding;
-        
-        return {
-          ...baseStyle,
-          top: `${Math.max(minTopPosition, rect.top + rect.height / 2)}px`,
-          left: `${Math.max(padding, adjustedRight)}px`,
-          transform: 'translateY(-50%)'
-        };
-      }
-      default:
-        return baseStyle;
-    }
   };
 
   return (

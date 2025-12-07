@@ -1132,9 +1132,9 @@ export default function Dashboard() {
 
       {/* Warehouse Summary */}
       <div className="glass-card" style={{ marginTop: '24px' }}>
-        <div className="card-header" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <ChartIcon size={20} color="#3b82f6" />
-          <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0 }}>Warehouse Inventory Summary</h2>
+        <div className="card-header" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'nowrap' }}>
+          <ChartIcon size={20} color="#3b82f6" style={{ flexShrink: 0 }} />
+          <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0, whiteSpace: 'nowrap' }}>Warehouse Inventory Summary</h2>
         </div>
         <div className="card-body">
           <div className="responsive-filter-grid">

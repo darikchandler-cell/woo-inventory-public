@@ -3,6 +3,34 @@
  * Supports AWS SES and Zoho Mail
  */
 
+import { getCurrentUser } from './storage';
+
+// Helper to get user email for API authentication
+function getUserEmail(): string {
+  try {
+    const currentUser = getCurrentUser();
+    if (currentUser?.email) {
+      return currentUser.email;
+    }
+    // Try to get from session
+    const session = localStorage.getItem('session_token');
+    if (session) {
+      try {
+        const decoded = atob(session);
+        const email = decoded.split(':')[0];
+        if (email) return email;
+      } catch {
+        // Ignore decode errors
+      }
+    }
+    console.warn('No user email found for email API authentication');
+    return '';
+  } catch {
+    console.warn('Failed to get user email for email API');
+    return '';
+  }
+}
+
 export interface EmailConfig {
   provider: 'ses' | 'zoho';
   fromEmail: string;
@@ -41,10 +69,14 @@ export async function sendEmail(config: EmailConfig, emailData: EmailData): Prom
     
     console.log('Sending email via API:', apiUrl);
     
+    // Get user email for authentication
+    const userEmail = getUserEmail();
+    
     const response = await fetch(apiUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'X-User-Email': userEmail, // Required for API authentication
       },
       body: JSON.stringify({
         config,
@@ -282,10 +314,14 @@ export async function testEmailConfig(config: EmailConfig): Promise<{ success: b
       const controller = new AbortController();
       timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
       
+      // Get user email for authentication
+      const userEmail = getUserEmail();
+      
       response = await fetch(apiUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'X-User-Email': userEmail, // Required for API authentication
         },
         signal: controller.signal,
         body: JSON.stringify({

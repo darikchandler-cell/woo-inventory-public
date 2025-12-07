@@ -15,129 +15,31 @@ export default function Logo({ size = 40, variant = 'icon', websiteUrl }: LogoPr
         viewBox="0 0 100 100"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="rotating-logo"
       >
-        {/* Warehouse icon with glass effect */}
+        {/* White list/document icon with corner brackets */}
         
-        {/* Roof shadow for depth */}
-        <path
-          d="M50 15 L90 40 L85 40 L50 20 L15 40 L10 40 Z"
-          fill="rgba(0, 0, 0, 0.2)"
-        />
+        {/* Three bullet points on the left */}
+        <circle cx="25" cy="30" r="4" fill="#ffffff" />
+        <circle cx="25" cy="50" r="4" fill="#ffffff" />
+        <circle cx="25" cy="70" r="4" fill="#ffffff" />
         
-        {/* Roof with red gradient */}
-        <path
-          d="M50 15 L90 38 L10 38 Z"
-          fill="url(#roofGradient)"
-        />
+        {/* Three horizontal lines on the right */}
+        <rect x="40" y="26" width="35" height="8" rx="2" fill="#ffffff" />
+        <rect x="40" y="46" width="35" height="8" rx="2" fill="#ffffff" />
+        <rect x="40" y="66" width="35" height="8" rx="2" fill="#ffffff" />
         
-        {/* Main building body with glass effect */}
-        <rect
-          x="15"
-          y="38"
-          width="70"
-          height="50"
-          fill="url(#buildingGradient)"
-        />
+        {/* Corner brackets (L-shaped) */}
+        {/* Top-left bracket */}
+        <path d="M 15 20 L 15 15 L 20 15" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" fill="none" />
         
-        {/* Glass overlay for transparency effect */}
-        <rect
-          x="15"
-          y="38"
-          width="70"
-          height="50"
-          fill="url(#glassOverlay)"
-          opacity="0.4"
-        />
+        {/* Top-right bracket */}
+        <path d="M 85 15 L 90 15 L 90 20" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" fill="none" />
         
-        {/* Loading dock doors */}
-        <rect
-          x="25"
-          y="55"
-          width="18"
-          height="28"
-          rx="2"
-          fill="rgba(0, 0, 0, 0.3)"
-        />
-        <rect
-          x="57"
-          y="55"
-          width="18"
-          height="28"
-          rx="2"
-          fill="rgba(0, 0, 0, 0.3)"
-        />
+        {/* Bottom-left bracket */}
+        <path d="M 15 80 L 15 85 L 20 85" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" fill="none" />
         
-        {/* Door highlights for glass effect */}
-        <rect
-          x="25"
-          y="55"
-          width="18"
-          height="8"
-          rx="2"
-          fill="rgba(255, 255, 255, 0.2)"
-        />
-        <rect
-          x="57"
-          y="55"
-          width="18"
-          height="8"
-          rx="2"
-          fill="rgba(255, 255, 255, 0.2)"
-        />
-        
-        {/* Horizontal door panels */}
-        <line x1="25" y1="63" x2="43" y2="63" stroke="rgba(0, 0, 0, 0.2)" strokeWidth="1" />
-        <line x1="25" y1="71" x2="43" y2="71" stroke="rgba(0, 0, 0, 0.2)" strokeWidth="1" />
-        <line x1="57" y1="63" x2="75" y2="63" stroke="rgba(0, 0, 0, 0.2)" strokeWidth="1" />
-        <line x1="57" y1="71" x2="75" y2="71" stroke="rgba(0, 0, 0, 0.2)" strokeWidth="1" />
-        
-        {/* Window on top */}
-        <rect
-          x="42"
-          y="48"
-          width="16"
-          height="10"
-          rx="1"
-          fill="rgba(255, 255, 255, 0.3)"
-        />
-        <line x1="50" y1="48" x2="50" y2="58" stroke="rgba(0, 0, 0, 0.2)" strokeWidth="1" />
-        
-        {/* Roof edge highlight */}
-        <path
-          d="M50 15 L90 38 L85 38 L50 18 Z"
-          fill="rgba(255, 255, 255, 0.15)"
-        />
-        
-        {/* Building edge shine */}
-        <rect
-          x="15"
-          y="38"
-          width="5"
-          height="50"
-          fill="rgba(255, 255, 255, 0.1)"
-        />
-        
-        <defs>
-          {/* Roof gradient - red */}
-          <linearGradient id="roofGradient" x1="50" y1="15" x2="50" y2="38" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#dc2626" />
-            <stop offset="100%" stopColor="#b91c1c" />
-          </linearGradient>
-          
-          {/* Building gradient - darker red */}
-          <linearGradient id="buildingGradient" x1="50" y1="38" x2="50" y2="88" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#991b1b" />
-            <stop offset="100%" stopColor="#7f1d1d" />
-          </linearGradient>
-          
-          {/* Glass overlay for transparency effect */}
-          <linearGradient id="glassOverlay" x1="50" y1="38" x2="50" y2="88" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="50%" stopColor="transparent" />
-            <stop offset="100%" stopColor="#000000" />
-          </linearGradient>
-        </defs>
+        {/* Bottom-right bracket */}
+        <path d="M 90 80 L 90 85 L 85 85" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" fill="none" />
       </svg>
       
       {variant === 'full' && (
@@ -145,7 +47,7 @@ export default function Logo({ size = 40, variant = 'icon', websiteUrl }: LogoPr
           <h1 style={{
             fontSize: size * 0.5,
             fontWeight: 700,
-            color: '#dc2626',
+            color: '#ffffff',
             margin: 0,
             lineHeight: 1
           }}>

@@ -18,6 +18,7 @@ import AppTour from './components/AppTour';
 import { getSession, clearSession, refreshSession } from './utils/storage';
 import { getWooCommerceSettings } from './utils/settingsHelpers';
 import { logDemoInfo } from './utils/resetDemo';
+import { devLog, devWarn } from './utils/logger';
 
 // Separate component to access useData
 function AppContent() {
@@ -97,7 +98,7 @@ function AppContent() {
       
       // If more than 24 hours have passed, sync
       if (hoursSinceLastSync >= 24) {
-        console.log('Auto-sync interval reached, checking backend status...');
+        devLog('Auto-sync interval reached, checking backend status...');
         
         // Check if backend is available before attempting sync
         const isBackendRunning = await checkBackendStatus();
@@ -114,10 +115,10 @@ function AppContent() {
           return;
         }
         
-        console.log('✅ Backend is running, starting auto-sync...');
+        devLog('✅ Backend is running, starting auto-sync...');
         syncFromWooCommerce().catch(err => {
           // Silently fail auto-sync - don't annoy user with errors
-          console.warn('Auto-sync failed (will retry next interval):', err?.message || err);
+          devWarn('Auto-sync failed (will retry next interval):', err?.message || err);
         });
       }
     };
@@ -144,13 +145,13 @@ function AppContent() {
         const wooConfig = getWooCommerceSettings(settings);
         // Check if WooCommerce auto-sync is enabled
         if (!wooConfig.autoSync) {
-          console.log('Auto-sync is disabled in settings');
+          devLog('Auto-sync is disabled in settings');
           return;
         }
         
         // Check if WooCommerce is configured
         if (!wooConfig.storeUrl || !wooConfig.consumerKey || !wooConfig.consumerSecret) {
-          console.log('WooCommerce not configured, skipping auto-sync');
+          devLog('WooCommerce not configured, skipping auto-sync');
           
           // Check if this is first login (no products or vendors yet)
           const hasData = localStorage.getItem('inventory_products') || localStorage.getItem('inventory_vendors');
@@ -167,16 +168,16 @@ function AppContent() {
         }
         
         // Check if backend is available before attempting sync
-        console.log('Auto-sync enabled, checking backend status...');
+        devLog('Auto-sync enabled, checking backend status...');
         const isBackendRunning = await checkBackendStatus();
         
         if (!isBackendRunning) {
-          console.log('Backend not running, skipping auto-sync');
+          devLog('Backend not running, skipping auto-sync');
           return;
         }
         
         // Run sync
-        console.log('✅ Backend is running, starting auto-sync on login/page load...');
+        devLog('✅ Backend is running, starting auto-sync on login/page load...');
         try {
           await syncFromWooCommerce();
           import('sonner').then(({ toast }) => {
@@ -187,7 +188,7 @@ function AppContent() {
           });
         } catch (err: any) {
           // Silently log error - don't annoy user on login
-          console.warn('Auto-sync failed on login:', err?.message || err);
+          devWarn('Auto-sync failed on login:', err?.message || err);
         }
       };
       
@@ -226,7 +227,7 @@ function AppContent() {
               }
             } catch (err) {
               // If any method fails, at least we tried select()
-              console.debug('Selection fallback:', err);
+              devLog('Selection fallback:', err);
             }
           }, 0);
           
@@ -273,7 +274,7 @@ function AppContent() {
   }, []);
 
   const handleLogin = async (email: string, password: string, keepSignedIn: boolean = false) => {
-    console.log('🔐 Login attempt:', email);
+    devLog('🔐 Login attempt:', email);
     
     // Trim whitespace from inputs
     const trimmedEmail = email.trim().toLowerCase();
@@ -306,7 +307,7 @@ function AppContent() {
       // If not found in local state, try to create/fetch from database
       // This ensures the user exists in Neon DB regardless of localStorage
       if (!existingUser) {
-        console.log('🔄 User not found in local state, ensuring user exists in database...');
+        devLog('🔄 User not found in local state, ensuring user exists in database...');
         
         const newUser = {
           name: registeredUser?.fullName || normalizedEmail.split('@')[0] || 'User',
@@ -317,19 +318,19 @@ function AppContent() {
         
         try {
           // CRITICAL: Always create user in database - this will check for existing user or create new
-          console.log('📝 Ensuring user exists in database:', normalizedEmail);
+          devLog('📝 Ensuring user exists in database:', normalizedEmail);
           const createdUser = await addUser(newUser);
           
           if (createdUser && createdUser.id) {
             existingUser = createdUser;
             setCurrentUser(createdUser);
             localStorage.setItem('currentUser', JSON.stringify(createdUser));
-            console.log('✅ User ensured in database:', createdUser.email, 'ID:', createdUser.id);
+            devLog('✅ User ensured in database:', createdUser.email, 'ID:', createdUser.id);
           } else {
             throw new Error('User creation returned invalid response');
           }
         } catch (err: any) {
-          console.error('❌ CRITICAL: Failed to ensure user in database:', err);
+          devError('❌ CRITICAL: Failed to ensure user in database:', err);
           import('sonner').then(({ toast }) => {
             toast.error('Failed to create user account', {
               description: err.message || 'Database connection failed. Please refresh and try again.',
@@ -343,13 +344,13 @@ function AppContent() {
         // User found in local state - ensure it's set as current user
         setCurrentUser(existingUser);
         localStorage.setItem('currentUser', JSON.stringify(existingUser));
-        console.log('✅ User found and logged in:', existingUser.email);
+        devLog('✅ User found and logged in:', existingUser.email);
       }
       
       setIsAuthenticated(true);
       return true;
     } else {
-      console.log('Login failed - Email:', trimmedEmail, 'Password length:', trimmedPassword.length);
+      devLog('Login failed - Email:', trimmedEmail, 'Password length:', trimmedPassword.length);
       return false;
     }
   };

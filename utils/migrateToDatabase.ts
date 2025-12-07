@@ -5,6 +5,7 @@
 
 import { STORAGE_KEYS, getFromStorage } from './storage';
 import * as db from './database';
+import { devLog, devWarn, devError } from './logger';
 
 export interface MigrationResult {
   success: boolean;
@@ -40,26 +41,26 @@ export async function migrateLocalStorageToDatabase(): Promise<MigrationResult> 
       throw new Error('Database is not available. Please check DATABASE_URL in Vercel.');
     }
 
-    console.log('🔄 Starting migration from localStorage to database...');
+    devLog('🔄 Starting migration from localStorage to database...');
 
     // Migrate Products
     try {
       const products = getFromStorage<any[]>(STORAGE_KEYS.PRODUCTS, []);
       if (products.length > 0) {
-        console.log(`📦 Migrating ${products.length} products...`);
+        devLog(`📦 Migrating ${products.length} products...`);
         for (const product of products) {
           try {
             await db.createProduct(product);
             result.migrated.products++;
           } catch (error: any) {
             if (error.message?.includes('already exists')) {
-              console.log(`⚠️ Product ${product.sku} already exists, skipping`);
+              devWarn(`⚠️ Product ${product.sku} already exists, skipping`);
             } else {
               result.errors.push(`Product ${product.sku}: ${error.message}`);
             }
           }
         }
-        console.log(`✅ Migrated ${result.migrated.products} products`);
+        devLog(`✅ Migrated ${result.migrated.products} products`);
       }
     } catch (error: any) {
       result.errors.push(`Products migration error: ${error.message}`);
@@ -69,7 +70,7 @@ export async function migrateLocalStorageToDatabase(): Promise<MigrationResult> 
     try {
       const purchaseOrders = getFromStorage<any[]>(STORAGE_KEYS.PURCHASE_ORDERS, []);
       if (purchaseOrders.length > 0) {
-        console.log(`📋 Migrating ${purchaseOrders.length} purchase orders...`);
+        devLog(`📋 Migrating ${purchaseOrders.length} purchase orders...`);
         for (const po of purchaseOrders) {
           try {
             await db.createPurchaseOrder(po);
@@ -78,7 +79,7 @@ export async function migrateLocalStorageToDatabase(): Promise<MigrationResult> 
             result.errors.push(`PO ${po.poNumber}: ${error.message}`);
           }
         }
-        console.log(`✅ Migrated ${result.migrated.purchaseOrders} purchase orders`);
+        devLog(`✅ Migrated ${result.migrated.purchaseOrders} purchase orders`);
       }
     } catch (error: any) {
       result.errors.push(`Purchase orders migration error: ${error.message}`);
@@ -88,7 +89,7 @@ export async function migrateLocalStorageToDatabase(): Promise<MigrationResult> 
     try {
       const vendors = getFromStorage<any[]>(STORAGE_KEYS.VENDORS, []);
       if (vendors.length > 0) {
-        console.log(`🏢 Migrating ${vendors.length} vendors...`);
+        devLog(`🏢 Migrating ${vendors.length} vendors...`);
         for (const vendor of vendors) {
           try {
             await db.createVendor(vendor);
@@ -97,7 +98,7 @@ export async function migrateLocalStorageToDatabase(): Promise<MigrationResult> 
             result.errors.push(`Vendor ${vendor.name}: ${error.message}`);
           }
         }
-        console.log(`✅ Migrated ${result.migrated.vendors} vendors`);
+        devLog(`✅ Migrated ${result.migrated.vendors} vendors`);
       }
     } catch (error: any) {
       result.errors.push(`Vendors migration error: ${error.message}`);
@@ -107,7 +108,7 @@ export async function migrateLocalStorageToDatabase(): Promise<MigrationResult> 
     try {
       const warehouses = getFromStorage<any[]>(STORAGE_KEYS.WAREHOUSES, []);
       if (warehouses.length > 0) {
-        console.log(`📦 Migrating ${warehouses.length} warehouses...`);
+        devLog(`📦 Migrating ${warehouses.length} warehouses...`);
         for (const warehouse of warehouses) {
           try {
             await db.createWarehouse(warehouse);
@@ -116,7 +117,7 @@ export async function migrateLocalStorageToDatabase(): Promise<MigrationResult> 
             result.errors.push(`Warehouse ${warehouse.name}: ${error.message}`);
           }
         }
-        console.log(`✅ Migrated ${result.migrated.warehouses} warehouses`);
+        devLog(`✅ Migrated ${result.migrated.warehouses} warehouses`);
       }
     } catch (error: any) {
       result.errors.push(`Warehouses migration error: ${error.message}`);
@@ -126,7 +127,7 @@ export async function migrateLocalStorageToDatabase(): Promise<MigrationResult> 
     try {
       const users = getFromStorage<any[]>(STORAGE_KEYS.USERS, []);
       if (users.length > 0) {
-        console.log(`👥 Migrating ${users.length} users...`);
+        devLog(`👥 Migrating ${users.length} users...`);
         for (const user of users) {
           try {
             await db.createUser(user);
@@ -135,7 +136,7 @@ export async function migrateLocalStorageToDatabase(): Promise<MigrationResult> 
             result.errors.push(`User ${user.email}: ${error.message}`);
           }
         }
-        console.log(`✅ Migrated ${result.migrated.users} users`);
+        devLog(`✅ Migrated ${result.migrated.users} users`);
       }
     } catch (error: any) {
       result.errors.push(`Users migration error: ${error.message}`);
@@ -145,7 +146,7 @@ export async function migrateLocalStorageToDatabase(): Promise<MigrationResult> 
     try {
       const adjustments = getFromStorage<any[]>(STORAGE_KEYS.ADJUSTMENTS, []);
       if (adjustments.length > 0) {
-        console.log(`📊 Migrating ${adjustments.length} inventory adjustments...`);
+        devLog(`📊 Migrating ${adjustments.length} inventory adjustments...`);
         for (const adjustment of adjustments) {
           try {
             await db.createAdjustment(adjustment);
@@ -154,7 +155,7 @@ export async function migrateLocalStorageToDatabase(): Promise<MigrationResult> 
             result.errors.push(`Adjustment ${adjustment.id}: ${error.message}`);
           }
         }
-        console.log(`✅ Migrated ${result.migrated.adjustments} adjustments`);
+        devLog(`✅ Migrated ${result.migrated.adjustments} adjustments`);
       }
     } catch (error: any) {
       result.errors.push(`Adjustments migration error: ${error.message}`);
@@ -163,28 +164,28 @@ export async function migrateLocalStorageToDatabase(): Promise<MigrationResult> 
     // Clear localStorage after successful migration (if all succeeded)
     const totalMigrated = Object.values(result.migrated).reduce((sum, count) => sum + count, 0);
     if (totalMigrated > 0 && result.errors.length === 0) {
-      console.log('🧹 Clearing localStorage after successful migration...');
+      devLog('🧹 Clearing localStorage after successful migration...');
       localStorage.removeItem(STORAGE_KEYS.PRODUCTS);
       localStorage.removeItem(STORAGE_KEYS.PURCHASE_ORDERS);
       localStorage.removeItem(STORAGE_KEYS.VENDORS);
       localStorage.removeItem(STORAGE_KEYS.WAREHOUSES);
       localStorage.removeItem(STORAGE_KEYS.USERS);
       localStorage.removeItem(STORAGE_KEYS.ADJUSTMENTS);
-      console.log('✅ localStorage cleared');
+      devLog('✅ localStorage cleared');
     }
 
     if (result.errors.length > 0) {
       result.success = false;
-      console.warn('⚠️ Migration completed with errors:', result.errors);
+      devWarn('⚠️ Migration completed with errors:', result.errors);
     } else {
-      console.log('✅ Migration completed successfully!');
+      devLog('✅ Migration completed successfully!');
     }
 
     return result;
   } catch (error: any) {
     result.success = false;
     result.errors.push(`Migration failed: ${error.message}`);
-    console.error('❌ Migration failed:', error);
+    devError('❌ Migration failed:', error);
     return result;
   }
 }

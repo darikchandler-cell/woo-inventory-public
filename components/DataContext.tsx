@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { getFromStorage, setToStorage, STORAGE_KEYS } from '../utils/storage';
 import * as db from '../utils/database';
 import { migrateLocalStorageToDatabase } from '../utils/migrateToDatabase';
+import { devLog, devWarn, devError, importantLog } from '../utils/logger';
 
 export interface BundleComponent {
   sku: string;
@@ -246,7 +247,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       try {
         return JSON.parse(stored);
       } catch (e) {
-        console.error('Failed to parse settings:', e);
+        devError('Failed to parse settings:', e);
       }
     }
     return {
@@ -326,8 +327,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         if (!dbAvailable) {
           if (isProduction) {
             // In production, database is REQUIRED - show error but still try to use DB
-            console.error('❌ Database not available in PRODUCTION!');
-            console.error('⚠️ This should not happen - database must be configured.');
+            devError('❌ Database not available in PRODUCTION!');
+            devError('⚠️ This should not happen - database must be configured.');
             toast.error('Database connection failed', {
               description: 'Unable to connect to database. Please refresh the page or contact support.',
               duration: 10000
@@ -338,7 +339,9 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             return;
           } else {
             // Development fallback to localStorage
-            console.warn('⚠️ Database not available in development, using localStorage');
+            // Only show warning if this is unexpected (not just API server not running)
+            // The checkDatabaseAvailable already handled the API server case silently
+            devLog('ℹ️ Using localStorage in development (API server not running or database not configured)');
             setUseDatabase(false);
             
             if (mounted) {
@@ -356,7 +359,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
         // Database is available - always use it
         setUseDatabase(true);
-        console.log('✅ Database available, loading from Neon...');
+        devLog('✅ Database available, loading from Neon...');
 
         // Load all data from database
         if (mounted) {
@@ -398,12 +401,12 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             // Migrate users from localStorage if they exist
             const localUsers = getFromStorage<User[]>(STORAGE_KEYS.USERS, []);
             if (localUsers.length > 0 && usersData.length === 0) {
-              console.log('🔄 Migrating users from localStorage to database...');
+              devLog('🔄 Migrating users from localStorage to database...');
               for (const user of localUsers) {
                 try {
                   await db.createUser(user);
                 } catch (err) {
-                  console.warn('Failed to migrate user:', user.email, err);
+                  devWarn('Failed to migrate user:', user.email, err);
                 }
               }
               // Reload users after migration
@@ -417,7 +420,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             if (productsData.length === 0) {
               const localProducts = getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []);
               if (localProducts.length > 0) {
-                console.log('🔄 Migrating localStorage data to database...');
+                devLog('🔄 Migrating localStorage data to database...');
                 await migrateLocalStorageToDatabase();
                 // Reload from database
                 setTimeout(async () => {
@@ -433,11 +436,11 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               }
             }
 
-            console.log(`✅ Loaded from database: ${productsData.length} products, ${posData.length} POs, ${vendorsData.length} vendors, ${usersData.length} users`);
+            devLog(`✅ Loaded from database: ${productsData.length} products, ${posData.length} POs, ${vendorsData.length} vendors, ${usersData.length} users`);
           }
         }
       } catch (error) {
-        console.error('❌ Failed to load data from database:', error);
+        devError('❌ Failed to load data from database:', error);
         // Fallback to localStorage
         if (mounted) {
           setUseDatabase(false);
@@ -474,7 +477,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     });
     
     if (needsUpdate) {
-      console.log('Migrating products to add default productType');
+      devLog('Migrating products to add default productType');
       setProducts(updatedProducts);
     }
   }, []); // Run once on mount
@@ -494,12 +497,12 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
   // Product Functions
   const addProduct = async (product: Omit<Product, 'id'>) => {
-    console.log(`🔧 addProduct called with:`, product);
+    devLog(`🔧 addProduct called with:`, product);
     
     // Check for duplicate SKU using current state
     const existingSku = products.find(p => p.sku === product.sku);
     if (existingSku) {
-      console.warn(`⚠️ Duplicate SKU detected: ${product.sku}. Skipping add.`);
+      devWarn(`⚠️ Duplicate SKU detected: ${product.sku}. Skipping add.`);
       toast.error('Duplicate SKU', { description: `Product with SKU ${product.sku} already exists` });
       return;
     }
@@ -523,7 +526,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         setProducts(prev => [...prev, newProduct]);
       }
     } catch (error: any) {
-      console.error('Failed to add product:', error);
+      devError('Failed to add product:', error);
       toast.error('Failed to add product', { description: error.message });
       throw error;
     }
@@ -545,7 +548,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         await db.updateProduct(id, { warehouses: updatedProduct.warehouses });
       }
     } catch (error: any) {
-      console.error('Failed to update product:', error);
+      devError('Failed to update product:', error);
       toast.error('Failed to update product', { description: error.message });
       throw error;
     }
@@ -604,7 +607,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         description: 'Product moved to trash. You can restore it from Settings.'
       });
     } catch (error: any) {
-      console.error('Failed to delete product:', error);
+      devError('Failed to delete product:', error);
       toast.error('Failed to delete product', { description: error.message });
     }
   };
@@ -622,7 +625,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       setDeletedProducts(deletedProducts.filter(p => p.id !== id));
       toast.success('Product restored successfully!');
     } catch (error: any) {
-      console.error('Failed to restore product:', error);
+      devError('Failed to restore product:', error);
       toast.error('Failed to restore product', { description: error.message });
     }
   };
@@ -687,7 +690,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           // Save adjustment to database
           if (useDatabase) {
             db.createAdjustment(adjustmentLog).catch(err => {
-              console.error('Failed to save adjustment to database:', err);
+              devError('Failed to save adjustment to database:', err);
             });
           }
         }
@@ -733,7 +736,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           if (useDatabase) {
             adjustmentLogs.forEach(log => {
               db.createAdjustment(log).catch(err => {
-                console.error('Failed to save adjustment to database:', err);
+                devError('Failed to save adjustment to database:', err);
               });
             });
           }
@@ -797,7 +800,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         ));
       }
     } catch (error: any) {
-      console.error('Failed to add purchase order:', error);
+      devError('Failed to add purchase order:', error);
       toast.error('Failed to add purchase order', { description: error.message });
       throw error;
     }
@@ -817,7 +820,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       }
       setPurchaseOrders(prevPOs => prevPOs.map(po => po.id === id ? { ...po, ...updateData } : po));
     } catch (error: any) {
-      console.error('Failed to update purchase order:', error);
+      devError('Failed to update purchase order:', error);
       toast.error('Failed to update purchase order', { description: error.message });
       throw error;
     }
@@ -844,7 +847,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         ));
       }
     } catch (error: any) {
-      console.error('Failed to delete purchase order:', error);
+      devError('Failed to delete purchase order:', error);
       toast.error('Failed to delete purchase order', { description: error.message });
       throw error;
     }
@@ -894,7 +897,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           receivedAt: now
         });
       } catch (error: any) {
-        console.error('Failed to persist PO status to database:', error);
+        devError('Failed to persist PO status to database:', error);
         toast.error('PO received but status not saved to database', {
           description: error.message
         });
@@ -947,7 +950,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                 // Save adjustment to database
                 if (useDatabase) {
                   db.createAdjustment(adjustmentLog).catch(err => {
-                    console.error('Failed to save adjustment to database:', err);
+                    devError('Failed to save adjustment to database:', err);
                   });
                 }
               }
@@ -991,7 +994,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                   // Save adjustment to database
                   if (useDatabase) {
                     db.createAdjustment(adjustmentLog).catch(err => {
-                      console.error('Failed to save adjustment to database:', err);
+                      devError('Failed to save adjustment to database:', err);
                     });
                   }
                 }
@@ -1032,7 +1035,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               // Save adjustment to database
               if (useDatabase) {
                 db.createAdjustment(adjustmentLog).catch(err => {
-                  console.error('Failed to save adjustment to database:', err);
+                  devError('Failed to save adjustment to database:', err);
                 });
               }
             }
@@ -1054,7 +1057,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             activePOs: newActivePOs
           });
         } catch (error: any) {
-          console.error('Failed to persist vendor stats to database:', error);
+          devError('Failed to persist vendor stats to database:', error);
           // Continue with local update even if DB fails
         }
       }
@@ -1107,7 +1110,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               persistPromises.push(
                 db.updateProduct(product.id, { warehouses: product.warehouses })
                   .catch(err => {
-                    console.error(`Failed to persist product ${product.sku} inventory:`, err);
+                    devError(`Failed to persist product ${product.sku} inventory:`, err);
                   })
               );
             }
@@ -1115,15 +1118,15 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           
           // Don't await - let it persist in background
           Promise.all(persistPromises).then(() => {
-            console.log(`✅ Persisted ${persistPromises.length} product inventory updates to database`);
+            devLog(`✅ Persisted ${persistPromises.length} product inventory updates to database`);
           }).catch(err => {
-            console.error('Error persisting product updates:', err);
+            devError('Error persisting product updates:', err);
           });
           
           return prevProducts; // Return unchanged (already updated above)
         });
       } catch (error: any) {
-        console.error('Failed to persist product inventory updates:', error);
+        devError('Failed to persist product inventory updates:', error);
         // Don't fail the whole operation if product persistence fails
       }
     }
@@ -1146,7 +1149,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         setVendors([...vendors, newVendor]);
       }
     } catch (error: any) {
-      console.error('Failed to add vendor:', error);
+      devError('Failed to add vendor:', error);
       toast.error('Failed to add vendor', { description: error.message });
       throw error;
     }
@@ -1159,7 +1162,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       }
       setVendors(prevVendors => prevVendors.map(v => v.id === id ? { ...v, ...updatedVendor } : v));
     } catch (error: any) {
-      console.error('Failed to update vendor:', error);
+      devError('Failed to update vendor:', error);
       toast.error('Failed to update vendor', { description: error.message });
       throw error;
     }
@@ -1172,7 +1175,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       }
       setVendors(prevVendors => prevVendors.filter(v => v.id !== id));
     } catch (error: any) {
-      console.error('Failed to delete vendor:', error);
+      devError('Failed to delete vendor:', error);
       toast.error('Failed to delete vendor', { description: error.message });
       throw error;
     }
@@ -1189,7 +1192,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         setWarehouses([...warehouses, newWarehouse]);
       }
     } catch (error: any) {
-      console.error('Failed to add warehouse:', error);
+      devError('Failed to add warehouse:', error);
       toast.error('Failed to add warehouse', { description: error.message });
       throw error;
     }
@@ -1202,7 +1205,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       }
       setWarehouses(warehouses.map(w => w.id === id ? { ...w, ...updatedWarehouse } : w));
     } catch (error: any) {
-      console.error('Failed to update warehouse:', error);
+      devError('Failed to update warehouse:', error);
       toast.error('Failed to update warehouse', { description: error.message });
       throw error;
     }
@@ -1215,7 +1218,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       }
       setWarehouses(warehouses.filter(w => w.id !== id));
     } catch (error: any) {
-      console.error('Failed to delete warehouse:', error);
+      devError('Failed to delete warehouse:', error);
       toast.error('Failed to delete warehouse', { description: error.message });
       throw error;
     }
@@ -1232,20 +1235,20 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       
       // Always use database in production, or if useDatabase is true
       if (useDatabase || isProduction) {
-        console.log('📝 Creating user in database:', user.email);
+        devLog('📝 Creating user in database:', user.email);
         const newUser = await db.createUser(user);
-        console.log('✅ User created in database:', newUser.email, 'ID:', newUser.id);
+        devLog('✅ User created in database:', newUser.email, 'ID:', newUser.id);
         setUsers([...users, newUser]);
         return newUser as User;
       } else {
         // Development fallback only
-        console.warn('⚠️ Using localStorage for user (development only)');
+        devWarn('⚠️ Using localStorage for user (development only)');
         const newUser = { ...user, id: Date.now().toString() } as User;
         setUsers([...users, newUser]);
         return newUser;
       }
     } catch (error: any) {
-      console.error('❌ Failed to add user:', error);
+      devError('❌ Failed to add user:', error);
       toast.error('Failed to create user account', { 
         description: error.message || 'Database connection failed. Please try again.',
         duration: 10000
@@ -1261,7 +1264,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       }
       setUsers(users.map(u => u.id === id ? { ...u, ...updatedUser } : u));
     } catch (error: any) {
-      console.error('Failed to update user:', error);
+      devError('Failed to update user:', error);
       toast.error('Failed to update user', { description: error.message });
       throw error;
     }
@@ -1274,7 +1277,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       }
       setUsers(users.filter(u => u.id !== id));
     } catch (error: any) {
-      console.error('Failed to delete user:', error);
+      devError('Failed to delete user:', error);
       toast.error('Failed to delete user', { description: error.message });
       throw error;
     }
@@ -1295,19 +1298,19 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       if (useDatabase) {
         // Ensure credentials are stored in database, not localStorage
         db.updateSettings(updated).catch(error => {
-          console.error('Failed to save settings to database:', error);
+          devError('Failed to save settings to database:', error);
           toast.error('Failed to save settings', { description: error.message });
         });
       } else {
         // Development fallback - but warn if credentials are present
         const hasCredentials = updated.woocommerce?.consumerKey || updated.email?.sesAccessKeyId || updated.email?.zohoPassword;
         if (hasCredentials) {
-          console.warn('⚠️ SECURITY WARNING: Credentials stored in localStorage. This should only happen in development.');
+          devWarn('⚠️ SECURITY WARNING: Credentials stored in localStorage. This should only happen in development.');
         }
         try {
           localStorage.setItem('inventory_settings', JSON.stringify(updated));
         } catch (e) {
-          console.error('Failed to save settings:', e);
+          devError('Failed to save settings:', e);
         }
       }
       
@@ -1351,7 +1354,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   // WooCommerce Sync Function
   const syncFromWooCommerce = async () => {
     setIsSyncing(true);
-    console.log('🔄 Starting WooCommerce sync...');
+    devLog('🔄 Starting WooCommerce sync...');
     
     try {
       // Check backend status first
@@ -1362,7 +1365,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       
       // Get WooCommerce settings
       const wooConfig = settings?.woocommerce;
-      console.log('📋 WooCommerce config:', { 
+      devLog('📋 WooCommerce config:', { 
         hasStoreUrl: !!wooConfig?.storeUrl, 
         hasConsumerKey: !!wooConfig?.consumerKey, 
         hasConsumerSecret: !!wooConfig?.consumerSecret 
@@ -1373,18 +1376,18 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       }
 
       // Import WooCommerce utilities
-      console.log('📦 Importing WooCommerce utilities...');
+      devLog('📦 Importing WooCommerce utilities...');
       const { fetchAllWooCommerceProducts } = await import('../utils/woocommerce');
       
       // Fetch products from WooCommerce
-      console.log('🌐 Fetching products from WooCommerce...');
+      devLog('🌐 Fetching products from WooCommerce...');
       const result = await fetchAllWooCommerceProducts({
         storeUrl: wooConfig.storeUrl,
         consumerKey: wooConfig.consumerKey,
         consumerSecret: wooConfig.consumerSecret
       });
 
-      console.log('📊 Fetch result:', { 
+      devLog('📊 Fetch result:', { 
         success: result.success, 
         productCount: result.products?.length || 0,
         error: result.error
@@ -1393,21 +1396,21 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       if (!result.success || !result.products) {
         // Check if it's a CORS error
         if (result.error?.includes('CORS')) {
-          console.warn('⚠️ CORS error detected - WooCommerce sync requires backend proxy');
+          devWarn('⚠️ CORS error detected - WooCommerce sync requires backend proxy');
           throw new Error('CORS Error: WooCommerce API calls must be made from a backend server. Client-side requests are blocked by browser security. See documentation for deployment solutions.');
         }
         throw new Error(result.error || 'Failed to fetch products from WooCommerce');
       }
 
       const wooProducts = result.products;
-      console.log(`📦 Processing ${wooProducts.length} products from WooCommerce...`);
+      devLog(`📦 Processing ${wooProducts.length} products from WooCommerce...`);
       
       if (!wooProducts || wooProducts.length === 0) {
-        console.error('❌ No products received from WooCommerce!');
+        devError('❌ No products received from WooCommerce!');
         throw new Error('No products received from WooCommerce. Check your store configuration.');
       }
       
-      console.log(`📋 First 5 products:`, wooProducts.slice(0, 5).map(p => ({
+      devLog(`📋 First 5 products:`, wooProducts.slice(0, 5).map(p => ({
         id: p.id,
         name: p.name,
         sku: p.sku || 'NO SKU',
@@ -1423,7 +1426,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       // Ensure we have at least one warehouse for inventory assignment
       let defaultWarehouseId = warehouses[0]?.id;
       if (warehouses.length === 0) {
-        console.warn('⚠️ No warehouses found. Creating default warehouse for sync.');
+        devWarn('⚠️ No warehouses found. Creating default warehouse for sync.');
         const defaultWarehouse = {
           id: 'default-warehouse',
           name: 'Default Warehouse',
@@ -1443,7 +1446,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       
       // Process all products - ensure we don't skip any
       wooProducts.forEach((wooProduct, index) => {
-        console.log(`🔄 Processing product ${index + 1}/${wooProducts.length}: ${wooProduct.name} (SKU: ${wooProduct.sku || 'NO SKU'})`);
+        devLog(`🔄 Processing product ${index + 1}/${wooProducts.length}: ${wooProduct.name} (SKU: ${wooProduct.sku || 'NO SKU'})`);
         
         // Generate SKU for products without one
         let productSku = wooProduct.sku;
@@ -1451,13 +1454,13 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           // Generate SKU from product ID and name
           const cleanName = wooProduct.name.replace(/[^a-zA-Z0-9]/g, '').substring(0, 10).toUpperCase();
           productSku = `WC-${wooProduct.id}-${cleanName}`;
-          console.log(`🔧 Generated SKU for product without SKU: ${wooProduct.name} -> ${productSku}`);
+          devLog(`🔧 Generated SKU for product without SKU: ${wooProduct.name} -> ${productSku}`);
         }
 
         const existingProduct = products.find(p => p.sku === productSku);
         
         if (existingProduct) {
-          console.log(`🔄 Will update existing product: ${wooProduct.name}`);
+          devLog(`🔄 Will update existing product: ${wooProduct.name}`);
           
           const regularPrice = parseFloat(wooProduct.regular_price || '0');
           const salePrice = parseFloat(wooProduct.sale_price || wooProduct.regular_price || '0');
@@ -1487,7 +1490,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           });
           updatedCount++;
         } else {
-          console.log(`➕ Will add new product: ${wooProduct.name}`);
+          devLog(`➕ Will add new product: ${wooProduct.name}`);
           
           const warehouseInventory: any = {};
           const stockQty = wooProduct.stock_quantity || 0;
@@ -1523,27 +1526,27 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       });
       
       // Batch update existing products
-      console.log(`📝 Updating ${productsToUpdate.length} existing products...`);
+      devLog(`📝 Updating ${productsToUpdate.length} existing products...`);
       productsToUpdate.forEach(({ id, updates }) => {
         updateProduct(id, updates);
       });
       
       // Batch add new products all at once
       if (productsToAdd.length > 0) {
-        console.log(`📦 Adding ${productsToAdd.length} new products in batch...`);
+        devLog(`📦 Adding ${productsToAdd.length} new products in batch...`);
         
         // Filter out any duplicates before adding
         const existingSkus = new Set(products.map(p => p.sku));
         const uniqueProductsToAdd = productsToAdd.filter(p => {
           if (existingSkus.has(p.sku)) {
-            console.warn(`⚠️ Skipping duplicate SKU: ${p.sku}`);
+            devWarn(`⚠️ Skipping duplicate SKU: ${p.sku}`);
             return false;
           }
           existingSkus.add(p.sku); // Track as we go
           return true;
         });
         
-        console.log(`📦 After filtering duplicates: ${uniqueProductsToAdd.length} products to add`);
+        devLog(`📦 After filtering duplicates: ${uniqueProductsToAdd.length} products to add`);
         
         // Add all products at once using functional update
         setProducts(prevProducts => {
@@ -1553,7 +1556,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
           }));
           
-          console.log(`✅ Batch adding ${newProducts.length} products. Previous count: ${prevProducts.length}, new count: ${prevProducts.length + newProducts.length}`);
+          devLog(`✅ Batch adding ${newProducts.length} products. Previous count: ${prevProducts.length}, new count: ${prevProducts.length + newProducts.length}`);
           return [...prevProducts, ...newProducts];
         });
       }
@@ -1562,13 +1565,13 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       setLastSyncTime(now);
       localStorage.setItem('lastWooCommerceSync', now.toISOString());
 
-      console.log(`✅ Sync complete:`);
-      console.log(`   - Total products from WooCommerce: ${wooProducts.length}`);
-      console.log(`   - Successfully processed: ${syncedCount}`);
-      console.log(`   - New products added: ${newCount}`);
-      console.log(`   - Existing products updated: ${updatedCount}`);
-      console.log(`   - Skipped: ${skippedCount}`);
-      console.log(`   - Current products in app: ${products.length}`);
+      devLog(`✅ Sync complete:`);
+      devLog(`   - Total products from WooCommerce: ${wooProducts.length}`);
+      devLog(`   - Successfully processed: ${syncedCount}`);
+      devLog(`   - New products added: ${newCount}`);
+      devLog(`   - Existing products updated: ${updatedCount}`);
+      devLog(`   - Skipped: ${skippedCount}`);
+      devLog(`   - Current products in app: ${products.length}`);
 
       return {
         success: true,
@@ -1577,15 +1580,15 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         newCount
       };
     } catch (error: any) {
-      console.error('❌ WooCommerce sync error:', error);
-      console.error('Error details:', {
+      devError('❌ WooCommerce sync error:', error);
+      devError('Error details:', {
         message: error?.message,
         stack: error?.stack,
         name: error?.name
       });
       throw error;
     } finally {
-      console.log('🏁 Sync process finished, setting isSyncing to false');
+      devLog('🏁 Sync process finished, setting isSyncing to false');
       setIsSyncing(false);
     }
   };
@@ -1625,11 +1628,11 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
       const daysDiff = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
       
-      console.log(`🛒 Starting WooCommerce sales sync...`);
-      console.log(`📅 Date range: ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()} (${daysDiff} days)`);
+      devLog(`🛒 Starting WooCommerce sales sync...`);
+      devLog(`📅 Date range: ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()} (${daysDiff} days)`);
       
       if (daysDiff > 365) {
-        console.log(`⚠️ Large date range detected (${daysDiff} days). This may take several minutes...`);
+        devLog(`⚠️ Large date range detected (${daysDiff} days). This may take several minutes...`);
       }
 
       // Fetch orders from WooCommerce
@@ -1644,24 +1647,24 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       }
 
       const wooOrders = result.orders;
-      console.log(`📦 Processing ${wooOrders.length} orders from WooCommerce...`);
+      devLog(`📦 Processing ${wooOrders.length} orders from WooCommerce...`);
       
       if (wooOrders.length === 0) {
-        console.warn('⚠️ No orders found in the specified date range.');
-        console.warn(`   Date range: ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()} (${daysDiff} days)`);
-        console.warn('   Possible reasons:');
-        console.warn('   1. No orders exist in WooCommerce for this period');
-        console.warn('   2. Orders are outside the selected date range');
-        console.warn('   3. Orders have statuses that are excluded (we include: completed, processing, on-hold, pending, cancelled, refunded, failed)');
-        console.warn('   4. WooCommerce API pagination or filtering issue');
-        console.warn('');
-        console.warn('   💡 Try:');
-        console.warn('   - Increase the date range (try full backfill button)');
-        console.warn('   - Check WooCommerce admin for actual order dates');
-        console.warn('   - Verify orders are not in draft or other excluded statuses');
+        devWarn('⚠️ No orders found in the specified date range.');
+        devWarn(`   Date range: ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()} (${daysDiff} days)`);
+        devWarn('   Possible reasons:');
+        devWarn('   1. No orders exist in WooCommerce for this period');
+        devWarn('   2. Orders are outside the selected date range');
+        devWarn('   3. Orders have statuses that are excluded (we include: completed, processing, on-hold, pending, cancelled, refunded, failed)');
+        devWarn('   4. WooCommerce API pagination or filtering issue');
+        devWarn('');
+        devWarn('   💡 Try:');
+        devWarn('   - Increase the date range (try full backfill button)');
+        devWarn('   - Check WooCommerce admin for actual order dates');
+        devWarn('   - Verify orders are not in draft or other excluded statuses');
       } else {
         // Show sample of orders being processed
-        console.log(`📋 Sample orders:`, wooOrders.slice(0, 3).map(o => ({
+        devLog(`📋 Sample orders:`, wooOrders.slice(0, 3).map(o => ({
           id: o.id,
           date: o.date_created,
           status: o.status,
@@ -1677,7 +1680,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       );
       
       if (validOrders.length < wooOrders.length) {
-        console.warn(`⚠️ Filtered out ${wooOrders.length - validOrders.length} orders without line items`);
+        devWarn(`⚠️ Filtered out ${wooOrders.length - validOrders.length} orders without line items`);
       }
       
       const newSalesData: SalesData[] = validOrders.map(order => {
@@ -1711,7 +1714,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             // For now, we'll rely on in-memory check but could enhance DB schema
           });
         } catch (error) {
-          console.warn('Failed to check database for existing orders:', error);
+          devWarn('Failed to check database for existing orders:', error);
         }
       }
       
@@ -1777,7 +1780,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             p.sku?.toLowerCase() === item.sku?.toLowerCase() && p.trackInventory
           );
           if (!product) {
-            console.warn(`⚠️ Product not found for SKU: ${item.sku} from order ${sale.orderId}`);
+            devWarn(`⚠️ Product not found for SKU: ${item.sku} from order ${sale.orderId}`);
             return;
           }
           
@@ -1789,7 +1792,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           // This would require order metadata to be passed through, but for now use default
           
           if (!warehouseId) {
-            console.warn(`⚠️ No warehouse found. Skipping inventory update for SKU: ${item.sku}`);
+            devWarn(`⚠️ No warehouse found. Skipping inventory update for SKU: ${item.sku}`);
             return;
           }
           
@@ -1815,7 +1818,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       
       // Apply inventory adjustments (handles both reductions and restorations)
       if (inventoryUpdates.length > 0) {
-        console.log(`📦 Processing inventory adjustments for ${inventoryUpdates.length} order items...`);
+        devLog(`📦 Processing inventory adjustments for ${inventoryUpdates.length} order items...`);
         
         // Track processed orders to prevent duplicate processing
         const processedOrderItems = new Set<string>();
@@ -1827,7 +1830,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           // Create unique key for this order item to prevent duplicate processing
           const orderItemKey = `${orderId}-${product.id}-${warehouseId}`;
           if (processedOrderItems.has(orderItemKey)) {
-            console.warn(`⚠️ Skipping duplicate order item: ${orderItemKey}`);
+            devWarn(`⚠️ Skipping duplicate order item: ${orderItemKey}`);
             return;
           }
           processedOrderItems.add(orderItemKey);
@@ -1876,7 +1879,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                   user: 'WooCommerce Sync'
                 });
                 
-                console.log(`   ✅ ${componentProduct.name} (${componentProduct.sku}): ${componentCurrentQty} → ${componentNewQty} (${componentAdjustment > 0 ? '+' : ''}${componentAdjustment})`);
+                devLog(`   ✅ ${componentProduct.name} (${componentProduct.sku}): ${componentCurrentQty} → ${componentNewQty} (${componentAdjustment > 0 ? '+' : ''}${componentAdjustment})`);
               }
             });
           } else {
@@ -1910,7 +1913,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               user: 'WooCommerce Sync'
             });
             
-            console.log(`   ✅ ${targetProduct.name} (${targetProduct.sku}): ${targetCurrentQty} → ${targetNewQty} (${qtyAdjustment > 0 ? '+' : ''}${qtyAdjustment})`);
+            devLog(`   ✅ ${targetProduct.name} (${targetProduct.sku}): ${targetCurrentQty} → ${targetNewQty} (${qtyAdjustment > 0 ? '+' : ''}${qtyAdjustment})`);
           }
         });
         
@@ -1931,7 +1934,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           if (useDatabase) {
             productUpdates.forEach((update, productId) => {
               db.updateProduct(productId, { warehouses: update.warehouses })
-                .catch(err => console.error(`Failed to persist product ${productId} update:`, err));
+                .catch(err => devError(`Failed to persist product ${productId} update:`, err));
             });
           }
         }
@@ -1944,7 +1947,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           if (useDatabase) {
             adjustmentLogs.forEach(log => {
               db.createAdjustment(log).catch(err => {
-                console.error('Failed to save adjustment to database:', err);
+                devError('Failed to save adjustment to database:', err);
               });
             });
           }
@@ -1980,12 +1983,12 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                   date: sale.date
                 });
               } catch (error) {
-                console.error('Failed to save sales data to database:', error);
+                devError('Failed to save sales data to database:', error);
               }
             }
           }
         } catch (error) {
-          console.error('Failed to persist sales data:', error);
+          devError('Failed to persist sales data:', error);
         }
       } else {
         localStorage.setItem('woocommerce_sales', JSON.stringify(mergedSales));
@@ -2007,30 +2010,30 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         });
       });
 
-      console.log(`\n✅ WooCommerce sales sync complete:`);
-      console.log(`   - Total orders fetched from WooCommerce: ${wooOrders.length}`);
-      console.log(`   - Valid orders with line items: ${validOrders.length}`);
-      console.log(`   - New orders added to app: ${uniqueNewSales.length}`);
-      console.log(`   - Orders with status updates: ${updatedSales.length}`);
-      console.log(`   - Duplicate orders skipped: ${validOrders.length - uniqueNewSales.length - updatedSales.length}`);
-      console.log(`   - Inventory items updated: ${inventoryUpdates.length}`);
-      console.log(`   - Total sales records in app now: ${mergedSales.length}`);
-      console.log(`   - Unique SKUs in sales data: ${allSkus.size}`);
+      devLog(`\n✅ WooCommerce sales sync complete:`);
+      devLog(`   - Total orders fetched from WooCommerce: ${wooOrders.length}`);
+      devLog(`   - Valid orders with line items: ${validOrders.length}`);
+      devLog(`   - New orders added to app: ${uniqueNewSales.length}`);
+      devLog(`   - Orders with status updates: ${updatedSales.length}`);
+      devLog(`   - Duplicate orders skipped: ${validOrders.length - uniqueNewSales.length - updatedSales.length}`);
+      devLog(`   - Inventory items updated: ${inventoryUpdates.length}`);
+      devLog(`   - Total sales records in app now: ${mergedSales.length}`);
+      devLog(`   - Unique SKUs in sales data: ${allSkus.size}`);
       if (allSkus.size > 0 && allSkus.size <= 10) {
-        console.log(`   - Sample SKUs: ${Array.from(allSkus).slice(0, 5).join(', ')}`);
+        devLog(`   - Sample SKUs: ${Array.from(allSkus).slice(0, 5).join(', ')}`);
       }
       
       if (wooOrders.length === 0) {
-        console.log(`\n⚠️ No orders were found. Sync completed but no data was imported.`);
-        console.log(`   Check the warnings above for troubleshooting steps.`);
+        devLog(`\n⚠️ No orders were found. Sync completed but no data was imported.`);
+        devLog(`   Check the warnings above for troubleshooting steps.`);
       } else if (daysDiff > 365 && uniqueNewSales.length > 0) {
-        console.log(`\n📊 Backfill complete! Added ${uniqueNewSales.length} historical orders from the past ${daysDiff} days.`);
+        devLog(`\n📊 Backfill complete! Added ${uniqueNewSales.length} historical orders from the past ${daysDiff} days.`);
       } else if (uniqueNewSales.length === 0 && wooOrders.length > 0) {
-        console.log(`\nℹ️ All ${wooOrders.length} orders were already imported. No new data added.`);
+        devLog(`\nℹ️ All ${wooOrders.length} orders were already imported. No new data added.`);
       }
 
     } catch (error) {
-      console.error('WooCommerce sales sync error:', error);
+      devError('WooCommerce sales sync error:', error);
       throw error;
     } finally {
       setIsSyncing(false);

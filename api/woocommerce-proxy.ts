@@ -7,8 +7,40 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import axios from 'axios';
+import { z } from 'zod';
+import { authenticateRequest, checkRateLimit, getRateLimitId } from './auth';
+
+// Request validation schema
+const WooCommerceProxySchema = z.object({
+  storeUrl: z.string().url('Invalid store URL format'),
+  consumerKey: z.string().min(10, 'Consumer key too short').max(200, 'Consumer key too long'),
+  consumerSecret: z.string().min(10, 'Consumer secret too short').max(200, 'Consumer secret too long'),
+  endpoint: z.string().regex(/^\/[a-z0-9\/\-_]*$/i, 'Invalid endpoint format').max(500, 'Endpoint too long'),
+  method: z.enum(['GET', 'POST', 'PUT', 'DELETE', 'PATCH']).optional().default('GET'),
+  data: z.any().optional()
+});
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  // CORS headers
+  const origin = req.headers.origin;
+  const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || [
+    'https://inv.backyardlandscapesupply.com',
+    'http://localhost:5173',
+    'http://localhost:4173'
+  ];
+  
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  }
+  
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-User-Email');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
   // Only allow POST requests
   if (req.method !== 'POST') {
     return res.status(405).json({ 
@@ -17,8 +49,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   }
 
+  // Authentication check
+  const auth = await authenticateRequest(req);
+  if (!auth) {
+    return res.status(401).json({ 
+      error: 'Unauthorized',
+      message: 'User email required. Include X-User-Email header.'
+    });
+  }
+
+  // Rate limiting
+  const rateLimitId = getRateLimitId(req);
+  if (!checkRateLimit(rateLimitId, 100, 15 * 60 * 1000)) {
+    return res.status(429).json({
+      error: 'Rate limit exceeded',
+      message: 'Too many requests. Please try again later.'
+    });
+  }
+
   try {
-    const { storeUrl, consumerKey, consumerSecret, endpoint, method = 'GET', data } = req.body;
+    // Validate input with Zod
+    const validation = WooCommerceProxySchema.safeParse(req.body);
+    if (!validation.success) {
+      return res.status(400).json({
+        error: 'Invalid input',
+        message: 'Request validation failed',
+        details: validation.error.errors
+      });
+    }
+
+    const { storeUrl, consumerKey, consumerSecret, endpoint, method = 'GET', data } = validation.data;
     
     // Validate required parameters
     if (!storeUrl || !consumerKey || !consumerSecret || !endpoint) {

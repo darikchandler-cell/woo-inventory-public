@@ -181,3 +181,4 @@ All backend tests pass. The integration is fully functional and ready for use in
 
 **Recommendation**: Proceed with frontend testing using the corrected credentials in the app's Settings → WooCommerce section.
 
+

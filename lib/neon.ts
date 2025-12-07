@@ -1,14 +1,28 @@
+/**
+ * ⚠️ DEPRECATED: This file should NOT be used in client-side code
+ * 
+ * SECURITY WARNING: Database credentials should NEVER be exposed to the client.
+ * This file was created for server-side use but should not be imported in components.
+ * 
+ * Use the API endpoints instead:
+ * - GET/POST/PUT/DELETE /api/data?type=<resource>
+ * 
+ * This file is kept only for TypeScript type definitions.
+ */
+
 import { neon, neonConfig } from '@neondatabase/serverless';
 
 // Neon database configuration
-// Get connection string from environment variable
+// ⚠️ WARNING: VITE_ env vars are exposed to the browser - DO NOT USE IN PRODUCTION
+// This should only be used for server-side code or type definitions
 const connectionString = import.meta.env.VITE_DATABASE_URL || '';
 
 // Configure Neon
 neonConfig.fetchConnectionCache = true;
 
 // Create database client
-export const sql = neon(connectionString);
+// ⚠️ DO NOT USE THIS IN CLIENT COMPONENTS - Use API endpoints instead
+export const sql = connectionString ? neon(connectionString) : null;
 
 // Database types (matching your schema)
 export type Database = {

@@ -22,6 +22,7 @@ export default class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    // Always log error boundary errors - these are critical
     console.error('Uncaught error:', error, errorInfo);
     this.setState({
       error,

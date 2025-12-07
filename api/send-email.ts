@@ -6,42 +6,48 @@
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { z } from 'zod';
+import { authenticateRequest, checkRateLimit, getRateLimitId } from './auth';
 
-interface EmailConfig {
-  provider: 'ses' | 'zoho';
-  fromEmail: string;
-  fromName: string;
-  // AWS SES
-  sesRegion?: string;
-  sesAccessKeyId?: string;
-  sesSecretAccessKey?: string;
-  // Zoho
-  zohoSmtpHost?: string;
-  zohoSmtpPort?: number;
-  zohoUsername?: string;
-  zohoPassword?: string;
-}
+// Validation schemas
+const EmailConfigSchema = z.object({
+  provider: z.enum(['ses', 'zoho']),
+  fromEmail: z.string().email('Invalid from email'),
+  fromName: z.string().min(1).max(200),
+  sesRegion: z.string().optional(),
+  sesAccessKeyId: z.string().optional(),
+  sesSecretAccessKey: z.string().optional(),
+  zohoSmtpHost: z.string().optional(),
+  zohoSmtpPort: z.number().int().min(1).max(65535).optional(),
+  zohoUsername: z.string().email().optional(),
+  zohoPassword: z.string().optional()
+});
 
-interface EmailAttachment {
-  filename: string;
-  content: string; // base64 encoded
-  contentType?: string;
-}
+const EmailAttachmentSchema = z.object({
+  filename: z.string().min(1).max(255),
+  content: z.string(), // base64 encoded
+  contentType: z.string().optional()
+});
 
-interface EmailData {
-  to: string | string[];
-  cc?: string | string[];
-  bcc?: string | string[];
-  subject: string;
-  htmlBody: string;
-  textBody?: string;
-  attachments?: EmailAttachment[];
-}
+const EmailDataSchema = z.object({
+  to: z.union([z.string().email(), z.array(z.string().email())]),
+  cc: z.union([z.string().email(), z.array(z.string().email())]).optional(),
+  bcc: z.union([z.string().email(), z.array(z.string().email())]).optional(),
+  subject: z.string().min(1).max(500),
+  htmlBody: z.string().min(1).max(1000000), // 1MB max
+  textBody: z.string().max(1000000).optional(),
+  attachments: z.array(EmailAttachmentSchema).max(10).optional() // Max 10 attachments
+});
+
+const SendEmailRequestSchema = z.object({
+  config: EmailConfigSchema,
+  emailData: EmailDataSchema
+});
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // CORS headers - set for all requests
+  // CORS headers - use environment variable for allowed origins
   const origin = req.headers.origin;
-  const allowedOrigins = [
+  const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || [
     'https://inv.backyardlandscapesupply.com',
     'http://localhost:5173',
     'http://localhost:4173'
@@ -52,7 +58,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-User-Email');
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Max-Age', '86400'); // 24 hours
 
@@ -71,9 +77,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       allowed: ['POST', 'OPTIONS']
     });
   }
+
+  // Authentication check
+  const auth = await authenticateRequest(req);
+  if (!auth) {
+    return res.status(401).json({
+      error: 'Unauthorized',
+      message: 'User email required. Include X-User-Email header.'
+    });
+  }
+
+  // Rate limiting (stricter for email sending)
+  const rateLimitId = getRateLimitId(req);
+  if (!checkRateLimit(rateLimitId, 20, 15 * 60 * 1000)) { // 20 emails per 15 minutes
+    return res.status(429).json({
+      error: 'Rate limit exceeded',
+      message: 'Too many email requests. Please try again later.'
+    });
+  }
   
   // Log request for debugging
-  console.log(`[send-email] Received POST request from ${origin || 'unknown origin'}`);
+  console.log(`[send-email] Received POST request from ${auth.email} (${origin || 'unknown origin'})`);
 
   try {
     // Parse request body (Vercel may need explicit parsing)
@@ -90,7 +114,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
     
-    const { config, emailData }: { config: EmailConfig; emailData: EmailData } = body;
+    // Validate input with Zod
+    const validation = SendEmailRequestSchema.safeParse(body);
+    if (!validation.success) {
+      return res.status(400).json({
+        error: 'Invalid input',
+        message: 'Request validation failed',
+        details: validation.error.errors
+      });
+    }
+
+    const { config, emailData } = validation.data;
     
     // Log request details for debugging
     console.log('Email API Request:', {

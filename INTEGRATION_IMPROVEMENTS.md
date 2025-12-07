@@ -110,3 +110,4 @@ All code changes are complete. The integration now:
 
 **Next Step**: Provide your WooCommerce Store URL and we can begin testing!
 
+

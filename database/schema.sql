@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
   tax DECIMAL(10, 2) NOT NULL DEFAULT 0,
   total DECIMAL(10, 2) NOT NULL DEFAULT 0,
   notes TEXT,
+  received_by TEXT, -- Name or email of user who received/marked this PO as delivered
+  received_at TIMESTAMPTZ, -- Timestamp when this PO was received/marked as delivered
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -133,6 +135,7 @@ CREATE INDEX IF NOT EXISTS idx_products_user_id ON products(user_id);
 CREATE INDEX IF NOT EXISTS idx_products_sku ON products(sku);
 CREATE INDEX IF NOT EXISTS idx_purchase_orders_user_id ON purchase_orders(user_id);
 CREATE INDEX IF NOT EXISTS idx_purchase_orders_status ON purchase_orders(status);
+CREATE INDEX IF NOT EXISTS idx_purchase_orders_received_at ON purchase_orders(received_at);
 CREATE INDEX IF NOT EXISTS idx_vendors_user_id ON vendors(user_id);
 CREATE INDEX IF NOT EXISTS idx_warehouses_user_id ON warehouses(user_id);
 CREATE INDEX IF NOT EXISTS idx_inventory_adjustments_product_id ON inventory_adjustments(product_id);

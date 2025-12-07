@@ -34,15 +34,18 @@ async function getOrCreateUser(email: string): Promise<string> {
   const normalizedEmail = email.toLowerCase().trim();
   
   // Use case-insensitive matching
+  // Cast parameter to text to help PostgreSQL determine the type
   let userResult = await sql`
-    SELECT id FROM users WHERE LOWER(email) = ${normalizedEmail} LIMIT 1
+    SELECT id FROM users WHERE LOWER(email) = ${normalizedEmail}::text LIMIT 1
   `;
   
   if (userResult.length === 0) {
     console.log(`🆕 Creating new user in database: ${normalizedEmail}`);
+    const userName = normalizedEmail.split('@')[0];
+    const tempHash = `temp_hash_${Date.now()}`;
     const newUser = await sql`
       INSERT INTO users (email, password_hash, name, role)
-      VALUES (${normalizedEmail}, 'temp_hash_${Date.now()}', ${normalizedEmail.split('@')[0]}, 'user')
+      VALUES (${normalizedEmail}::text, ${tempHash}::text, ${userName}::text, 'user'::text)
       RETURNING id
     `;
     console.log(`✅ User created with ID: ${newUser[0].id}`);
@@ -54,9 +57,9 @@ async function getOrCreateUser(email: string): Promise<string> {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // CORS headers
+  // CORS headers - use environment variable for allowed origins
   const origin = req.headers.origin;
-  const allowedOrigins = [
+  const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || [
     'https://inv.backyardlandscapesupply.com',
     'http://localhost:5173',
     'http://localhost:4173'
@@ -67,7 +70,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User-Email');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User-Email, Authorization');
   res.setHeader('Access-Control-Allow-Credentials', 'true');
 
   if (req.method === 'OPTIONS') {
@@ -163,7 +166,8 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
       const pos = await sql`
         SELECT id, po_number as "poNumber", vendor, date, items,
                payment_terms as "paymentTerms", warehouse, status, paid,
-               subtotal, tax, total, notes, created_at as "createdAt",
+               subtotal, tax, total, notes, received_by as "receivedBy",
+               received_at as "receivedAt", created_at as "createdAt",
                updated_at as "updatedAt"
         FROM purchase_orders WHERE user_id = ${userId} ORDER BY created_at DESC
       `;
@@ -180,7 +184,9 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
         subtotal: Number(po.subtotal),
         tax: Number(po.tax),
         total: Number(po.total),
-        notes: po.notes || undefined
+        notes: po.notes || undefined,
+        receivedBy: po.receivedBy || undefined,
+        receivedAt: po.receivedAt || undefined
       })));
     }
 
@@ -321,6 +327,22 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
       })));
     }
 
+    case 'sales': {
+      const sales = await sql`
+        SELECT id, sku, product_name as "productName", quantity, amount, date
+        FROM sales_data WHERE user_id = ${userId}
+        ORDER BY date DESC
+      `;
+      return res.json(sales.map(s => ({
+        id: s.id,
+        sku: s.sku,
+        productName: s.productName,
+        quantity: Number(s.quantity),
+        amount: Number(s.amount),
+        date: s.date
+      })));
+    }
+
     default:
       return res.status(400).json({ error: `Unknown data type: ${type}` });
   }
@@ -420,6 +442,19 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
         return res.json({ id: result[0].id, ...data });
       }
 
+      case 'sales': {
+        // Insert sales data (deduplicate by sku + date if needed)
+        const result = await sql`
+          INSERT INTO sales_data (sku, product_name, quantity, amount, date, user_id)
+          VALUES (
+            ${data.sku}, ${data.productName || ''}, ${data.quantity || 0},
+            ${data.amount || 0}, ${data.date}, ${userId}
+          )
+          RETURNING id
+        `;
+        return res.json({ id: result[0].id, ...data });
+      }
+
       case 'users': {
         // Normalize email to lowercase for consistent matching
         const normalizedEmail = (data.email || '').toLowerCase().trim();
@@ -432,7 +467,7 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
         
         // Check if user already exists by email (case-insensitive)
         const existing = await sql`
-          SELECT id, name, email, role, status FROM users WHERE LOWER(email) = ${normalizedEmail} LIMIT 1
+          SELECT id, name, email, role, status FROM users WHERE LOWER(email) = ${normalizedEmail}::text LIMIT 1
         `;
         if (existing.length > 0) {
           console.log(`✅ User already exists: ${normalizedEmail}, ID: ${existing[0].id}`);
@@ -456,7 +491,7 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
         console.log(`🆕 Inserting new user: ${normalizedEmail}`);
         const result = await sql`
           INSERT INTO users (email, password_hash, name, role, status)
-          VALUES (${normalizedEmail}, ${tempHash}, ${userName}, ${userRole}, ${userStatus})
+          VALUES (${normalizedEmail}::text, ${tempHash}::text, ${userName}::text, ${userRole}::text, ${userStatus}::text)
           RETURNING id, name, email, role, status
         `;
         
@@ -516,6 +551,8 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
               status = ${updates.status || null},
               paid = ${updates.paid !== undefined ? updates.paid : null},
               notes = ${updates.notes || null},
+              received_by = ${updates.receivedBy || null},
+              received_at = ${updates.receivedAt || null},
               updated_at = NOW()
           WHERE id = ${id} AND user_id = ${userId}
           RETURNING id

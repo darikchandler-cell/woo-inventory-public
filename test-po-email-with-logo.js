@@ -135,3 +135,4 @@ console.log('   - Company name and website');
 console.log('   - Blue header matching email template');
 console.log('   - Professional formatting and colors');
 
+

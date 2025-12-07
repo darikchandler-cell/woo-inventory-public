@@ -3,6 +3,8 @@
  * Handles all API calls to /api/data endpoints
  */
 
+import { devLog, devWarn, devError } from './logger';
+
 // Cache for database availability check to prevent duplicate requests
 let availabilityCheckCache: {
   promise: Promise<boolean> | null;
@@ -56,12 +58,12 @@ function getUserEmail(suppressWarning: boolean = false): string {
     // Last resort: return empty string to force error rather than wrong user
     // Only log warning if not suppressed (e.g., during availability checks)
     if (!suppressWarning) {
-      console.warn('No user email found in localStorage or session');
+      devWarn('No user email found in localStorage or session');
     }
     return '';
   } catch {
     if (!suppressWarning) {
-      console.warn('Failed to get user email from localStorage');
+      devWarn('Failed to get user email from localStorage');
     }
     return '';
   }
@@ -96,8 +98,35 @@ async function apiFetch(
     clearTimeout(timeoutId);
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: response.statusText }));
-      throw new Error(error.error || `API error: ${response.status} ${response.statusText}`);
+      let errorData;
+      try {
+        errorData = await response.json();
+      } catch {
+        // If response is not JSON, check if it's a proxy error
+        if (response.status === 500 && response.statusText === 'Internal Server Error') {
+          // This might be a proxy error - check if backend is running
+          const isDev = typeof window !== 'undefined' && 
+                        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+          if (isDev) {
+            throw new Error('Backend server not running. Please run `vercel dev` in a separate terminal to start the API server.');
+          }
+        }
+        errorData = { error: response.statusText, message: response.statusText };
+      }
+      
+      // Provide more helpful error messages
+      const errorMessage = errorData.message || errorData.error || `API error: ${response.status} ${response.statusText}`;
+      
+      // Check for common issues
+      if (errorMessage.includes('Database not configured') || errorMessage.includes('DATABASE_URL')) {
+        const isDev = typeof window !== 'undefined' && 
+                      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        if (isDev) {
+          throw new Error('DATABASE_URL not set. Create a .env.local file with your Neon database connection string. See LOCALHOST_FIX.md for details.');
+        }
+      }
+      
+      throw new Error(errorMessage);
     }
 
     return response.json();
@@ -234,13 +263,13 @@ export async function fetchUsers(): Promise<any[]> {
 }
 
 export async function createUser(user: any): Promise<User> {
-  console.log('📡 Creating user via API:', user.email);
+  devLog('📡 Creating user via API:', user.email);
   try {
     const result = await apiFetch('/data?type=users', {
       method: 'POST',
       body: JSON.stringify(user),
     });
-    console.log('✅ User API response:', result);
+    devLog('✅ User API response:', result);
     
     // Validate response has required fields
     if (!result || !result.id || !result.email) {
@@ -249,7 +278,7 @@ export async function createUser(user: any): Promise<User> {
     
     return result as User;
   } catch (error: any) {
-    console.error('❌ User creation API error:', error);
+    devError('❌ User creation API error:', error);
     throw error;
   }
 }
@@ -322,40 +351,160 @@ export async function checkDatabaseAvailable(): Promise<boolean> {
   // Start new availability check
   const checkPromise = (async (): Promise<boolean> => {
     try {
-      // Try a simple health check - fetch users or settings (lighter than products)
-      // Suppress warnings during availability check (no user email needed for health check)
-      await apiFetch('/data?type=users', {}, true);
-      console.log('✅ Database connection verified');
-      availabilityCheckCache.result = true;
-      availabilityCheckCache.timestamp = Date.now();
-      return true;
-    } catch (error: any) {
-      // Only log connection errors in development, and make them less alarming
-      const isConnectionError = error.name === 'ConnectionError' || 
-                                error.message?.includes('Connection refused') ||
-                                error.message?.includes('Failed to fetch') ||
-                                error.message?.includes('Connection timeout');
+      // Use health endpoint which doesn't require authentication
+      // This allows checking database availability before user login
+      const baseUrl = getApiBase();
+      const url = `${baseUrl}/health`;
       
-      if (isConnectionError) {
-        // In development, this is expected if backend isn't running
+      // Create AbortController for timeout
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3000); // 3 second timeout
+      
+      const response = await fetch(url, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+      
+      clearTimeout(timeoutId);
+      
+      // Check if response is HTML (means API server isn't running or proxy failed)
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('text/html')) {
         const isDev = typeof window !== 'undefined' && 
                       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
         if (isDev) {
-          // Don't log as error in dev - it's expected if backend isn't running
-          // Cache the result for a shorter duration in dev (2 seconds)
+          // In development, silently return false - API server not running is expected
           availabilityCheckCache.result = false;
           availabilityCheckCache.timestamp = Date.now();
           return false;
         }
+        throw new Error('API endpoint returned HTML instead of JSON. Check API server configuration.');
       }
       
-      // Only log non-connection errors or connection errors in production
-      if (!isConnectionError) {
-        console.error('❌ Database availability check failed:', error);
-        if (error.message) {
-          console.error('Error message:', error.message);
+      if (!response.ok) {
+        // Health endpoint should return 200 or 503
+        // 401 means endpoint requires auth (shouldn't happen for /health)
+        // 503 means service unavailable (database down)
+        // Other errors mean something else is wrong
+        if (response.status === 401) {
+          // This shouldn't happen for /health, but if it does, treat as unavailable
+          throw new Error('Health endpoint requires authentication (unexpected)');
         }
+        throw new Error(`Health check returned ${response.status}`);
       }
+      
+      // Try to parse JSON, but handle HTML responses gracefully
+      let healthData;
+      let text: string;
+      try {
+        text = await response.text();
+      } catch (textError: any) {
+        // If we can't even read the response text, it's a connection issue
+        const isDev = typeof window !== 'undefined' && 
+                      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        if (isDev) {
+          availabilityCheckCache.result = false;
+          availabilityCheckCache.timestamp = Date.now();
+          return false;
+        }
+        throw new Error(`Failed to read health check response: ${textError.message}`);
+      }
+      
+      // Check if response is HTML (starts with <!DOCTYPE or <html)
+      if (text.trim().startsWith('<!DOCTYPE') || text.trim().startsWith('<html')) {
+        const isDev = typeof window !== 'undefined' && 
+                      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        if (isDev) {
+          // In development, silently return false - API server not running is expected
+          availabilityCheckCache.result = false;
+          availabilityCheckCache.timestamp = Date.now();
+          return false;
+        }
+        throw new Error('API endpoint returned HTML instead of JSON. Check API server configuration.');
+      }
+      
+      // Try to parse JSON
+      try {
+        healthData = JSON.parse(text);
+      } catch (parseError: any) {
+        // If JSON parsing fails, check if it's because we got HTML
+        const isDev = typeof window !== 'undefined' && 
+                      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        
+        // Check for HTML/JSON parsing errors
+        if (parseError.message?.includes('HTML') || 
+            parseError.message?.includes('vercel dev') ||
+            parseError.message?.includes('Unexpected token') ||
+            parseError.message?.includes('<!DOCTYPE') ||
+            parseError.message?.includes('is not valid JSON')) {
+          if (isDev) {
+            // In development, silently return false - API server not running is expected
+            availabilityCheckCache.result = false;
+            availabilityCheckCache.timestamp = Date.now();
+            return false;
+          }
+          throw parseError;
+        }
+        throw new Error(`Failed to parse health check response: ${parseError.message}`);
+      }
+      
+      // Check if database status is ok or degraded (degraded means connected but missing tables)
+      const dbStatus = healthData?.checks?.database?.status;
+      const isAvailable = dbStatus === 'ok' || dbStatus === 'warning';
+      
+      if (isAvailable) {
+        devLog('✅ Database connection verified via health check');
+        availabilityCheckCache.result = true;
+        availabilityCheckCache.timestamp = Date.now();
+        return true;
+      } else {
+        // Database connection failed or not configured
+        throw new Error(healthData?.checks?.database?.message || 'Database not available');
+      }
+    } catch (error: any) {
+      const isDev = typeof window !== 'undefined' && 
+                    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+      
+      // Check if this is a connection/API server error
+      const isConnectionError = error.name === 'AbortError' ||
+                                error.name === 'ConnectionError' || 
+                                error.message?.includes('Connection refused') ||
+                                error.message?.includes('Failed to fetch') ||
+                                error.message?.includes('Connection timeout') ||
+                                error.message?.includes('NetworkError') ||
+                                error.message?.includes('API server not running') ||
+                                error.message?.includes('vercel dev') ||
+                                error.message?.includes('HTML instead of JSON');
+      
+      // Check if this is a JSON parsing error (likely HTML response)
+      const isHtmlResponseError = error.message?.includes('Unexpected token') ||
+                                  error.message?.includes('HTML') ||
+                                  error.message?.includes('<!DOCTYPE') ||
+                                  error.message?.includes('is not valid JSON');
+      
+      // In development, silently handle expected errors (API server not running)
+      if (isDev && (isConnectionError || isHtmlResponseError)) {
+        // Don't log - it's expected if backend isn't running
+        // Cache the result for a shorter duration in dev (2 seconds)
+        availabilityCheckCache.result = false;
+        availabilityCheckCache.timestamp = Date.now();
+        return false;
+      }
+      
+      // Only log unexpected errors or errors in production
+      if (!isConnectionError && !isHtmlResponseError) {
+        devError('❌ Database availability check failed:', error);
+        if (error.message) {
+          devError('Error message:', error.message);
+        }
+      } else if (!isDev) {
+        // In production, log connection errors (they're unexpected)
+        devError('❌ Database connection failed:', error.message || error);
+      }
+      
       availabilityCheckCache.result = false;
       availabilityCheckCache.timestamp = Date.now();
       return false;

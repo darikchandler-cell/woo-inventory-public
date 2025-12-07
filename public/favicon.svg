@@ -1,26 +1,26 @@
 <svg width="32" height="32" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <!-- Red list/document icon with corner brackets -->
+  <!-- White list/document icon with corner brackets -->
   
   <!-- Three bullet points on the left -->
-  <circle cx="25" cy="30" r="4" fill="#dc2626" />
-  <circle cx="25" cy="50" r="4" fill="#dc2626" />
-  <circle cx="25" cy="70" r="4" fill="#dc2626" />
+  <circle cx="25" cy="30" r="4" fill="#ffffff" />
+  <circle cx="25" cy="50" r="4" fill="#ffffff" />
+  <circle cx="25" cy="70" r="4" fill="#ffffff" />
   
   <!-- Three horizontal lines on the right -->
-  <rect x="40" y="26" width="35" height="8" rx="2" fill="#dc2626" />
-  <rect x="40" y="46" width="35" height="8" rx="2" fill="#dc2626" />
-  <rect x="40" y="66" width="35" height="8" rx="2" fill="#dc2626" />
+  <rect x="40" y="26" width="35" height="8" rx="2" fill="#ffffff" />
+  <rect x="40" y="46" width="35" height="8" rx="2" fill="#ffffff" />
+  <rect x="40" y="66" width="35" height="8" rx="2" fill="#ffffff" />
   
   <!-- Corner brackets (L-shaped) -->
   <!-- Top-left bracket -->
-  <path d="M 15 20 L 15 15 L 20 15" stroke="#dc2626" stroke-width="3" stroke-linecap="round" fill="none" />
+  <path d="M 15 20 L 15 15 L 20 15" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none" />
   
   <!-- Top-right bracket -->
-  <path d="M 85 15 L 90 15 L 90 20" stroke="#dc2626" stroke-width="3" stroke-linecap="round" fill="none" />
+  <path d="M 85 15 L 90 15 L 90 20" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none" />
   
   <!-- Bottom-left bracket -->
-  <path d="M 15 80 L 15 85 L 20 85" stroke="#dc2626" stroke-width="3" stroke-linecap="round" fill="none" />
+  <path d="M 15 80 L 15 85 L 20 85" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none" />
   
   <!-- Bottom-right bracket -->
-  <path d="M 90 80 L 90 85 L 85 85" stroke="#dc2626" stroke-width="3" stroke-linecap="round" fill="none" />
+  <path d="M 90 80 L 90 85 L 85 85" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none" />
 </svg>

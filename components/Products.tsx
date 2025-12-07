@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { useData } from './DataContext';
 import { PlusIcon, WarningIcon, ProductIcon, CheckIcon, SettingsIcon, EditIcon, TrashIcon, RefreshIcon, UploadIcon, DownloadIcon, MoreVerticalIcon, BarChartIcon, SearchIcon, CloseIcon } from './Icons';
 import { formatCurrency, formatNumber } from '../utils/formatting';
+import { devLog } from '../utils/logger';
 
 type SortField = 'name' | 'sku' | 'vendor' | 'totalOnHand' | 'reorderLevel' | 'warehouse-1' | 'warehouse-2' | 'status';
 type SortDirection = 'asc' | 'desc';
@@ -116,11 +117,11 @@ export default function Products() {
 
   // Debug: Log current state on mount
   useEffect(() => {
-    console.log('🔍 Products component mounted:');
-    console.log(`  - Total products: ${products.length}`);
-    console.log(`  - Search query: "${searchQuery}"`);
-    console.log(`  - Vendor filter: "${vendorFilter}"`);
-    console.log(`  - Mobile search: "${mobileSearchQuery}"`);
+    devLog('🔍 Products component mounted:');
+    devLog(`  - Total products: ${products.length}`);
+    devLog(`  - Search query: "${searchQuery}"`);
+    devLog(`  - Vendor filter: "${vendorFilter}"`);
+    devLog(`  - Mobile search: "${mobileSearchQuery}"`);
   }, []);
 
   // Calculate total on hand for a product

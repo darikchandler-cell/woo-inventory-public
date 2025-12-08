@@ -8,6 +8,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { authenticateRequest, checkRateLimit, getRateLimitId } from './auth';
+import { setCorsHeaders } from '../utils/env';
 
 // Validation schemas
 const EmailConfigSchema = z.object({
@@ -49,21 +50,8 @@ type EmailConfig = z.infer<typeof EmailConfigSchema>;
 type EmailData = z.infer<typeof EmailDataSchema>;
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // CORS headers - use environment variable for allowed origins
-  const origin = req.headers.origin;
-  const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || [
-    'https://inv.backyardlandscapesupply.com',
-    'http://localhost:5173',
-    'http://localhost:4173'
-  ];
-  
-  if (origin && allowedOrigins.includes(origin)) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
-  }
-  
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-User-Email');
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  // Set CORS headers dynamically based on origin
+  setCorsHeaders(req, res);
   res.setHeader('Access-Control-Max-Age', '86400'); // 24 hours
 
   // Handle preflight OPTIONS

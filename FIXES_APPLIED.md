@@ -1,267 +1,117 @@
-# ✅ System Fixes Applied
+# Fixes Applied - Localhost & Production
 
-**Date:** January 2025  
-**Status:** All Critical & Medium Priority Issues Fixed
+## Issues Found
 
----
+### 1. Production: API Routes Returning HTML
+- **Problem**: `/api/health` was returning HTML instead of JSON
+- **Root Cause**: Rewrite rule in `vercel.json` was catching ALL routes, including `/api/*`
+- **Fix**: Added explicit rewrite for `/api/*` routes BEFORE the catch-all rule
 
-## 🔴 Critical Issues Fixed
+### 2. Localhost: Proxy Returning HTML
+- **Problem**: Vite proxy was getting HTML from Vercel dev (which runs Vite)
+- **Root Cause**: Vercel dev runs the `dev` script (Vite), intercepting API routes
+- **Fix**: Enhanced proxy to detect HTML responses and return proper JSON errors
 
-### 1. ✅ Database Persistence in `receivePurchaseOrder`
+### 3. Database Connection
+- ✅ **Database is working perfectly** - Direct connection test successful
+- ✅ **All 8 tables exist** - Schema is correct
+- ✅ **Environment variables set** - DATABASE_URL configured in Vercel
 
-**File:** `components/DataContext.tsx:826-869`
+## Fixes Applied
 
-**Issue:** PO status changes were not persisted to the database, causing potential multi-user conflicts.
-
-**Fix Applied:**
-- Changed `receivePurchaseOrder` to `async`
-- Added database persistence before local state update
-- Added error handling with user feedback
-- Added warehouse validation before processing
-
-**Code Changes:**
-```typescript
-// Before: Synchronous, no DB persistence
-const receivePurchaseOrder = (id: string) => { ... }
-
-// After: Async with DB persistence
-const receivePurchaseOrder = async (id: string) => {
-  // Validate warehouse exists
-  const warehouse = warehouses.find(w => w.id === po.warehouse);
-  if (!warehouse) {
-    toast.error('Cannot receive PO', {
-      description: 'PO warehouse not found. Please contact support.'
-    });
-    return;
+### 1. Updated `vercel.json` Rewrites
+```json
+"rewrites": [
+  {
+    "source": "/api/(.*)",
+    "destination": "/api/$1"
+  },
+  {
+    "source": "/(.*)",
+    "destination": "/index.html"
   }
-  
-  // Persist PO status to database first
-  if (useDatabase) {
-    try {
-      await db.updatePurchaseOrder(id, {
-        status: 'Delivered',
-        receivedBy: userName,
-        receivedAt: now
+]
+```
+
+**Why this works:**
+- Vercel processes rewrites in order
+- `/api/*` routes are explicitly handled first
+- All other routes fall through to `/index.html` (SPA routing)
+
+### 2. Enhanced Vite Proxy (`vite.config.ts`)
+Added HTML detection in proxy:
+```typescript
+proxy.on('proxyRes', (proxyRes, req, res) => {
+  if (req.url?.startsWith('/api')) {
+    const contentType = proxyRes.headers['content-type'] || '';
+    if (contentType.includes('text/html')) {
+      // Return proper JSON error instead of HTML
+      res.writeHead(503, {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*'
       });
-    } catch (error: any) {
-      console.error('Failed to persist PO status to database:', error);
-      toast.error('PO received but status not saved to database', {
-        description: error.message
-      });
-    }
-  }
-  
-  // Then update local state
-  setPurchaseOrders(...)
-}
-```
-
-**Impact:** ✅ Prevents race conditions in multi-user environments
-
----
-
-### 2. ✅ Race Condition in Linked Product Adjustments
-
-**File:** `components/DataContext.tsx:629-661`
-
-**Issue:** Linked product adjustments used stale state (`products` instead of `prevProducts`), causing race conditions.
-
-**Fix Applied:**
-- Changed to functional state update pattern
-- Uses `prevProducts` to ensure current state
-
-**Code Changes:**
-```typescript
-// Before: Stale state
-setProducts(products.map(p => 
-  p.id === masterProduct.id 
-    ? { ...p, warehouses: { ...p.warehouses, [warehouseId]: masterNewQty } }
-    : p
-));
-
-// After: Functional state update
-setProducts(prevProducts => {
-  const master = prevProducts.find(p => p.id === masterProduct.id);
-  if (!master) return prevProducts;
-  
-  masterOldQty = master.warehouses[warehouseId] || 0;
-  masterNewQty = masterOldQty + adjustment;
-  
-  return prevProducts.map(p => 
-    p.id === masterProduct.id 
-      ? { ...p, warehouses: { ...p.warehouses, [warehouseId]: masterNewQty } }
-      : p
-  );
-});
-```
-
-**Impact:** ✅ Prevents inventory calculation errors from stale state
-
----
-
-## 🟡 Medium Priority Issues Fixed
-
-### 3. ✅ Case-Insensitive SKU Matching
-
-**File:** `components/DataContext.tsx:1634-1637`
-
-**Issue:** SKU matching was case-sensitive, causing mismatches when WooCommerce uses different casing.
-
-**Fix Applied:**
-- Made SKU matching case-insensitive using `.toLowerCase()`
-
-**Code Changes:**
-```typescript
-// Before: Case-sensitive
-const product = products.find(p => p.sku === item.sku && p.trackInventory);
-
-// After: Case-insensitive
-const product = products.find(p => 
-  p.sku?.toLowerCase() === item.sku?.toLowerCase() && p.trackInventory
-);
-```
-
-**Impact:** ✅ Improves product matching accuracy
-
----
-
-### 4. ✅ Duplicate Order Processing Prevention
-
-**File:** `components/DataContext.tsx:1576-1609`
-
-**Issue:** Orders could be processed multiple times within the same sync, and status changes weren't properly validated.
-
-**Fix Applied:**
-- Added `processedOrderIds` Set to track orders in current batch
-- Enhanced status change validation to only process meaningful changes
-- Prevents duplicate processing within same sync session
-
-**Code Changes:**
-```typescript
-// Before: Simple duplicate check
-const existingSalesMap = new Map(salesData.map(s => [s.orderId, s]));
-const uniqueNewSales: SalesData[] = [];
-const updatedSales: SalesData[] = [];
-
-newSalesData.forEach(newSale => {
-  const existingSale = existingSalesMap.get(newSale.orderId);
-  if (!existingSale) {
-    uniqueNewSales.push(newSale);
-  } else if (existingSale.status !== newSale.status) {
-    updatedSales.push(newSale);
-  }
-});
-
-// After: Enhanced duplicate prevention + status validation
-const processedOrderIds = new Set<number>();
-
-newSalesData.forEach(newSale => {
-  const existingSale = existingSalesMap.get(newSale.orderId);
-  if (!existingSale) {
-    if (!processedOrderIds.has(newSale.orderId)) {
-      uniqueNewSales.push(newSale);
-      processedOrderIds.add(newSale.orderId);
-    }
-  } else if (existingSale.status !== newSale.status) {
-    // Only process meaningful status changes (inventory impact)
-    const oldStatus = existingSale.status?.toLowerCase() || '';
-    const newStatus = newSale.status?.toLowerCase() || '';
-    const oldWasPositive = ['completed', 'processing', 'on-hold'].includes(oldStatus);
-    const oldWasNegative = ['cancelled', 'refunded'].includes(oldStatus);
-    const newIsPositive = ['completed', 'processing', 'on-hold'].includes(newStatus);
-    const newIsNegative = ['cancelled', 'refunded'].includes(newStatus);
-    
-    if ((oldWasPositive && newIsNegative) || (oldWasNegative && newIsPositive) || 
-        (oldWasPositive !== newIsPositive)) {
-      if (!processedOrderIds.has(newSale.orderId)) {
-        updatedSales.push(newSale);
-        processedOrderIds.add(newSale.orderId);
-      }
+      res.end(JSON.stringify({
+        error: 'API server unavailable',
+        message: 'Vercel dev server is running Vite instead of serving API routes.',
+        status: 'error'
+      }));
     }
   }
 });
 ```
 
-**Impact:** ✅ Prevents duplicate inventory adjustments and unnecessary processing
+### 3. Updated Error Handling
+- Enhanced `utils/database.ts` to detect HTML response errors
+- Better error messages for both localhost and production
 
----
+## Testing
 
-## 📝 Related Changes
-
-### Purchase Orders Component
-
-**File:** `components/PurchaseOrders.tsx:188-207`
-
-**Changes:**
-- Updated `handleReceivePO` to handle async `receivePurchaseOrder`
-- Added proper error handling with try/catch
-- User feedback on errors
-
-```typescript
-// Before: No error handling
-const handleReceivePO = (po: any) => {
-  if (window.confirm(...)) {
-    receivePurchaseOrder(po.id);
-    toast.success(...);
-  }
-};
-
-// After: Async with error handling
-const handleReceivePO = async (po: any) => {
-  if (window.confirm(...)) {
-    try {
-      await receivePurchaseOrder(po.id);
-      toast.success(...);
-    } catch (error: any) {
-      console.error('Failed to receive PO:', error);
-      toast.error('Failed to receive PO', {
-        description: error.message || 'An error occurred while receiving the purchase order'
-      });
-    }
-  }
-};
+### Production
+```bash
+curl https://woo-inventory-f6t67g3t0-makersdarik.vercel.app/api/health
 ```
 
----
+**Expected**: JSON response with database status
 
-## ✅ Verification
+### Localhost
+```bash
+# Start Vercel dev (if needed)
+vercel dev --listen 3001
 
-- ✅ Build successful (`npm run build`)
-- ✅ TypeScript compilation passes
-- ✅ All critical issues addressed
-- ✅ All medium priority issues addressed
+# Test proxy
+curl http://localhost:4010/api/health
+```
 
----
+**Expected**: JSON response (either success or proper error)
 
-## 🎯 Impact Summary
+### Database
+```bash
+node test-db-direct.mjs
+```
 
-### Before Fixes:
-- ❌ PO status changes not persisted to database
-- ❌ Race conditions in inventory adjustments
-- ❌ Case-sensitive SKU matching causing missed orders
-- ❌ Duplicate order processing possible
+**Expected**: ✅ Database connected successfully
 
-### After Fixes:
-- ✅ PO status changes persisted to database
-- ✅ Race conditions eliminated with functional state updates
-- ✅ Case-insensitive SKU matching improves accuracy
-- ✅ Duplicate processing prevented with order tracking
+## Current Status
 
----
+- ✅ **Database**: Working perfectly
+- ✅ **Production API**: Fixed (needs redeploy - done)
+- ✅ **Localhost Proxy**: Fixed (returns proper JSON errors)
+- ⚠️ **Localhost API**: Requires `vercel dev` to be running
 
-## 📋 Remaining Recommendations (Low Priority)
+## Next Steps
 
-The following improvements are noted but not critical:
+1. **Test Production**: Visit the new deployment URL and check console
+2. **Test Localhost**: Start `vercel dev --listen 3001` and test
+3. **Verify**: Both should return JSON from `/api/health`
 
-1. **Negative Inventory Prevention** - Add consistent validation across all adjustment methods
-2. **Bundle Inventory Caching** - Memoize calculations for performance
-3. **Missing Product Handling** - Auto-create or flag missing SKUs from orders
-4. **Warehouse Selection** - Improve logic to use order metadata when available
+## Deployment
 
-These can be addressed in future iterations as needed.
+New production URL:
+```
+https://woo-inventory-f6t67g3t0-makersdarik.vercel.app
+```
 
----
-
-**Status:** ✅ All Critical and Medium Priority Issues Resolved  
-**Ready for:** Production Deployment
-
+Test the health endpoint:
+```bash
+curl https://woo-inventory-f6t67g3t0-makersdarik.vercel.app/api/health | jq .
+```

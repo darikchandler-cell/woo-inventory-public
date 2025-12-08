@@ -6,6 +6,33 @@
  * This uses a backend proxy server to bypass CORS restrictions.
  */
 
+import { getCurrentUser } from './storage';
+
+/**
+ * Get current user email for API authentication
+ */
+function getUserEmail(): string {
+  try {
+    const currentUser = getCurrentUser();
+    if (currentUser?.email) {
+      return currentUser.email;
+    }
+    // Try to get from localStorage directly as fallback
+    const stored = localStorage.getItem('currentUser');
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (parsed?.email) {
+        return parsed.email;
+      }
+    }
+    console.warn('No user email found for WooCommerce API authentication');
+    return '';
+  } catch (error) {
+    console.warn('Failed to get user email for WooCommerce API:', error);
+    return '';
+  }
+}
+
 /**
  * Get API URL based on environment
  */
@@ -184,10 +211,19 @@ export async function fetchWooCommerceProducts(
       
       debugLog('Request body:', { ...requestBody, consumerSecret: '***' }); // Hide secret in logs
       
+      const userEmail = getUserEmail();
+      if (!userEmail) {
+        return {
+          success: false,
+          error: 'You must be logged in to sync with WooCommerce. Please log in and try again.'
+        };
+      }
+      
       const response = await fetch(PROXY_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'X-User-Email': userEmail, // Required for API authentication
         },
         body: JSON.stringify(requestBody)
       });
@@ -204,6 +240,14 @@ export async function fetchWooCommerceProducts(
           return {
             success: false,
             error: 'Cannot connect to proxy server. ' + getProxyErrorMessage()
+          };
+        }
+        
+        // Provide helpful error messages for common errors
+        if (response.status === 401) {
+          return {
+            success: false,
+            error: errorData.message || 'Authentication failed. Please log in and try again.'
           };
         }
         
@@ -441,10 +485,19 @@ export async function updateWooCommerceStock(
       
       const endpoint = `/products/${productId}`;
       
+      const userEmail = getUserEmail();
+      if (!userEmail) {
+        return {
+          success: false,
+          error: 'You must be logged in to update WooCommerce stock. Please log in and try again.'
+        };
+      }
+      
       const response = await fetch(PROXY_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'X-User-Email': userEmail, // Required for API authentication
         },
         body: JSON.stringify({
           storeUrl: config.storeUrl.replace(/\/$/, ''),
@@ -461,6 +514,15 @@ export async function updateWooCommerceStock(
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
+        
+        // Provide helpful error messages for common errors
+        if (response.status === 401) {
+          return {
+            success: false,
+            error: errorData.message || 'Authentication failed. Please log in and try again.'
+          };
+        }
+        
         return { 
           success: false, 
           error: errorData.error || errorData.message || `Proxy request failed with status ${response.status}` 
@@ -622,10 +684,19 @@ export async function fetchWooCommerceOrders(
       
       debugLog('Request body:', { ...requestBody, consumerSecret: '***' });
       
+      const userEmail = getUserEmail();
+      if (!userEmail) {
+        return {
+          success: false,
+          error: 'You must be logged in to fetch WooCommerce orders. Please log in and try again.'
+        };
+      }
+      
       const response = await fetch(PROXY_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'X-User-Email': userEmail, // Required for API authentication
         },
         body: JSON.stringify(requestBody)
       });

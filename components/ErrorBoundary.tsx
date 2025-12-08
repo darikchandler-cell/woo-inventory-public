@@ -19,6 +19,17 @@ export default class ErrorBoundary extends Component<Props, State> {
   };
 
   public static getDerivedStateFromError(error: Error): State {
+    // During hot reload, "useData must be used within a DataProvider" can happen temporarily
+    // Don't show error boundary for this - let React recover
+    if (error.message?.includes('useData must be used within a DataProvider')) {
+      // In development, this is usually a hot reload issue that resolves itself
+      if (typeof window !== 'undefined' && 
+          (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+        console.warn('Hot reload detected - DataProvider context issue. This should resolve automatically.');
+        // Return no error state - let React try to recover
+        return { hasError: false, error: null, errorInfo: null };
+      }
+    }
     return { hasError: true, error, errorInfo: null };
   }
 

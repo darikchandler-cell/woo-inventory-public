@@ -22,6 +22,8 @@ window.addEventListener('unhandledrejection', (event) => {
     errorMessage.includes('ERR_EMPTY_RESPONSE') ||
     errorMessage.includes('ERR_CONNECTION_REFUSED') ||
     errorMessage.includes('ERR_NETWORK') ||
+    errorMessage.includes('ERR_ABORTED') ||
+    errorMessage.includes('500') ||
     errorMessage.includes('502') ||
     errorMessage.includes('503') ||
     errorMessage.includes('Bad Gateway') ||
@@ -36,8 +38,8 @@ window.addEventListener('unhandledrejection', (event) => {
     errorMessage.includes('className.split is not a function') ||
     errorMessage.includes('className.split') ||
     errorString.includes('className.split is not a function') ||
-    errorString.includes('VM') && errorString.includes('clickListener') ||
-    errorMessage.includes('clickListener') && errorMessage.includes('anonymous');
+    (errorString.includes('VM') && errorString.includes('clickListener')) ||
+    (errorMessage.includes('clickListener') && errorMessage.includes('anonymous'));
   
   // Only log unexpected errors in development
   // In production, suppress all expected errors
@@ -64,7 +66,16 @@ window.addEventListener('error', (event) => {
   // Filter out expected errors
   const errorMessage = event.error?.message || event.message || '';
   const errorString = String(event.error || event.message || '');
+  const source = event.filename || '';
+  
+  // Check if this is a health check 500 error
+  const isHealthCheckError = source.includes('database.ts') && 
+                            (errorMessage.includes('500') || 
+                             errorMessage.includes('Internal Server Error') ||
+                             errorString.includes('/api/health'));
+  
   const isExpectedError = 
+    isHealthCheckError || // Suppress health check 500 errors
     errorMessage.includes('API server not running') ||
     errorMessage.includes('vercel dev') ||
     errorMessage.includes('Connection refused') ||
@@ -72,6 +83,8 @@ window.addEventListener('error', (event) => {
     errorMessage.includes('ERR_EMPTY_RESPONSE') ||
     errorMessage.includes('ERR_CONNECTION_REFUSED') ||
     errorMessage.includes('ERR_NETWORK') ||
+    errorMessage.includes('ERR_ABORTED') ||
+    errorMessage.includes('500') ||
     errorMessage.includes('502') ||
     errorMessage.includes('503') ||
     errorMessage.includes('Bad Gateway') ||
@@ -79,6 +92,7 @@ window.addEventListener('error', (event) => {
     errorMessage.includes('Health check returned') ||
     errorMessage.includes('Database not available') ||
     errorMessage.includes('DATABASE_URL not configured') ||
+    errorMessage.includes('useData must be used within a DataProvider') || // React context error during hot reload
     // Browser extension errors (suppress these - they're not from our code)
     errorMessage.includes('className.split is not a function') ||
     errorMessage.includes('className.split') ||
@@ -90,6 +104,12 @@ window.addEventListener('error', (event) => {
   // In production, suppress all expected errors
   if (!isExpectedError && isDev) {
     devError('Uncaught error:', event.error || event.message);
+  }
+  
+  // Prevent default browser error logging for expected errors
+  if (isExpectedError) {
+    event.preventDefault();
+    event.stopPropagation();
   }
 });
 

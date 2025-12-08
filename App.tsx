@@ -382,52 +382,34 @@ function AppContent() {
               setIsAuthenticated(false);
               return false;
             } else {
-              // In development, create user in localStorage
-              devLog('📝 Creating user in localStorage (database not available):', normalizedEmail);
-              const localUser: User = {
-                id: `local_${Date.now()}`,
-                ...newUser
-              };
-              existingUser = localUser;
-              setCurrentUser(localUser);
-              localStorage.setItem('currentUser', JSON.stringify(localUser));
-              devLog('✅ User created in localStorage:', localUser.email);
+              // Database is required - cannot create user without database
+              import('sonner').then(({ toast }) => {
+                toast.error('Database connection required', {
+                  description: 'Unable to create user account. Please run `vercel dev` to start the API server.',
+                  duration: 10000
+                });
+              });
+              setIsAuthenticated(false);
+              return false;
             }
           }
         } catch (err: any) {
-          // Check if it's a database connection error
-          const isConnectionError = err.message?.includes('Bad Gateway') ||
-                                   err.message?.includes('Failed to fetch') ||
-                                   err.message?.includes('ERR_EMPTY_RESPONSE') ||
-                                   err.message?.includes('502') ||
-                                   err.message?.includes('503');
-          
+          // Database is required - show error and fail login
           const isProduction = typeof window !== 'undefined' && 
             window.location.hostname !== 'localhost' && 
             window.location.hostname !== '127.0.0.1';
           
-          if (isConnectionError && !isProduction) {
-            // In development, if database connection fails, use localStorage
-            devLog('📝 Database unavailable, creating user in localStorage:', normalizedEmail);
-            const localUser: User = {
-              id: `local_${Date.now()}`,
-              ...newUser
-            };
-            existingUser = localUser;
-            setCurrentUser(localUser);
-            localStorage.setItem('currentUser', JSON.stringify(localUser));
-            devLog('✅ User created in localStorage:', localUser.email);
-          } else {
-            devError('❌ CRITICAL: Failed to ensure user in database:', err);
-            import('sonner').then(({ toast }) => {
-              toast.error('Failed to create user account', {
-                description: err.message || 'Database connection failed. Please refresh and try again.',
-                duration: 10000
-              });
+          devError('❌ CRITICAL: Failed to ensure user in database:', err);
+          import('sonner').then(({ toast }) => {
+            toast.error('Database connection required', {
+              description: isProduction
+                ? 'Unable to create user account. Please ensure the database is configured in Vercel.'
+                : 'Unable to create user account. Please run `vercel dev` to start the API server.',
+              duration: 10000
             });
-            setIsAuthenticated(false);
-            return false;
-          }
+          });
+          setIsAuthenticated(false);
+          return false;
         }
       } else {
         // User found in local state - ensure it's set as current user

@@ -5,9 +5,11 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
+import { setCorsHeaders } from '../../utils/env';
 
 // Get database URL from environment variables (consistent with other API files)
-const connectionString = process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '';
+// Trim any whitespace/newlines that might cause connection issues
+const connectionString = (process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '').trim();
 
 // Helper to conditionally log (only in development)
 const isDev = process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'development';
@@ -39,10 +41,8 @@ function _getUserId(req: VercelRequest): string | null {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // CORS headers
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User-Email');
+  // Set CORS headers dynamically based on origin
+  setCorsHeaders(req, res);
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();

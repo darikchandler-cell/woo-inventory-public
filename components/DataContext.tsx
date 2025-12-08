@@ -195,7 +195,15 @@ const DataContext = createContext<DataContextType | undefined>(undefined);
 export const useData = () => {
   const context = useContext(DataContext);
   if (!context) {
-    throw new Error('useData must be used within a DataProvider');
+    // During hot reload, this can happen temporarily - provide a helpful error
+    const error = new Error('useData must be used within a DataProvider');
+    // In development, log but don't crash immediately (allows HMR to recover)
+    if (typeof window !== 'undefined' && 
+        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+      console.warn('useData called outside DataProvider - this may be a hot reload issue. The app should recover automatically.');
+      // Still throw, but the ErrorBoundary will catch it
+    }
+    throw error;
   }
   return context;
 };
@@ -310,7 +318,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  // Load all data from database on mount
+  // Load all data from database on mount (only if user is logged in)
   useEffect(() => {
     let mounted = true;
 
@@ -318,46 +326,56 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       try {
         setIsLoading(true);
         
+        // If user is not logged in, skip database check and use localStorage
+        if (!currentUser) {
+          devLog('User not logged in, skipping database check');
+          setUseDatabase(false);
+          setIsLoading(false);
+          
+          // Load from localStorage for demo/preview
+          if (mounted) {
+            const storedProducts = getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []);
+            const storedPOs = getFromStorage<PurchaseOrder[]>(STORAGE_KEYS.PURCHASE_ORDERS, []);
+            const storedVendors = getFromStorage<Vendor[]>(STORAGE_KEYS.VENDORS, []);
+            const storedWarehouses = getFromStorage<Warehouse[]>(STORAGE_KEYS.WAREHOUSES, []);
+            
+            setProducts(storedProducts);
+            setPurchaseOrders(storedPOs);
+            setVendors(storedVendors);
+            setWarehouses(storedWarehouses);
+          }
+          return;
+        }
+        
         // In production, ALWAYS use database - never fall back to localStorage
         const isProduction = typeof window !== 'undefined' && 
           window.location.hostname !== 'localhost' && 
           window.location.hostname !== '127.0.0.1';
         
-        // Check if database is available
-        const dbAvailable = await db.checkDatabaseAvailable();
+        // Check if database is available (only when logged in)
+        // Pass suppressWarnings=false so errors are shown (user is logged in, so they should know about DB issues)
+        const dbAvailable = await db.checkDatabaseAvailable(false);
         
         if (!dbAvailable) {
-          // In development, don't show error toast - API server might not be running yet
-          // In production, database is required but we'll still attempt operations
-          if (isProduction) {
-            // Only show error in production where database is truly required
-            toast.error('Database connection required', {
-              description: 'Unable to connect to database. Please ensure the database is configured.',
-              duration: 10000
-            });
-          }
-          // In development, silently handle - API server might not be running (expected)
-          // No need to log warnings for expected behavior
+          // Database is required - show error message (only if logged in)
+          toast.error('Database connection required', {
+            description: isProduction 
+              ? 'Unable to connect to database. Please ensure the database is configured in Vercel.'
+              : 'Unable to connect to database. Please run `vercel dev` to start the API server.',
+            duration: 10000
+          });
           
-          // Still attempt to use database - operations will handle errors gracefully
-          setUseDatabase(true);
+          // Don't attempt to use database - require connection
+          setUseDatabase(false);
           setIsLoading(false);
           
-          // Try to load from localStorage as fallback in development
-          if (!isProduction) {
-            // Silently load from localStorage - this is expected behavior in dev
-            // Load from localStorage if available
-            const storedProducts = getFromStorage(STORAGE_KEYS.PRODUCTS, []);
-            const storedPOs = getFromStorage(STORAGE_KEYS.PURCHASE_ORDERS, []);
-            const storedVendors = getFromStorage(STORAGE_KEYS.VENDORS, []);
-            const storedWarehouses = getFromStorage(STORAGE_KEYS.WAREHOUSES, []);
-            
-            if (mounted) {
-              setProducts(storedProducts);
-              setPurchaseOrders(storedPOs);
-              setVendors(storedVendors);
-              setWarehouses(storedWarehouses);
-            }
+          // Don't load from localStorage - database is required
+          // Show empty state instead
+          if (mounted) {
+            setProducts([]);
+            setPurchaseOrders([]);
+            setVendors([]);
+            setWarehouses([]);
           }
           return;
         }

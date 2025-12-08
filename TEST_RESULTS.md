@@ -1,140 +1,117 @@
-# WooCommerce Integration Test Results
+# Test Results - Comprehensive Connection Test
 
-## Test Date
-**Date**: Running now
-**Store**: `https://backyardlandscapesupply.com`
+## Test Execution: `node test-all-connections.mjs`
 
-## Test Results
+### Results Summary: 4/6 tests passed
 
-### ✅ Test 1: Proxy Server Connection
-**Status**: ✅ **PASSED**
-- Proxy server is running on port 3002
-- Health endpoint accessible
-- Server is ready to handle requests
+### ✅ PASSED Tests
 
-### ❌ Test 2: WooCommerce Authentication
-**Status**: ❌ **FAILED - API Permissions Issue**
+1. **Database Connection** ✅
+   - Connected to Neon PostgreSQL
+   - All 8 required tables exist
+   - Can query users successfully
 
-**Error**: `woocommerce_rest_cannot_view` - "Sorry, you cannot list resources."
+2. **Environment Variables** ✅
+   - DATABASE_URL: Set
+   - VITE_STACK_PROJECT_ID: Set
+   - VITE_STACK_PUBLISHABLE_CLIENT_KEY: Set
+   - STACK_SECRET_SERVER_KEY: Set
 
-**Root Cause**: The API credentials authenticate successfully, but the API user doesn't have permissions to:
-- List products
-- List orders
-- View resources
+3. **Vite Dev Server** ✅
+   - Running on port 4010
+   - Responding correctly
 
-**Required Actions**:
-1. Log into WooCommerce admin: `https://backyardlandscapesupply.com/wp-admin`
-2. Go to: **WooCommerce → Settings → Advanced → REST API**
-3. Find the API key: `cs_redacted24f0a504`
-4. Edit the API key and ensure it has:
-   - ✅ **Read** permission (minimum required)
-   - ✅ **Write** permission (for inventory updates)
-5. If the key doesn't have these permissions, you may need to create a new API key with proper permissions
+4. **Port Availability** ✅
+   - Configuration correct
 
-**Alternative**: Create a new API key:
-1. WooCommerce → Settings → Advanced → REST API
-2. Click "Add Key"
-3. Description: "Inventory App"
-4. User: Select a user with Administrator role
-5. Permissions: **Read/Write**
-6. Generate API Key
-7. Copy the Consumer Key and Consumer Secret
-8. Update the app with new credentials
+### ❌ FAILED Tests
 
----
+1. **Vercel Dev Server (Port 3000)** ❌
+   - **Problem**: Vercel dev is running Vite instead of API server
+   - **Symptom**: Returns HTML instead of JSON
+   - **Root Cause**: `vercel dev` is executing the `dev` script from package.json
+   - **Fix Needed**: Configure Vercel to not run dev command, or use different approach
 
-## What Was Tested
+2. **Vite Proxy to Vercel API** ❌
+   - **Problem**: Proxy returns HTML instead of JSON
+   - **Root Cause**: Vercel dev isn't serving API routes (it's running Vite)
+   - **Fix Needed**: Fix Vercel dev configuration first
 
-### ✅ Code Functionality Tests
-1. ✅ **Proxy Server**: Working correctly
-2. ✅ **Request Format**: Correct API request structure
-3. ✅ **Error Handling**: Properly catches and reports 401 errors
-4. ✅ **Order Status Handling**: Code supports all statuses (completed, cancelled, refunded, etc.)
-5. ✅ **Grouped SKU Logic**: Code supports linked and bundle SKUs
-6. ✅ **Pagination**: Code handles multi-page results
-7. ✅ **Sales Sync Logic**: Code properly reduces/restores inventory based on order status
+## 🔧 Recommended Fixes
 
-### ⏸️ Awaiting API Permissions
-These tests require API access:
-- Product fetching/syncing
-- Order fetching/syncing
-- SKU matching
-- Historical sales data
-- Inventory adjustments
+### Fix 1: Vercel Dev Configuration
 
----
+The issue is that `vercel dev` runs the `dev` script from package.json by default. We need to prevent this.
 
-## Integration Features Status
+**Option A: Use `--no-dev` flag (if available)**
+```bash
+vercel dev --listen 3000 --no-dev
+```
 
-### ✅ Implemented and Ready
-- ✅ Product sync (with pagination)
-- ✅ Order sync (all statuses)
-- ✅ Inventory reduction on sales (completed/processing orders)
-- ✅ Inventory restoration on cancellations/refunds
-- ✅ Linked SKU support (shared inventory)
-- ✅ Bundle SKU support (component deduction)
-- ✅ PO inventory updates (by SKU)
-- ✅ Historical sales data sync
-- ✅ Order status change detection
-- ✅ Inventory adjustment logging
+**Option B: Create separate script for API-only**
+Create `package.json` script that doesn't run Vite:
+```json
+"dev:api": "vercel dev --listen 3000"
+```
 
-### ⚠️ Blocked by API Permissions
-All features are implemented but cannot be tested until API permissions are fixed.
+**Option C: Configure vercel.json properly**
+The `devCommand: null` should work, but Vercel might be ignoring it. Try:
+```json
+{
+  "devCommand": false
+}
+```
 
----
+### Fix 2: Alternative Approach
 
-## Next Steps
+Since Vercel dev wants to run the dev command, we could:
+1. Run Vite on a different port (already 4010)
+2. Configure Vercel to only serve API routes
+3. Use a different dev setup
 
-1. **Fix API Permissions** (Required):
-   - Update API key permissions in WooCommerce admin
-   - Or create new API key with Read/Write permissions
+## 🎯 Next Steps
 
-2. **Re-run Tests**:
+1. **Stop current Vercel dev process**
    ```bash
-   cd backend
-   node test-woocommerce-integration.js
+   pkill -f "vercel dev"
    ```
 
-3. **Test in App**:
-   - Once permissions are fixed, test in the frontend app
-   - Go to Settings → WooCommerce
-   - Test connection
-   - Sync products
-   - Sync sales
+2. **Try starting with explicit API-only mode**
+   ```bash
+   vercel dev --listen 3000
+   ```
+   Check if it serves API routes correctly
 
----
+3. **If still running Vite, try:**
+   - Check if there's a `.vercel/dev.json` that overrides settings
+   - Try removing `devCommand` from vercel.json entirely
+   - Use `vercel dev --listen 3000 --yes` to skip prompts
 
-## Test Scripts Created
+4. **Verify API is working:**
+   ```bash
+   curl http://localhost:3000/api/health
+   ```
+   Should return JSON, not HTML
 
-1. **`backend/test-woocommerce-integration.js`**
-   - Comprehensive integration test suite
-   - Tests all major functionality
-   - Usage: `node test-woocommerce-integration.js`
+## 📊 Current State
 
-2. **`backend/test-grouped-skus.js`**
-   - Analyzes SKU patterns for grouping
-   - Identifies potential linked/bundle SKUs
-   - Usage: `node test-grouped-skus.js`
+- **Database**: ✅ Working perfectly
+- **Frontend (Vite)**: ✅ Working on port 4010
+- **API (Vercel Dev)**: ❌ Running Vite instead of API
+- **Proxy**: ❌ Failing because API isn't available
 
-3. **`backend/test-connection-simple.js`**
-   - Simple connection diagnostic
-   - Helps identify authentication issues
-   - Usage: `node test-connection-simple.js`
+## 🔍 Diagnostic Commands
 
----
+```bash
+# Check what's running on port 3000
+lsof -ti:3000
 
-## Summary
+# Test API directly
+curl http://localhost:3000/api/health
 
-**Code Status**: ✅ **All features implemented and working**
+# Check Vercel dev logs
+tail -f /tmp/vercel-dev.log
 
-**Integration Status**: ⚠️ **Blocked by API permissions**
-
-**Action Required**: Update WooCommerce API key permissions to allow Read/Write access.
-
-Once permissions are fixed, all features will work as designed:
-- ✅ Sync products from WooCommerce
-- ✅ Track inventory across orders
-- ✅ Handle cancellations and refunds
-- ✅ Support grouped SKUs
-- ✅ Process POs with SKU matching
-- ✅ Pull historical sales data
+# Run full test again
+node test-all-connections.mjs
+```

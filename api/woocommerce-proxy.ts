@@ -9,6 +9,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import axios from 'axios';
 import { z } from 'zod';
 import { authenticateRequest, checkRateLimit, getRateLimitId } from './auth';
+import { setCorsHeaders } from '../utils/env';
 
 // Request validation schema
 const WooCommerceProxySchema = z.object({
@@ -21,21 +22,8 @@ const WooCommerceProxySchema = z.object({
 });
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // CORS headers
-  const origin = req.headers.origin;
-  const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || [
-    'https://inv.backyardlandscapesupply.com',
-    'http://localhost:5173',
-    'http://localhost:4173'
-  ];
-  
-  if (origin && allowedOrigins.includes(origin)) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
-  }
-  
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-User-Email');
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  // Set CORS headers dynamically based on origin
+  setCorsHeaders(req, res);
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();

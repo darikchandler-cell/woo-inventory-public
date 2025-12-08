@@ -6,8 +6,16 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import axios from 'axios';
+import { setCorsHeaders } from '../utils/env';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  // Set CORS headers dynamically based on origin
+  setCorsHeaders(req, res);
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
   // Only allow POST requests
   if (req.method !== 'POST') {
     return res.status(405).json({ 

@@ -5,10 +5,12 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
+import { setCorsHeaders } from '../../utils/env';
 
 // Get database URL from environment variables
 // Vercel uses DATABASE_URL, but we also check VITE_DATABASE_URL for compatibility
-const connectionString = process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '';
+// Trim any whitespace/newlines that might cause connection issues
+const connectionString = (process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '').trim();
 
 // Helper to conditionally log (only in development)
 const isDev = process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'development';
@@ -66,22 +68,8 @@ async function getOrCreateUser(email: string): Promise<string> {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // CORS headers - use environment variable for allowed origins
-  const origin = req.headers.origin;
-  const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || [
-    'https://inv.backyardlandscapesupply.com',
-    'http://localhost:4010',
-    'http://localhost:5173',
-    'http://localhost:4173'
-  ];
-  
-  if (origin && allowedOrigins.includes(origin)) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
-  }
-  
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User-Email, Authorization');
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  // Set CORS headers dynamically based on origin
+  setCorsHeaders(req, res);
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();

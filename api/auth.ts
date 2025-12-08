@@ -6,7 +6,8 @@
 import type { VercelRequest } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
 
-const connectionString = process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '';
+// Trim any whitespace/newlines that might cause connection issues
+const connectionString = (process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '').trim();
 let sql: any = null;
 if (connectionString) {
   try {

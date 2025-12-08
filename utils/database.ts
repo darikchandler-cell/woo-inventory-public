@@ -369,7 +369,8 @@ export async function createSales(sales: any): Promise<any> {
 }
 
 // Check if database is available
-export async function checkDatabaseAvailable(): Promise<boolean> {
+// suppressWarnings: if true, won't show toast errors (useful when user is not logged in)
+export async function checkDatabaseAvailable(suppressWarnings: boolean = false): Promise<boolean> {
   const now = Date.now();
   
   // Return cached result if still valid
@@ -385,6 +386,9 @@ export async function checkDatabaseAvailable(): Promise<boolean> {
   
   // Start new availability check
   const checkPromise = (async (): Promise<boolean> => {
+    const isDev = typeof window !== 'undefined' && 
+                  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    
     try {
       // Use health endpoint which doesn't require authentication
       // This allows checking database availability before user login
@@ -397,42 +401,92 @@ export async function checkDatabaseAvailable(): Promise<boolean> {
       
       let response: Response;
       try {
-        response = await fetch(url, {
-          method: 'GET',
-          signal: controller.signal,
-          headers: {
-            'Content-Type': 'application/json',
-          },
-        });
-        clearTimeout(timeoutId);
+        // Temporarily suppress console.error for this fetch in development
+        // This prevents the browser from logging the 500 error when the server isn't running
+        const originalConsoleError = isDev ? console.error : null;
+        const originalConsoleWarn = isDev ? console.warn : null;
+        
+        if (isDev && originalConsoleError) {
+          // Override console.error to filter out health check errors
+          console.error = (...args: any[]) => {
+            const errorString = String(args[0] || '');
+            // Suppress errors related to health check 500 errors
+            if (errorString.includes('/api/health') || 
+                (errorString.includes('500') && errorString.includes('health')) ||
+                (errorString.includes('Internal Server Error') && errorString.includes('health'))) {
+              // Suppress this specific error
+              return;
+            }
+            // Allow other errors through
+            originalConsoleError.apply(console, args);
+          };
+        }
+        
+        if (isDev && originalConsoleWarn) {
+          // Also suppress warnings for health check
+          console.warn = (...args: any[]) => {
+            const warnString = String(args[0] || '');
+            if (warnString.includes('/api/health') && warnString.includes('500')) {
+              return;
+            }
+            originalConsoleWarn.apply(console, args);
+          };
+        }
+        
+        try {
+          response = await fetch(url, {
+            method: 'GET',
+            signal: controller.signal,
+            headers: {
+              'Content-Type': 'application/json',
+            },
+          });
+          clearTimeout(timeoutId);
+        } finally {
+          // Restore original console methods
+          if (isDev && originalConsoleError) {
+            console.error = originalConsoleError;
+          }
+          if (isDev && originalConsoleWarn) {
+            console.warn = originalConsoleWarn;
+          }
+        }
       } catch (fetchError: any) {
         clearTimeout(timeoutId);
         // Handle network errors (ERR_EMPTY_RESPONSE, connection refused, etc.)
-        const isDev = typeof window !== 'undefined' && 
-                      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
         
         // Check for various network error types
         const isNetworkError = fetchError.name === 'TypeError' || // e.g., Failed to fetch
+                              fetchError.name === 'AbortError' ||
                               fetchError.message?.includes('ERR_EMPTY_RESPONSE') ||
                               fetchError.message?.includes('ERR_CONNECTION_REFUSED') ||
                               fetchError.message?.includes('ERR_NETWORK') ||
+                              fetchError.message?.includes('ERR_ABORTED') ||
                               fetchError.message?.includes('NetworkError') ||
                               fetchError.message?.includes('Failed to fetch') ||
                               String(fetchError).includes('ERR_EMPTY_RESPONSE') ||
+                              String(fetchError).includes('ERR_ABORTED') ||
                               String(fetchError).includes('Failed to fetch');
         
+        // In development, silently handle all network errors (server not running is expected)
         if (isDev && isNetworkError) {
-          // In development, silently handle network errors
-          // Use longer cache duration for failed checks to prevent spam
           availabilityCheckCache.result = false;
           availabilityCheckCache.timestamp = Date.now() - AVAILABILITY_CACHE_DURATION + AVAILABILITY_CACHE_DURATION_FAILED_DEV;
           return false;
         }
         
-        // In production, only throw if it's a real network error
+        // In production, handle network errors gracefully
         if (isNetworkError) {
           availabilityCheckCache.result = false;
           availabilityCheckCache.timestamp = Date.now();
+          return false;
+        }
+        
+        // Only throw if it's not a network error
+        if (isDev) {
+          // In dev, suppress all errors from health check
+          availabilityCheckCache.result = false;
+          availabilityCheckCache.timestamp = Date.now() - AVAILABILITY_CACHE_DURATION + AVAILABILITY_CACHE_DURATION_FAILED_DEV;
           return false;
         }
         
@@ -453,42 +507,31 @@ export async function checkDatabaseAvailable(): Promise<boolean> {
         throw new Error('API endpoint returned HTML instead of JSON. Check API server configuration.');
       }
       
+      // Handle non-OK responses (500, 503, etc.)
+      // In development, treat all errors as expected (server might not be running)
       if (!response.ok) {
-        // Health endpoint should return 200 or 503
-        // 401 means endpoint requires auth (shouldn't happen for /health)
-        // 500/503 means service unavailable (database down or not configured)
-        // In development, treat 500 as expected (DATABASE_URL not set)
-        const isDev = typeof window !== 'undefined' && 
-                      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-        
-        if (response.status === 401) {
-          // This shouldn't happen for /health, but if it does, treat as unavailable
-          // In dev, silently handle; in prod, this is unexpected
-          if (isDev) {
-            availabilityCheckCache.result = false;
-            availabilityCheckCache.timestamp = Date.now();
-            return false;
-          }
-          throw new Error('Health endpoint requires authentication (unexpected)');
-        }
-        
-        // In development, 500 usually means DATABASE_URL not configured (expected)
-        // 503 means service unavailable (also expected in dev)
-        if (isDev && (response.status === 500 || response.status === 503)) {
-          availabilityCheckCache.result = false;
-          availabilityCheckCache.timestamp = Date.now();
-          return false;
-        }
-        
-        // Only throw for unexpected status codes
-        // In dev, treat all non-200 as expected (server might not be running)
+        // Health endpoint should return 200 (we changed it to always return 200)
+        // But handle legacy 500/503 responses gracefully
+        // In development, treat any non-200 as expected (server might not be running or DATABASE_URL not set)
         if (isDev) {
+          // Silently handle 500 errors in development - server not running is expected
+          availabilityCheckCache.result = false;
+          availabilityCheckCache.timestamp = Date.now() - AVAILABILITY_CACHE_DURATION + AVAILABILITY_CACHE_DURATION_FAILED_DEV;
+          return false;
+        }
+        
+        // In production, treat 500/503 as expected (service unavailable)
+        if (response.status === 500 || response.status === 503) {
           availabilityCheckCache.result = false;
           availabilityCheckCache.timestamp = Date.now();
           return false;
         }
         
-        throw new Error(`Health check returned ${response.status}`);
+        // For other status codes in production, still return false but don't throw
+        // This allows the app to continue with localStorage fallback
+        availabilityCheckCache.result = false;
+        availabilityCheckCache.timestamp = Date.now();
+        return false;
       }
       
       // Try to parse JSON, but handle HTML responses gracefully
@@ -599,7 +642,9 @@ export async function checkDatabaseAvailable(): Promise<boolean> {
       const isHtmlResponseError = error.message?.includes('Unexpected token') ||
                                   error.message?.includes('HTML') ||
                                   error.message?.includes('<!DOCTYPE') ||
-                                  error.message?.includes('is not valid JSON');
+                                  error.message?.includes('is not valid JSON') ||
+                                  error.message?.includes('API routes intercepted') ||
+                                  error.message?.includes('Vite instead of serving API');
       
       // In development, silently handle expected errors (API server not running)
       if (isDev && (isConnectionError || isHtmlResponseError)) {

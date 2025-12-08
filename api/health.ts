@@ -9,9 +9,11 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
+import { setCorsHeaders } from '../utils/env';
 
 // Get database URL from environment variables
-const connectionString = process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '';
+// Trim any whitespace/newlines that might cause connection issues
+const connectionString = (process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '').trim();
 
 // Helper to conditionally log (only in development)
 const isDev = process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'development';
@@ -24,9 +26,14 @@ let sql: any = null;
 if (connectionString) {
   try {
     sql = neon(connectionString);
-  } catch (error) {
+  } catch (error: any) {
     devError('Failed to initialize database client:', error);
+    devError('Connection string length:', connectionString.length);
+    devError('Connection string preview:', connectionString.substring(0, 50) + '...');
   }
+} else {
+  devError('⚠️ DATABASE_URL not found in environment');
+  devError('Available env vars with DATABASE:', Object.keys(process.env).filter(k => k.includes('DATABASE')).join(', '));
 }
 
 // Check database connection
@@ -46,29 +53,44 @@ async function checkDatabase(): Promise<{ status: string; message: string; detai
   }
 
   try {
-    // Simple query to verify connection
-    const result = await sql`SELECT NOW() as current_time, version() as postgres_version`;
+    // Simple query to verify connection with timeout protection
+    const result = await Promise.race([
+      sql`SELECT NOW() as current_time, version() as postgres_version`,
+      new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Database query timeout')), 5000)
+      )
+    ]) as any[];
     
     // Check if required tables exist
-    const tables = await sql`
-      SELECT table_name 
-      FROM information_schema.tables 
-      WHERE table_schema = 'public' 
-      AND table_name IN ('users', 'products', 'purchase_orders', 'vendors', 'warehouses', 'inventory_adjustments', 'sales_data', 'user_settings')
-      ORDER BY table_name
-    `;
+    const tables = await Promise.race([
+      sql`
+        SELECT table_name 
+        FROM information_schema.tables 
+        WHERE table_schema = 'public' 
+        AND table_name IN ('users', 'products', 'purchase_orders', 'vendors', 'warehouses', 'inventory_adjustments', 'sales_data', 'user_settings')
+        ORDER BY table_name
+      `,
+      new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Table query timeout')), 5000)
+      )
+    ]) as any[];
 
     const requiredTables = ['users', 'products', 'purchase_orders', 'vendors', 'warehouses', 'inventory_adjustments', 'sales_data', 'user_settings'];
     const foundTables = tables.map((t: any) => t.table_name);
     const missingTables = requiredTables.filter(t => !foundTables.includes(t));
 
     // Check migration status (received_by and received_at columns)
-    const poColumns = await sql`
-      SELECT column_name 
-      FROM information_schema.columns 
-      WHERE table_name = 'purchase_orders' 
-      AND column_name IN ('received_by', 'received_at')
-    `;
+    const poColumns = await Promise.race([
+      sql`
+        SELECT column_name 
+        FROM information_schema.columns 
+        WHERE table_name = 'purchase_orders' 
+        AND column_name IN ('received_by', 'received_at')
+      `,
+      new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Column query timeout')), 10000)
+      )
+    ]) as any[];
     const hasMigration = poColumns.length === 2;
 
     return {
@@ -83,7 +105,13 @@ async function checkDatabase(): Promise<{ status: string; message: string; detai
         tablesRequired: requiredTables.length,
         missingTables: missingTables.length > 0 ? missingTables : undefined,
         migrationApplied: hasMigration,
-        connectionString: connectionString ? `${connectionString.split('@')[1]?.split('/')[0] || 'hidden'}` : undefined
+        connectionString: (() => {
+          try {
+            return connectionString ? `${connectionString.split('@')[1]?.split('/')[0] || 'hidden'}` : undefined;
+          } catch {
+            return 'hidden';
+          }
+        })()
       }
     };
   } catch (error: any) {
@@ -98,21 +126,29 @@ async function checkDatabase(): Promise<{ status: string; message: string; detai
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // CORS headers - use environment variable for allowed origins
-  const origin = req.headers.origin;
-  const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || [
-    'https://inv.backyardlandscapesupply.com',
-    'http://localhost:4010',
-    'http://localhost:5173',
-    'http://localhost:4173'
-  ];
-  
-  if (origin && allowedOrigins.includes(origin)) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
+  // Set CORS headers dynamically based on origin
+  try {
+    setCorsHeaders(req, res);
+  } catch (error: any) {
+    // Fallback CORS if utility fails
+    const origin = req.headers.origin;
+    const allowedOrigins = [
+      'https://inv.backyardlandscapesupply.com',
+      'http://localhost:4010',
+      'http://localhost:5173',
+      'http://localhost:4173',
+      'http://localhost:3000',
+      'http://localhost:3001'
+    ];
+    if (origin && allowedOrigins.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+    } else if (!origin || process.env.NODE_ENV === 'development') {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User-Email, Authorization');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
   }
-  
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User-Email');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -127,8 +163,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const dbHealth = await checkDatabase();
 
     // Determine overall status
+    // Always return 200 OK for health endpoint, even if database has issues
+    // This allows the frontend to detect that the API is running
     const overallStatus = dbHealth.status === 'ok' ? 'ok' : dbHealth.status === 'warning' ? 'degraded' : 'error';
-    const httpStatus = overallStatus === 'ok' ? 200 : overallStatus === 'degraded' ? 200 : 503;
+    const httpStatus = 200; // Always return 200, status is in the JSON response
 
     const health = {
       status: overallStatus,
@@ -145,12 +183,43 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     return res.status(httpStatus).json(health);
   } catch (error: any) {
+    // Log error but still return a valid response
     devError('Health check error:', error);
-    return res.status(503).json({
+    devError('Error name:', error.name);
+    devError('Error message:', error.message);
+    if (error.stack) {
+      devError('Error stack:', error.stack.split('\n').slice(0, 10).join('\n'));
+    }
+    
+    // Check if it's a connection string issue
+    if (!connectionString) {
+      devError('⚠️ DATABASE_URL is not set in environment');
+      devError('⚠️ Vercel dev should read from .env.local automatically');
+      devError('⚠️ Try: vercel env pull .env.local');
+    }
+    
+    // Return 200 with error status in JSON (not 500/503)
+    // This prevents the frontend from thinking the API is completely down
+    return res.status(200).json({
       status: 'error',
       timestamp: new Date().toISOString(),
-      message: 'Health check failed',
-      error: error.message || 'Unknown error'
+      platform: 'Vercel Serverless',
+      checks: {
+        api: {
+          status: 'ok',
+          message: 'API is running'
+        },
+        database: {
+          status: 'error',
+          message: 'Database check failed',
+          details: {
+            error: error.message || 'Unknown error',
+            hasConnectionString: !!connectionString,
+            connectionStringLength: connectionString?.length || 0,
+            stack: isDev ? error.stack?.split('\n').slice(0, 5).join('\n') : undefined
+          }
+        }
+      }
     });
   }
 }

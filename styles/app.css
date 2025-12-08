@@ -21,6 +21,26 @@
   transform-origin: center;
 }
 
+/* Logo Pinch Animation - Triggers on screen load */
+@keyframes logoPinch {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.85);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.logo-pinch-animation {
+  animation: logoPinch 0.6s ease-in-out;
+  animation-delay: 1s;
+  animation-fill-mode: both;
+  transform-origin: center;
+}
+
 /* Dashboard Stat Fade Animation */
 @keyframes fadeInStat {
   0% {
@@ -3955,16 +3975,16 @@ body {
   }
 }
 
-/* Active Products stat - mobile inline vendors count */
+/* Stats cards - mobile inline change text for all stats */
 @media (max-width: 768px) {
   /* Hide desktop change display on mobile */
   .stat-change-desktop {
     display: none !important;
   }
   
-  /* Show mobile inline change */
+  /* Show mobile inline change - appears next to the value */
   .stat-change-mobile-inline {
-    display: flex !important;
+    display: inline-flex !important;
   }
 }
 

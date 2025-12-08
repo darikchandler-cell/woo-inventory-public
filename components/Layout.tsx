@@ -189,6 +189,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                       <img 
                         src={getGeneralSettings(settings).companyLogo} 
                         alt="Company Logo" 
+                        className="logo-pinch-animation"
                         style={{ 
                           height: '36px', 
                           width: 'auto',
@@ -248,7 +249,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                     <img 
                       src={getGeneralSettings(settings).companyLogo} 
                       alt="Company Logo" 
-                      className="brand-logo"
+                      className="brand-logo logo-pinch-animation"
                       style={{
                         display: 'block'
                       }}

@@ -8,7 +8,7 @@ interface LogoProps {
 
 export default function Logo({ size = 40, variant = 'icon', websiteUrl }: LogoProps) {
   const logoContent = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+    <div className="logo-pinch-animation" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
       <svg
         width={size}
         height={size}

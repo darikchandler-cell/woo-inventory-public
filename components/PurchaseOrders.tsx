@@ -6,6 +6,7 @@ import { UploadIcon, PlusIcon, EmailIcon, DocumentIcon, CheckIcon, EditIcon, Tra
 // PDF generation moved to utils/pdf.ts - imports handled there
 import { speakPOEmailSuccess, speakPOEmailFailure } from '../utils/audio';
 import { formatCurrency } from '../utils/formatting';
+import { devError, devWarn, devLog } from '../utils/logger';
 
 export default function PurchaseOrders() {
   const { 
@@ -198,7 +199,7 @@ export default function PurchaseOrders() {
           description: `${po.items.length} item(s) added to ${warehouses.find(w => w.id === po.warehouse)?.name}`
         });
       } catch (error: any) {
-        console.error('Failed to receive PO:', error);
+        devError('Failed to receive PO:', error);
         toast.error('Failed to receive PO', {
           description: error.message || 'An error occurred while receiving the purchase order'
         });
@@ -249,7 +250,7 @@ export default function PurchaseOrders() {
       try {
         pdfBase64 = generatePOPDFBase64(currentPO, warehouses, settings, vendor);
       } catch (pdfError) {
-        console.warn('PDF generation failed, sending email without attachment:', pdfError);
+        devWarn('PDF generation failed, sending email without attachment:', pdfError);
         toast.warning('PDF generation failed', {
           description: 'Email will be sent without PDF attachment'
         });
@@ -327,7 +328,7 @@ export default function PurchaseOrders() {
         });
       } catch (err) {
         // Fallback to Vercel API
-        console.log('Backend not available, trying Vercel API...');
+        devLog('Backend not available, trying Vercel API...');
         response = await fetch(fallbackApiUrl, {
           method: 'POST',
           headers: {
@@ -394,7 +395,7 @@ export default function PurchaseOrders() {
       // Failure voice feedback
       speakPOEmailFailure(currentPO.vendor);
       
-      console.error('Email send error:', error);
+      devError('Email send error:', error);
       toast.error('Email failed to send', {
         description: error.message || `Failed to send to ${emailTo}. Please check your email configuration in Settings.`,
         duration: 5000
@@ -430,7 +431,7 @@ export default function PurchaseOrders() {
       generatePOPDF(po, warehouses, settings, vendor);
       toast.success('PDF generated successfully!');
     } catch (error) {
-      console.error('PDF generation error:', error);
+      devError('PDF generation error:', error);
       toast.error('Failed to generate PDF');
     }
   };

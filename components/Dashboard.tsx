@@ -409,7 +409,7 @@ export default function Dashboard() {
 
         {/* Floating Sync Sales Icon */}
         {wooCommerceConfigured && (
-          <div style={{ position: 'absolute', top: '0', right: '0', display: 'flex', gap: '8px' }}>
+          <div style={{ position: 'absolute', top: '50%', right: '0', transform: 'translateY(-50%)', display: 'flex', gap: '8px' }}>
             <button 
               onClick={() => handleSyncSales(60)}
               disabled={isSyncing}
@@ -783,8 +783,9 @@ export default function Dashboard() {
                 </div>
                 <div style={{
                   position: 'absolute',
-                  top: '0',
+                  top: '50%',
                   right: '0',
+                  transform: 'translateY(-50%)',
                   width: '40px',
                   height: '40px',
                   borderRadius: '8px',
@@ -796,96 +797,68 @@ export default function Dashboard() {
                   <Icon size={20} color="#3b82f6" />
                 </div>
               </div>
-              {/* For Active Products on mobile: inline layout */}
-              {stat.label === 'Active Products' ? (
-                <div style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '4px'
-                }}>
-                  <div 
-                    key={stat.value}
-                    style={{ 
-                      fontSize: '28px', 
-                      fontWeight: 700, 
-                      color: '#f1f5f9', 
-                      marginBottom: '4px',
-                      display: 'flex',
-                      flexDirection: 'row',
-                      alignItems: 'baseline',
-                      gap: '8px',
-                      flexWrap: 'wrap'
-                    }}
-                  >
-                    <AnimatedStatValue 
-                      value={stat.value} 
-                      isCurrency={stat.value.includes('$')}
-                    />
-                    {/* Mobile: inline vendors count */}
-                    <span style={{
-                      fontSize: '13px',
-                      color: '#10b981',
-                      fontWeight: 400,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px'
-                    }}
-                    className="stat-change-mobile-inline"
-                    >
-                      {stat.change}
-                    </span>
-                  </div>
-                  {/* Desktop: show change below */}
-                  <div style={{ 
-                    fontSize: '13px', 
-                    color: stat.positive ? '#10b981' : '#ef4444',
+              {/* Mobile: inline layout for all stats */}
+              <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '4px'
+              }}>
+                <div 
+                  key={
+                    stat.label.includes('WooCommerce')
+                      ? (showSalesDollars ? 'dollars' : 'units')
+                      : (stat.label === 'Purchase Order Spending' || stat.label === 'Purchase Orders Created')
+                        ? (showSpendingDollars ? 'spending' : 'po-count')
+                        : stat.value
+                  }
+                  style={{ 
+                    fontSize: '28px', 
+                    fontWeight: 700, 
+                    color: '#f1f5f9', 
+                    marginBottom: '4px',
                     display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px'
+                    flexDirection: 'row',
+                    alignItems: 'baseline',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                    animation: (stat.label.includes('WooCommerce') || stat.label === 'Purchase Order Spending' || stat.label === 'Purchase Orders Created')
+                      ? 'fadeInStat 0.5s ease-in-out' 
+                      : 'none'
                   }}
-                  className="stat-change-desktop"
-                  >
-                    <TrendingIcon size={14} />
-                    {stat.change}
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div 
-                    key={
-                      stat.label.includes('WooCommerce')
-                        ? (showSalesDollars ? 'dollars' : 'units')
-                        : (stat.label === 'Purchase Order Spending' || stat.label === 'Purchase Orders Created')
-                          ? (showSpendingDollars ? 'spending' : 'po-count')
-                          : stat.value
-                    }
-                    style={{ 
-                      fontSize: '28px', 
-                      fontWeight: 700, 
-                      color: '#f1f5f9', 
-                      marginBottom: '4px',
-                      animation: (stat.label.includes('WooCommerce') || stat.label === 'Purchase Order Spending' || stat.label === 'Purchase Orders Created')
-                        ? 'fadeInStat 0.5s ease-in-out' 
-                        : 'none'
-                    }}
-                  >
-                    <AnimatedStatValue 
-                      value={stat.value} 
-                      isCurrency={stat.value.includes('$')}
-                    />
-                  </div>
-                  <div style={{ 
-                    fontSize: '13px', 
+                >
+                  <AnimatedStatValue 
+                    value={stat.value} 
+                    isCurrency={stat.value.includes('$')}
+                  />
+                  {/* Mobile: inline change text - appears next to value on mobile */}
+                  <span style={{
+                    fontSize: '13px',
                     color: stat.positive ? '#10b981' : '#ef4444',
-                    display: 'flex',
+                    fontWeight: 400,
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '4px'
-                  }}>
-                    <TrendingIcon size={14} />
+                    gap: '4px',
+                    whiteSpace: 'nowrap'
+                  }}
+                  className="stat-change-mobile-inline"
+                  >
                     {stat.change}
-                  </div>
-                </>
-              )}
+                  </span>
+                </div>
+                {/* Desktop: show change below with trending icon */}
+                <div style={{ 
+                  fontSize: '13px', 
+                  color: stat.positive ? '#10b981' : '#ef4444',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px'
+                }}
+                className="stat-change-desktop"
+                >
+                  <TrendingIcon size={14} />
+                  {stat.change}
+                </div>
+              </div>
             </div>
           );
         })}

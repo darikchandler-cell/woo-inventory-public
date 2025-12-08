@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import './styles/app.css';
 import './styles/toast.css';
 import { Toaster } from 'sonner';
-import { DataProvider, useData } from './components/DataContext';
+import { DataProvider, useData, type User } from './components/DataContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import Login from './components/Login';
 import Layout from './components/Layout';
@@ -18,7 +18,7 @@ import AppTour from './components/AppTour';
 import { getSession, clearSession, refreshSession } from './utils/storage';
 import { getWooCommerceSettings } from './utils/settingsHelpers';
 import { logDemoInfo } from './utils/resetDemo';
-import { devLog, devWarn } from './utils/logger';
+import { devLog, devWarn, devError } from './utils/logger';
 
 // Separate component to access useData
 function AppContent() {
@@ -251,21 +251,35 @@ function AppContent() {
   // Make toasts clickable to dismiss
   useEffect(() => {
     const handleToastClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      const toastElement = target.closest('[data-sonner-toast]');
-      
-      if (toastElement) {
-        const toastId = toastElement.getAttribute('data-toast-id');
-        if (toastId) {
-          import('sonner').then(({ toast }) => {
-            toast.dismiss(toastId);
-          });
-        } else {
-          // Dismiss all toasts if no specific ID
-          import('sonner').then(({ toast }) => {
-            toast.dismiss();
-          });
+      try {
+        // Defensive checks - prevent errors from browser extensions
+        if (!e || !e.target) return;
+        
+        const target = e.target as HTMLElement;
+        if (!target || typeof target.closest !== 'function') return;
+        
+        const toastElement = target.closest('[data-sonner-toast]');
+        
+        if (toastElement && typeof toastElement.getAttribute === 'function') {
+          const toastId = toastElement.getAttribute('data-toast-id');
+          if (toastId) {
+            import('sonner').then(({ toast }) => {
+              toast.dismiss(toastId);
+            }).catch(() => {
+              // Silently ignore import errors
+            });
+          } else {
+            // Dismiss all toasts if no specific ID
+            import('sonner').then(({ toast }) => {
+              toast.dismiss();
+            }).catch(() => {
+              // Silently ignore import errors
+            });
+          }
         }
+      } catch (error) {
+        // Silently suppress errors from browser extensions or other injected code
+        // These errors don't affect our app functionality
       }
     };
 
@@ -335,28 +349,85 @@ function AppContent() {
         };
         
         try {
-          // CRITICAL: Always create user in database - this will check for existing user or create new
-          devLog('📝 Ensuring user exists in database:', normalizedEmail);
-          const createdUser = await addUser(newUser);
+          // Check if database is available before trying to create user
+          const dbAvailable = await import('./utils/database').then(m => m.checkDatabaseAvailable());
           
-          if (createdUser && createdUser.id) {
-            existingUser = createdUser;
-            setCurrentUser(createdUser);
-            localStorage.setItem('currentUser', JSON.stringify(createdUser));
-            devLog('✅ User ensured in database:', createdUser.email, 'ID:', createdUser.id);
+          if (dbAvailable) {
+            // CRITICAL: Always create user in database - this will check for existing user or create new
+            devLog('📝 Ensuring user exists in database:', normalizedEmail);
+            const createdUser = await addUser(newUser);
+            
+            if (createdUser && createdUser.id) {
+              existingUser = createdUser;
+              setCurrentUser(createdUser);
+              localStorage.setItem('currentUser', JSON.stringify(createdUser));
+              devLog('✅ User ensured in database:', createdUser.email, 'ID:', createdUser.id);
+            } else {
+              throw new Error('User creation returned invalid response');
+            }
           } else {
-            throw new Error('User creation returned invalid response');
+            // Database not available - create user in localStorage for development
+            const isProduction = typeof window !== 'undefined' && 
+              window.location.hostname !== 'localhost' && 
+              window.location.hostname !== '127.0.0.1';
+            
+            if (isProduction) {
+              // In production, database is required
+              import('sonner').then(({ toast }) => {
+                toast.error('Database connection required', {
+                  description: 'Unable to create user account. Please ensure the database is configured.',
+                  duration: 10000
+                });
+              });
+              setIsAuthenticated(false);
+              return false;
+            } else {
+              // In development, create user in localStorage
+              devLog('📝 Creating user in localStorage (database not available):', normalizedEmail);
+              const localUser: User = {
+                id: `local_${Date.now()}`,
+                ...newUser
+              };
+              existingUser = localUser;
+              setCurrentUser(localUser);
+              localStorage.setItem('currentUser', JSON.stringify(localUser));
+              devLog('✅ User created in localStorage:', localUser.email);
+            }
           }
         } catch (err: any) {
-          devError('❌ CRITICAL: Failed to ensure user in database:', err);
-          import('sonner').then(({ toast }) => {
-            toast.error('Failed to create user account', {
-              description: err.message || 'Database connection failed. Please refresh and try again.',
-              duration: 10000
+          // Check if it's a database connection error
+          const isConnectionError = err.message?.includes('Bad Gateway') ||
+                                   err.message?.includes('Failed to fetch') ||
+                                   err.message?.includes('ERR_EMPTY_RESPONSE') ||
+                                   err.message?.includes('502') ||
+                                   err.message?.includes('503');
+          
+          const isProduction = typeof window !== 'undefined' && 
+            window.location.hostname !== 'localhost' && 
+            window.location.hostname !== '127.0.0.1';
+          
+          if (isConnectionError && !isProduction) {
+            // In development, if database connection fails, use localStorage
+            devLog('📝 Database unavailable, creating user in localStorage:', normalizedEmail);
+            const localUser: User = {
+              id: `local_${Date.now()}`,
+              ...newUser
+            };
+            existingUser = localUser;
+            setCurrentUser(localUser);
+            localStorage.setItem('currentUser', JSON.stringify(localUser));
+            devLog('✅ User created in localStorage:', localUser.email);
+          } else {
+            devError('❌ CRITICAL: Failed to ensure user in database:', err);
+            import('sonner').then(({ toast }) => {
+              toast.error('Failed to create user account', {
+                description: err.message || 'Database connection failed. Please refresh and try again.',
+                duration: 10000
+              });
             });
-          });
-          setIsAuthenticated(false);
-          return false;
+            setIsAuthenticated(false);
+            return false;
+          }
         }
       } else {
         // User found in local state - ensure it's set as current user

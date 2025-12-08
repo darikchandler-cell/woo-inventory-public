@@ -44,6 +44,10 @@ const SendEmailRequestSchema = z.object({
   emailData: EmailDataSchema
 });
 
+// Type definitions inferred from schemas
+type EmailConfig = z.infer<typeof EmailConfigSchema>;
+type EmailData = z.infer<typeof EmailDataSchema>;
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // CORS headers - use environment variable for allowed origins
   const origin = req.headers.origin;
@@ -120,7 +124,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({
         error: 'Invalid input',
         message: 'Request validation failed',
-        details: validation.error.errors
+        details: validation.error.issues
       });
     }
 

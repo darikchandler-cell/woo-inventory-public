@@ -323,17 +323,42 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           window.location.hostname !== 'localhost' && 
           window.location.hostname !== '127.0.0.1';
         
-        // Check if database is available - REQUIRED for all environments
+        // Check if database is available
         const dbAvailable = await db.checkDatabaseAvailable();
         
         if (!dbAvailable) {
-          // Database is REQUIRED - show error
-          toast.error('Database connection required', {
-            description: 'Unable to connect to database. Please ensure the database is configured and the API server is running.',
-            duration: 10000
-          });
-          setUseDatabase(true); // Still set to true to attempt DB operations
+          // In development, don't show error toast - API server might not be running yet
+          // In production, database is required but we'll still attempt operations
+          if (isProduction) {
+            // Only show error in production where database is truly required
+            toast.error('Database connection required', {
+              description: 'Unable to connect to database. Please ensure the database is configured.',
+              duration: 10000
+            });
+          }
+          // In development, silently handle - API server might not be running (expected)
+          // No need to log warnings for expected behavior
+          
+          // Still attempt to use database - operations will handle errors gracefully
+          setUseDatabase(true);
           setIsLoading(false);
+          
+          // Try to load from localStorage as fallback in development
+          if (!isProduction) {
+            // Silently load from localStorage - this is expected behavior in dev
+            // Load from localStorage if available
+            const storedProducts = getFromStorage(STORAGE_KEYS.PRODUCTS, []);
+            const storedPOs = getFromStorage(STORAGE_KEYS.PURCHASE_ORDERS, []);
+            const storedVendors = getFromStorage(STORAGE_KEYS.VENDORS, []);
+            const storedWarehouses = getFromStorage(STORAGE_KEYS.WAREHOUSES, []);
+            
+            if (mounted) {
+              setProducts(storedProducts);
+              setPurchaseOrders(storedPOs);
+              setVendors(storedVendors);
+              setWarehouses(storedWarehouses);
+            }
+          }
           return;
         }
 
@@ -457,18 +482,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     }
   }, []); // Run once on mount
 
-  // Persist to localStorage as backup when NOT using database
-  useEffect(() => {
-    if (!useDatabase) {
-      setToStorage(STORAGE_KEYS.PRODUCTS, products);
-      setToStorage(STORAGE_KEYS.PURCHASE_ORDERS, purchaseOrders);
-      setToStorage(STORAGE_KEYS.VENDORS, vendors);
-      setToStorage(STORAGE_KEYS.WAREHOUSES, warehouses);
-      setToStorage(STORAGE_KEYS.USERS, users);
-      setToStorage(STORAGE_KEYS.ADJUSTMENTS, inventoryAdjustments);
-      setToStorage(STORAGE_KEYS.DELETED_PRODUCTS, deletedProducts);
-    }
-  }, [products, purchaseOrders, vendors, warehouses, users, inventoryAdjustments, deletedProducts, useDatabase]);
+  // Database is always required - no localStorage backup
 
   // Product Functions
   const addProduct = async (product: Omit<Product, 'id'>) => {
@@ -502,15 +516,14 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   const updateProduct = async (id: string, updatedProduct: Partial<Product>) => {
     try {
       // Persist to database first
-      if (useDatabase) {
-        await db.updateProduct(id, updatedProduct);
-      }
+      // Always use database - no fallback
+      await db.updateProduct(id, updatedProduct);
       
       // Update local state
       setProducts(prev => prev.map(p => p.id === id ? { ...p, ...updatedProduct } : p));
       
       // If warehouses were updated, ensure they're persisted
-      if (updatedProduct.warehouses && useDatabase) {
+      if (updatedProduct.warehouses) {
         // Product update already includes warehouses, but ensure it's saved
         await db.updateProduct(id, { warehouses: updatedProduct.warehouses });
       }
@@ -564,9 +577,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     }
     
     try {
-      if (useDatabase) {
-        await db.deleteProduct(id);
-      }
+      // Always use database - no fallback
+      await db.deleteProduct(id);
       // Soft delete - move to deleted products
       setDeletedProducts([...deletedProducts, { ...product, deletedAt: new Date().toISOString() } as any]);
       setProducts(prevProducts => prevProducts.filter(p => p.id !== id));
@@ -585,9 +597,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
     try {
       const { deletedAt: _deletedAt, ...restoredProduct } = product as any;
-      if (useDatabase) {
-        await db.createProduct(restoredProduct);
-      }
+      // Always use database - no fallback
+      await db.createProduct(restoredProduct);
       setProducts([...products, restoredProduct]);
       setDeletedProducts(deletedProducts.filter(p => p.id !== id));
       toast.success('Product restored successfully!');
@@ -655,11 +666,10 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           setInventoryAdjustments([adjustmentLog, ...inventoryAdjustments]);
           
           // Save adjustment to database
-          if (useDatabase) {
-            db.createAdjustment(adjustmentLog).catch(err => {
-              devError('Failed to save adjustment to database:', err);
-            });
-          }
+          // Always use database - no fallback
+          db.createAdjustment(adjustmentLog).catch(err => {
+            devError('Failed to save adjustment to database:', err);
+          });
         }
       } else if (product.productType === 'bundle' && product.bundleComponents && product.bundleComponents.length > 0) {
         // For bundle products, adjust all component products
@@ -699,14 +709,12 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         if (adjustmentLogs.length > 0) {
           setInventoryAdjustments([...adjustmentLogs, ...inventoryAdjustments]);
           
-          // Save adjustments to database
-          if (useDatabase) {
-            adjustmentLogs.forEach(log => {
-              db.createAdjustment(log).catch(err => {
-                devError('Failed to save adjustment to database:', err);
-              });
+          // Save adjustments to database - always use database
+          adjustmentLogs.forEach(log => {
+            db.createAdjustment(log).catch(err => {
+              devError('Failed to save adjustment to database:', err);
             });
-          }
+          });
         }
       } else {
         // Simple product - update normally (use functional update to avoid race conditions)
@@ -747,23 +755,16 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     };
     
     try {
-      if (useDatabase) {
-        const created = await db.createPurchaseOrder(newPO);
-        setPurchaseOrders([created, ...purchaseOrders]);
-        
-        // Update vendor active POs
-        const vendor = vendors.find(v => v.name === po.vendor);
-        if (vendor) {
-          await db.updateVendor(vendor.id, { activePOs: vendor.activePOs + 1 });
-          setVendors(prevVendors => prevVendors.map(v => 
-            v.id === vendor.id ? { ...v, activePOs: v.activePOs + 1 } : v
-          ));
-        }
-      } else {
-        const poWithId = { ...newPO, id: Date.now().toString() };
-        setPurchaseOrders([poWithId, ...purchaseOrders]);
+      // Always use database - no fallback
+      const created = await db.createPurchaseOrder(newPO);
+      setPurchaseOrders([created, ...purchaseOrders]);
+      
+      // Update vendor active POs
+      const vendor = vendors.find(v => v.name === po.vendor);
+      if (vendor) {
+        await db.updateVendor(vendor.id, { activePOs: vendor.activePOs + 1 });
         setVendors(prevVendors => prevVendors.map(v => 
-          v.name === po.vendor ? { ...v, activePOs: v.activePOs + 1 } : v
+          v.id === vendor.id ? { ...v, activePOs: v.activePOs + 1 } : v
         ));
       }
     } catch (error: any) {
@@ -782,9 +783,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     };
     
     try {
-      if (useDatabase) {
-        await db.updatePurchaseOrder(id, updateData);
-      }
+      // Always use database - no fallback
+      await db.updatePurchaseOrder(id, updateData);
       setPurchaseOrders(prevPOs => prevPOs.map(po => po.id === id ? { ...po, ...updateData } : po));
     } catch (error: any) {
       devError('Failed to update purchase order:', error);
@@ -798,17 +798,15 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     if (!po) return;
 
     try {
-      if (useDatabase) {
-        await db.deletePurchaseOrder(id);
-      }
+      // Always use database - no fallback
+      await db.deletePurchaseOrder(id);
       setPurchaseOrders(prevPOs => prevPOs.filter(p => p.id !== id));
       
       // Update vendor active POs
       const vendor = vendors.find(v => v.name === po.vendor);
       if (vendor && vendor.activePOs > 0) {
-        if (useDatabase) {
-          await db.updateVendor(vendor.id, { activePOs: vendor.activePOs - 1 });
-        }
+        // Always use database - no fallback
+        await db.updateVendor(vendor.id, { activePOs: vendor.activePOs - 1 });
         setVendors(prevVendors => prevVendors.map(v => 
           v.id === vendor.id ? { ...v, activePOs: v.activePOs - 1 } : v
         ));
@@ -856,7 +854,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     };
     
     // Persist PO status to database
-    if (useDatabase) {
+      // Always use database - no fallback
       try {
         await db.updatePurchaseOrder(id, {
           status: 'Delivered',
@@ -870,7 +868,6 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         });
         // Continue with local state update even if DB fails
       }
-    }
     
     // Update local state
     setPurchaseOrders(prevPOs => prevPOs.map(p => 
@@ -914,12 +911,10 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                 
                 setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
                 
-                // Save adjustment to database
-                if (useDatabase) {
-                  db.createAdjustment(adjustmentLog).catch(err => {
-                    devError('Failed to save adjustment to database:', err);
-                  });
-                }
+                // Save adjustment to database - always use database
+                db.createAdjustment(adjustmentLog).catch(err => {
+                  devError('Failed to save adjustment to database:', err);
+                });
               }
             }
           } 
@@ -958,12 +953,10 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                   
                   setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
                   
-                  // Save adjustment to database
-                  if (useDatabase) {
-                    db.createAdjustment(adjustmentLog).catch(err => {
-                      devError('Failed to save adjustment to database:', err);
-                    });
-                  }
+                  // Save adjustment to database - always use database
+                  db.createAdjustment(adjustmentLog).catch(err => {
+                    devError('Failed to save adjustment to database:', err);
+                  });
                 }
               }
             });
@@ -999,12 +992,10 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               
               setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
               
-              // Save adjustment to database
-              if (useDatabase) {
-                db.createAdjustment(adjustmentLog).catch(err => {
-                  devError('Failed to save adjustment to database:', err);
-                });
-              }
+              // Save adjustment to database - always use database
+              db.createAdjustment(adjustmentLog).catch(err => {
+                devError('Failed to save adjustment to database:', err);
+              });
             }
           }
         }
@@ -1017,16 +1008,15 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       const newActivePOs = Math.max(0, vendor.activePOs - 1);
       
       // Persist vendor updates to database
-      if (useDatabase) {
-        try {
-          await db.updateVendor(vendor.id, {
-            totalSpent: newTotalSpent,
-            activePOs: newActivePOs
-          });
-        } catch (error: any) {
-          devError('Failed to persist vendor stats to database:', error);
-          // Continue with local update even if DB fails
-        }
+      // Always use database - no fallback
+      try {
+        await db.updateVendor(vendor.id, {
+          totalSpent: newTotalSpent,
+          activePOs: newActivePOs
+        });
+      } catch (error: any) {
+        devError('Failed to persist vendor stats to database:', error);
+        // Continue with local update even if DB fails
       }
       
       setVendors(prevVendors => prevVendors.map(v => 
@@ -1038,11 +1028,11 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     
     // CRITICAL: Persist product inventory updates to database
     // This ensures inventory changes from PO receipt are saved
-    if (useDatabase) {
-      try {
-        // Collect all products that were modified (including master SKUs and bundle components)
-        // Use functional state update to get latest product data
-        setProducts(prevProducts => {
+    // Always use database - no fallback
+    try {
+      // Collect all products that were modified (including master SKUs and bundle components)
+      // Use functional state update to get latest product data
+      setProducts(prevProducts => {
           const modifiedProductIds = new Set<string>();
           
           po.items.forEach(item => {
@@ -1096,7 +1086,6 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         devError('Failed to persist product inventory updates:', error);
         // Don't fail the whole operation if product persistence fails
       }
-    }
   };
 
   // Vendor Functions
@@ -1108,13 +1097,9 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     };
     
     try {
-      if (useDatabase) {
-        const newVendor = await db.createVendor(vendorData);
-        setVendors([...vendors, newVendor]);
-      } else {
-        const newVendor = { ...vendorData, id: Date.now().toString() };
-        setVendors([...vendors, newVendor]);
-      }
+      // Always use database - no fallback
+      const newVendor = await db.createVendor(vendorData);
+      setVendors([...vendors, newVendor]);
     } catch (error: any) {
       devError('Failed to add vendor:', error);
       toast.error('Failed to add vendor', { description: error.message });
@@ -1124,9 +1109,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
   const updateVendor = async (id: string, updatedVendor: Partial<Vendor>) => {
     try {
-      if (useDatabase) {
-        await db.updateVendor(id, updatedVendor);
-      }
+      // Always use database - no fallback
+      await db.updateVendor(id, updatedVendor);
       setVendors(prevVendors => prevVendors.map(v => v.id === id ? { ...v, ...updatedVendor } : v));
     } catch (error: any) {
       devError('Failed to update vendor:', error);
@@ -1137,9 +1121,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
   const deleteVendor = async (id: string) => {
     try {
-      if (useDatabase) {
-        await db.deleteVendor(id);
-      }
+      // Always use database - no fallback
+      await db.deleteVendor(id);
       setVendors(prevVendors => prevVendors.filter(v => v.id !== id));
     } catch (error: any) {
       devError('Failed to delete vendor:', error);
@@ -1151,13 +1134,9 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   // Warehouse Functions
   const addWarehouse = async (warehouse: Omit<Warehouse, 'id'>) => {
     try {
-      if (useDatabase) {
-        const newWarehouse = await db.createWarehouse(warehouse);
-        setWarehouses([...warehouses, newWarehouse]);
-      } else {
-        const newWarehouse = { ...warehouse, id: Date.now().toString() };
-        setWarehouses([...warehouses, newWarehouse]);
-      }
+      // Always use database - no fallback
+      const newWarehouse = await db.createWarehouse(warehouse);
+      setWarehouses([...warehouses, newWarehouse]);
     } catch (error: any) {
       devError('Failed to add warehouse:', error);
       toast.error('Failed to add warehouse', { description: error.message });
@@ -1167,9 +1146,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
   const updateWarehouse = async (id: string, updatedWarehouse: Partial<Warehouse>) => {
     try {
-      if (useDatabase) {
-        await db.updateWarehouse(id, updatedWarehouse);
-      }
+      // Always use database - no fallback
+      await db.updateWarehouse(id, updatedWarehouse);
       setWarehouses(warehouses.map(w => w.id === id ? { ...w, ...updatedWarehouse } : w));
     } catch (error: any) {
       devError('Failed to update warehouse:', error);
@@ -1180,9 +1158,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
   const deleteWarehouse = async (id: string) => {
     try {
-      if (useDatabase) {
-        await db.deleteWarehouse(id);
-      }
+      // Always use database - no fallback
+      await db.deleteWarehouse(id);
       setWarehouses(warehouses.filter(w => w.id !== id));
     } catch (error: any) {
       devError('Failed to delete warehouse:', error);
@@ -1213,9 +1190,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
   const updateUser = async (id: string, updatedUser: Partial<User>) => {
     try {
-      if (useDatabase) {
-        await db.updateUser(id, updatedUser);
-      }
+      // Always use database - no fallback
+      await db.updateUser(id, updatedUser);
       setUsers(users.map(u => u.id === id ? { ...u, ...updatedUser } : u));
     } catch (error: any) {
       devError('Failed to update user:', error);
@@ -1226,9 +1202,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
   const deleteUser = async (id: string) => {
     try {
-      if (useDatabase) {
-        await db.deleteUser(id);
-      }
+      // Always use database - no fallback
+      await db.deleteUser(id);
       setUsers(users.filter(u => u.id !== id));
     } catch (error: any) {
       devError('Failed to delete user:', error);
@@ -1248,21 +1223,11 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         woocommerce: { ...prevSettings.woocommerce, ...newSettings.woocommerce }
       };
       
-      // Save to database (NEVER use localStorage for credentials in production)
-      if (useDatabase) {
-        // Ensure credentials are stored in database, not localStorage
-        db.updateSettings(updated).catch(error => {
-          devError('Failed to save settings to database:', error);
-          toast.error('Failed to save settings', { description: error.message });
-        });
-      } else {
-        // Database is required - show error if database not available
-        toast.error('Database required', {
-          description: 'Settings must be saved to database. Please ensure database connection is available.',
-          duration: 5000
-        });
-        throw new Error('Database connection required to save settings');
-      }
+      // Always use database - no fallback
+      db.updateSettings(updated).catch(error => {
+        devError('Failed to save settings to database:', error);
+        toast.error('Failed to save settings', { description: error.message });
+      });
       
       return updated;
     });
@@ -1664,19 +1629,17 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       });
 
       // Merge with existing sales data (avoid duplicates and handle status updates)
-      // Check database for existing orders if using database
+      // Check database for existing orders - always use database
       const existingOrderIds = new Set<number>();
-      if (useDatabase) {
-        try {
-          // Fetch existing sales from database to check for duplicates
-          const existingSalesFromDb = await db.fetchSales?.() || [];
-          existingSalesFromDb.forEach((sale: any) => {
-            // Extract order ID from reason or metadata if stored
-            // For now, we'll rely on in-memory check but could enhance DB schema
-          });
-        } catch (error) {
-          devWarn('Failed to check database for existing orders:', error);
-        }
+      try {
+        // Fetch existing sales from database to check for duplicates
+        const existingSalesFromDb = await db.fetchSales?.() || [];
+        existingSalesFromDb.forEach((sale: any) => {
+          // Extract order ID from reason or metadata if stored
+          // For now, we'll rely on in-memory check but could enhance DB schema
+        });
+      } catch (error) {
+        devWarn('Failed to check database for existing orders:', error);
       }
       
       const existingSalesMap = new Map(salesData.map(s => [s.orderId, s]));
@@ -1891,27 +1854,23 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             return updated;
           });
           
-          // Persist all product updates to database
-          if (useDatabase) {
-            productUpdates.forEach((update, productId) => {
-              db.updateProduct(productId, { warehouses: update.warehouses })
-                .catch(err => devError(`Failed to persist product ${productId} update:`, err));
-            });
-          }
+          // Persist all product updates to database - always use database
+          productUpdates.forEach((update, productId) => {
+            db.updateProduct(productId, { warehouses: update.warehouses })
+              .catch(err => devError(`Failed to persist product ${productId} update:`, err));
+          });
         }
         
         // Add all adjustment logs
         if (adjustmentLogs.length > 0) {
           setInventoryAdjustments(prev => [...adjustmentLogs, ...prev]);
           
-          // Persist adjustment logs to database
-          if (useDatabase) {
-            adjustmentLogs.forEach(log => {
-              db.createAdjustment(log).catch(err => {
-                devError('Failed to save adjustment to database:', err);
-              });
+          // Persist adjustment logs to database - always use database
+          adjustmentLogs.forEach(log => {
+            db.createAdjustment(log).catch(err => {
+              devError('Failed to save adjustment to database:', err);
             });
-          }
+          });
         }
       }
       
@@ -1928,38 +1887,31 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
       setSalesData(mergedSales);
       
-      // Persist sales data to database
-      if (useDatabase) {
-        try {
-          // Save each new sale to database
-          const { createSales } = await import('../utils/database');
-          for (const sale of uniqueNewSales) {
-            for (const item of sale.items) {
-              try {
-                await createSales({
-                  sku: item.sku,
-                  productName: item.name,
-                  quantity: item.quantity,
-                  amount: item.total,
-                  date: sale.date
-                });
-              } catch (error) {
-                devError('Failed to save sales data to database:', error);
-              }
+      // Persist sales data to database - always use database
+      try {
+        // Save each new sale to database
+        const { createSales } = await import('../utils/database');
+        for (const sale of uniqueNewSales) {
+          for (const item of sale.items) {
+            try {
+              await createSales({
+                sku: item.sku,
+                productName: item.name,
+                quantity: item.quantity,
+                amount: item.total,
+                date: sale.date
+              });
+            } catch (error) {
+              devError('Failed to save sales data to database:', error);
             }
           }
-        } catch (error) {
-          devError('Failed to persist sales data:', error);
         }
-      } else {
-        localStorage.setItem('woocommerce_sales', JSON.stringify(mergedSales));
+      } catch (error) {
+        devError('Failed to persist sales data:', error);
       }
 
       const now = new Date();
       setLastSalesSyncTime(now);
-      if (!useDatabase) {
-        localStorage.setItem('lastWooCommerceSalesSync', now.toISOString());
-      }
 
       // Aggregate unique SKUs from all sales data for logging
       const allSkus = new Set<string>();

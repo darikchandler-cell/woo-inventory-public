@@ -1,4 +1,5 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { devError } from '../utils/logger';
 
 interface Props {
   children: ReactNode;
@@ -22,8 +23,9 @@ export default class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    // Always log error boundary errors - these are critical
-    console.error('Uncaught error:', error, errorInfo);
+    // Log error boundary errors in development
+    // Error state is kept for UI display
+    devError('Uncaught error:', error, errorInfo);
     this.setState({
       error,
       errorInfo

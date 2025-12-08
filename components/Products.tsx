@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { useData } from './DataContext';
 import { PlusIcon, WarningIcon, ProductIcon, CheckIcon, SettingsIcon, EditIcon, TrashIcon, RefreshIcon, UploadIcon, DownloadIcon, MoreVerticalIcon, BarChartIcon, SearchIcon, CloseIcon } from './Icons';
 import { formatCurrency, formatNumber } from '../utils/formatting';
-import { devLog } from '../utils/logger';
+import { devLog, devError } from '../utils/logger';
 
 type SortField = 'name' | 'sku' | 'vendor' | 'totalOnHand' | 'reorderLevel' | 'warehouse-1' | 'warehouse-2' | 'status';
 type SortDirection = 'asc' | 'desc';
@@ -135,11 +135,11 @@ export default function Products() {
 
   // Clear all filters
   const clearAllFilters = () => {
-    console.log('🧹 Clearing all filters...');
+    devLog('🧹 Clearing all filters...');
     setSearchQuery('');
     setMobileSearchQuery('');
     setVendorFilter('all');
-    console.log('✅ All filters cleared');
+    devLog('✅ All filters cleared');
   };
 
   // Get status for a product
@@ -153,7 +153,7 @@ export default function Products() {
   // Send out of stock email notification
   const sendOutOfStockEmail = (product: any) => {
     // In production, this would trigger an actual email via SES/Zoho
-    console.log(`OUT OF STOCK EMAIL: ${product.name} (SKU: ${product.sku}) is now out of stock!`);
+        devLog(`OUT OF STOCK EMAIL: ${product.name} (SKU: ${product.sku}) is now out of stock!`);
     
     toast.error(`Out of Stock Alert!`, {
       description: `${product.name} has run out of inventory`,
@@ -176,11 +176,11 @@ export default function Products() {
 
   // Filter and sort products
   const filteredAndSortedProducts = useMemo(() => {
-    console.log(`🔍 Products filtering debug:`);
-    console.log(`  - Total products: ${products.length}`);
-    console.log(`  - Search query: "${searchQuery}"`);
-    console.log(`  - Mobile search query: "${mobileSearchQuery}"`);
-    console.log(`  - Vendor filter: "${vendorFilter}"`);
+    devLog(`🔍 Products filtering debug:`);
+    devLog(`  - Total products: ${products.length}`);
+    devLog(`  - Search query: "${searchQuery}"`);
+    devLog(`  - Mobile search query: "${mobileSearchQuery}"`);
+    devLog(`  - Vendor filter: "${vendorFilter}"`);
     
     let filtered = products.filter(product => {
       // Search filter - use mobile search if present, otherwise desktop search
@@ -191,21 +191,21 @@ export default function Products() {
                              product.sku.toLowerCase().includes(search) ||
                              product.vendor.toLowerCase().includes(search);
         if (!matchesSearch) {
-          console.log(`  - Filtered out by search: ${product.name}`);
+          devLog(`  - Filtered out by search: ${product.name}`);
           return false;
         }
       }
       
       // Vendor filter
       if (vendorFilter !== 'all' && product.vendor !== vendorFilter) {
-        console.log(`  - Filtered out by vendor: ${product.name} (vendor: ${product.vendor})`);
+        devLog(`  - Filtered out by vendor: ${product.name} (vendor: ${product.vendor})`);
         return false;
       }
       
       return true;
     });
     
-    console.log(`  - Filtered products: ${filtered.length}`);
+    devLog(`  - Filtered products: ${filtered.length}`);
 
     // Sort
     filtered.sort((a, b) => {
@@ -710,7 +710,7 @@ export default function Products() {
         toast.success('WooCommerce sync complete!');
       }
     } catch (error: any) {
-      console.error('Sync error:', error);
+      devError('Sync error:', error);
       toast.error('Sync failed', { 
         description: error?.message || 'Please check your WooCommerce connection in Settings' 
       });
@@ -756,6 +756,8 @@ export default function Products() {
             accept=".csv"
             onChange={handleImportCSV}
             style={{ display: 'none' }}
+            aria-label="Import products from CSV file"
+            id="csv-import-input"
           />
           
           <button 
@@ -951,7 +953,7 @@ export default function Products() {
                 onClick={() => handleSort('status')}
                 style={{ cursor: 'pointer', userSelect: 'none', fontWeight: 400 }}
               >
-                Status <SortIndicator field="status" />
+                Status <SortIndicator field="status" sortField={sortField} sortOrder={sortDirection} />
               </th>
               <th style={{ fontWeight: 400, textAlign: 'right' }}>Actions</th>
             </tr>
@@ -1246,6 +1248,7 @@ export default function Products() {
                     e.stopPropagation();
                     setOpenMenuId(openMenuId === product.id ? null : product.id);
                   }}
+                  aria-label={`Open menu for ${product.name}`}
                 >
                   <MoreVerticalIcon size={18} color="#94a3b8" />
                 </button>
@@ -1276,7 +1279,11 @@ export default function Products() {
             <div ref={menuRef} className="mobile-product-menu-sheet">
               <div className="mobile-menu-header">
                 <span>{product.name}</span>
-                <button onClick={() => setOpenMenuId(null)} className="mobile-menu-close">
+                <button 
+                  onClick={() => setOpenMenuId(null)} 
+                  className="mobile-menu-close"
+                  aria-label="Close menu"
+                >
                   <CloseIcon size={20} color="#94a3b8" />
                 </button>
               </div>
@@ -1404,8 +1411,9 @@ export default function Products() {
 
               <div className="form-row">
                 <div className="form-group">
-                  <label className="form-label">Initial Warehouse</label>
+                  <label className="form-label" htmlFor="add-form-warehouse">Initial Warehouse</label>
                   <select
+                    id="add-form-warehouse"
                     className="form-select"
                     value={addForm.warehouse}
                     onChange={(e) => setAddForm({ ...addForm, warehouse: e.target.value })}
@@ -1430,8 +1438,9 @@ export default function Products() {
 
               <div className="form-row">
                 <div className="form-group">
-                  <label className="form-label">Reorder Level</label>
+                  <label className="form-label" htmlFor="add-form-reorder-level">Reorder Level</label>
                   <input
+                    id="add-form-reorder-level"
                     type="number"
                     className="form-input"
                     value={addForm.reorderLevel}
@@ -1465,8 +1474,9 @@ export default function Products() {
 
               {/* Product Type Selection */}
               <div className="form-group">
-                <label className="form-label">Product Type</label>
+                <label className="form-label" htmlFor="add-form-product-type">Product Type</label>
                 <select
+                  id="add-form-product-type"
                   className="form-select"
                   value={addForm.productType}
                   onChange={(e) => setAddForm({ 
@@ -1557,6 +1567,7 @@ export default function Products() {
                           }}
                           placeholder="Qty"
                           min="1"
+                          aria-label={`Quantity for bundle component ${index + 1}`}
                         />
                       </div>
                       <button
@@ -1567,6 +1578,7 @@ export default function Products() {
                           setAddForm({ ...addForm, bundleComponents: newComponents });
                         }}
                         style={{ marginBottom: '0' }}
+                        aria-label={`Remove bundle component ${index + 1}`}
                       >
                         <TrashIcon size={16} />
                       </button>
@@ -1663,8 +1675,9 @@ export default function Products() {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Sale Price</label>
+                  <label className="form-label" htmlFor="edit-form-sale-price">Sale Price</label>
                   <input
+                    id="edit-form-sale-price"
                     type="number"
                     className="form-input"
                     value={editForm.salePrice}
@@ -1676,8 +1689,9 @@ export default function Products() {
 
               <div className="form-row">
                 <div className="form-group">
-                  <label className="form-label">Reorder Level</label>
+                  <label className="form-label" htmlFor="edit-form-reorder-level">Reorder Level</label>
                   <input
+                    id="edit-form-reorder-level"
                     type="number"
                     className="form-input"
                     value={editForm.reorderLevel}
@@ -1802,6 +1816,7 @@ export default function Products() {
                           }}
                           placeholder="Qty"
                           min="1"
+                          aria-label={`Quantity for bundle component ${index + 1}`}
                         />
                       </div>
                       <button
@@ -1812,6 +1827,7 @@ export default function Products() {
                           setEditForm({ ...editForm, bundleComponents: newComponents });
                         }}
                         style={{ marginBottom: '0' }}
+                        aria-label={`Remove bundle component ${index + 1}`}
                       >
                         <TrashIcon size={16} />
                       </button>
@@ -1908,8 +1924,9 @@ export default function Products() {
               )}
 
               <div className="form-group">
-                <label className="form-label">Warehouse</label>
+                <label className="form-label" htmlFor="adjust-form-warehouse">Warehouse</label>
                 <select
+                  id="adjust-form-warehouse"
                   className="form-select"
                   value={adjustForm.warehouse}
                   onChange={(e) => {

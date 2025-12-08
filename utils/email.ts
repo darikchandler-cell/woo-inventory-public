@@ -4,6 +4,7 @@
  */
 
 import { getCurrentUser } from './storage';
+import { devWarn } from './logger';
 
 // Helper to get user email for API authentication
 function getUserEmail(): string {
@@ -23,10 +24,10 @@ function getUserEmail(): string {
         // Ignore decode errors
       }
     }
-    console.warn('No user email found for email API authentication');
+    devWarn('No user email found for email API authentication');
     return '';
   } catch {
-    console.warn('Failed to get user email for email API');
+    devWarn('Failed to get user email for email API');
     return '';
   }
 }

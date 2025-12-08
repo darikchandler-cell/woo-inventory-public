@@ -6,7 +6,7 @@ import { setSession } from '../utils/storage';
 import { playWelcomeSounds, initializeVoices } from '../utils/audio';
 
 interface LoginProps {
-  onLogin: (email: string, password: string, keepSignedIn?: boolean) => boolean;
+  onLogin: (email: string, password: string, keepSignedIn?: boolean) => Promise<boolean> | boolean;
 }
 
 export default function Login({ onLogin }: LoginProps) {
@@ -24,7 +24,7 @@ export default function Login({ onLogin }: LoginProps) {
     initializeVoices();
   }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     // Validate email
@@ -64,7 +64,7 @@ export default function Login({ onLogin }: LoginProps) {
       }
       
       // In production, integrate with AWS Cognito signup
-      console.log('Sign up:', { fullName, email });
+      // Sign up logging removed for production
       
       // For demo: Store the new user credentials in localStorage
       // In production, this would be handled by AWS Cognito
@@ -82,7 +82,7 @@ export default function Login({ onLogin }: LoginProps) {
     }
     
     // Login
-    const success = onLogin(email, password, _keepSignedIn);
+    const success = await Promise.resolve(onLogin(email, password, _keepSignedIn));
     if (!success) {
       toast.error('Login Failed', {
         description: 'Invalid email or password. Please check your credentials and try again.',

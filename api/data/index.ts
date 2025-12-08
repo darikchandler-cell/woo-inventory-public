@@ -10,17 +10,26 @@ import { neon } from '@neondatabase/serverless';
 // Vercel uses DATABASE_URL, but we also check VITE_DATABASE_URL for compatibility
 const connectionString = process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '';
 
+// Helper to conditionally log (only in development)
+const isDev = process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'development';
+const devLog = (...args: any[]) => {
+  if (isDev) console.log(...args);
+};
+const devError = (...args: any[]) => {
+  if (isDev) console.error(...args);
+};
+
 if (!connectionString) {
-  console.error('⚠️ DATABASE_URL environment variable is not set');
-  console.error('⚠️ Please set DATABASE_URL in Vercel project settings');
-  console.error('⚠️ Format: postgresql://user:password@host/database?sslmode=requireser:password@host/database?sslmode=requireser:password@host.neon.tech/dbname?sslmode=require');
+  devError('⚠️ DATABASE_URL environment variable is not set');
+  devError('⚠️ Please set DATABASE_URL in Vercel project settings');
+  devError('⚠️ Format: postgresql://user:password@host/database?sslmode=requireser:password@host/database?sslmode=requireser:password@host.neon.tech/dbname?sslmode=require');
 }
 
 let sql: any;
 try {
   sql = connectionString ? neon(connectionString) : null;
 } catch (error) {
-  console.error('❌ Failed to initialize Neon client:', error);
+  devError('❌ Failed to initialize Neon client:', error);
   sql = null;
 }
 
@@ -40,7 +49,7 @@ async function getOrCreateUser(email: string): Promise<string> {
   `;
   
   if (userResult.length === 0) {
-    console.log(`🆕 Creating new user in database: ${normalizedEmail}`);
+    devLog(`🆕 Creating new user in database: ${normalizedEmail}`);
     const userName = normalizedEmail.split('@')[0];
     const tempHash = `temp_hash_${Date.now()}`;
     const newUser = await sql`
@@ -48,11 +57,11 @@ async function getOrCreateUser(email: string): Promise<string> {
       VALUES (${normalizedEmail}::text, ${tempHash}::text, ${userName}::text, 'user'::text)
       RETURNING id
     `;
-    console.log(`✅ User created with ID: ${newUser[0].id}`);
+    devLog(`✅ User created with ID: ${newUser[0].id}`);
     return newUser[0].id;
   }
   
-  console.log(`✅ User found in database: ${normalizedEmail}, ID: ${userResult[0].id}`);
+  devLog(`✅ User found in database: ${normalizedEmail}, ID: ${userResult[0].id}`);
   return userResult[0].id;
 }
 
@@ -61,6 +70,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const origin = req.headers.origin;
   const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || [
     'https://inv.backyardlandscapesupply.com',
+    'http://localhost:4010',
     'http://localhost:5173',
     'http://localhost:4173'
   ];
@@ -85,7 +95,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // Check if database is configured
   if (!connectionString || !sql) {
-    console.error('❌ DATABASE_URL not configured');
+    devError('❌ DATABASE_URL not configured');
     return res.status(500).json({ 
       error: 'Database not configured',
       message: 'DATABASE_URL environment variable is not set. Please configure it in Vercel project settings.',
@@ -110,11 +120,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(405).json({ error: 'Method not allowed' });
     }
   } catch (error: any) {
-    console.error('Data API error:', error);
-    console.error('Error stack:', error.stack);
-    console.error('User email:', userEmail);
-    console.error('Request type:', req.query.type);
-    console.error('Request method:', req.method);
+    devError('Data API error:', error);
+    devError('Error stack:', error.stack);
+    devError('User email:', userEmail);
+    devError('Request type:', req.query.type);
+    devError('Request method:', req.method);
     
     // Provide more detailed error messages
     let errorMessage = 'Database error';
@@ -129,7 +139,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({ 
       error: 'Database error', 
       message: errorMessage,
-      details: process.env.NODE_ENV === 'development' ? error.stack : undefined
+      details: isDev ? error.stack : undefined
     });
   }
 }
@@ -257,7 +267,7 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
           `;
         }
         
-        console.log(`📋 Fetching users: Found ${users.length} users (isAdmin: ${isAdmin})`);
+        devLog(`📋 Fetching users: Found ${users.length} users (isAdmin: ${isAdmin})`);
         
         return res.json(users.map(u => ({
           id: u.id,
@@ -463,14 +473,14 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
           return res.status(400).json({ error: 'Email is required' });
         }
         
-        console.log(`📝 Creating user via POST: ${normalizedEmail}`);
+        devLog(`📝 Creating user via POST: ${normalizedEmail}`);
         
         // Check if user already exists by email (case-insensitive)
         const existing = await sql`
           SELECT id, name, email, role, status FROM users WHERE LOWER(email) = ${normalizedEmail}::text LIMIT 1
         `;
         if (existing.length > 0) {
-          console.log(`✅ User already exists: ${normalizedEmail}, ID: ${existing[0].id}`);
+          devLog(`✅ User already exists: ${normalizedEmail}, ID: ${existing[0].id}`);
           // Return existing user, but update with provided data if needed
           const updatedUser = {
             id: existing[0].id,
@@ -488,14 +498,14 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
         const userStatus = data.status || 'active';
         const tempHash = `temp_hash_${Date.now().toString()}`;
         
-        console.log(`🆕 Inserting new user: ${normalizedEmail}`);
+        devLog(`🆕 Inserting new user: ${normalizedEmail}`);
         const result = await sql`
           INSERT INTO users (email, password_hash, name, role, status)
           VALUES (${normalizedEmail}::text, ${tempHash}::text, ${userName}::text, ${userRole}::text, ${userStatus}::text)
           RETURNING id, name, email, role, status
         `;
         
-        console.log(`✅ User created successfully: ${normalizedEmail}, ID: ${result[0].id}`);
+        devLog(`✅ User created successfully: ${normalizedEmail}, ID: ${result[0].id}`);
         return res.json({
           id: result[0].id,
           name: result[0].name,
@@ -509,7 +519,7 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
         return res.status(400).json({ error: `Cannot create ${type}` });
     }
   } catch (error: any) {
-    console.error(`Error creating ${type}:`, error);
+    devError(`Error creating ${type}:`, error);
     return res.status(500).json({ error: error.message });
   }
 }
@@ -598,7 +608,7 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
         return res.status(400).json({ error: `Cannot update ${type}` });
     }
   } catch (error: any) {
-    console.error(`Error updating ${type}:`, error);
+    devError(`Error updating ${type}:`, error);
     return res.status(500).json({ error: error.message });
   }
 }
@@ -648,7 +658,7 @@ async function handleDelete(req: VercelRequest, res: VercelResponse, userId: str
         return res.status(400).json({ error: `Cannot delete ${type}` });
     }
   } catch (error: any) {
-    console.error(`Error deleting ${type}:`, error);
+    devError(`Error deleting ${type}:`, error);
     return res.status(500).json({ error: error.message });
   }
 }

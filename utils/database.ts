@@ -4,6 +4,7 @@
  */
 
 import { devLog, devWarn, devError } from './logger';
+import type { User } from '../components/DataContext';
 
 // Cache for database availability check to prevent duplicate requests
 let availabilityCheckCache: {
@@ -16,7 +17,9 @@ let availabilityCheckCache: {
   timestamp: 0
 };
 
-const AVAILABILITY_CACHE_DURATION = 5000; // 5 seconds
+// Cache duration: longer for failed checks in dev to prevent spam
+const AVAILABILITY_CACHE_DURATION = 30000; // 30 seconds for all checks
+const AVAILABILITY_CACHE_DURATION_FAILED_DEV = 60000; // 60 seconds for failed checks in dev
 
 // Get API base URL based on environment
 function getApiBase(): string {
@@ -98,17 +101,31 @@ async function apiFetch(
     clearTimeout(timeoutId);
 
     if (!response.ok) {
+      const isDev = typeof window !== 'undefined' && 
+                    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+      
+      // In development, handle 502/503 gracefully (API server not running)
+      if (isDev && (response.status === 502 || response.status === 503)) {
+        // For GET requests, return empty data instead of throwing
+        if (options.method === 'GET' || !options.method) {
+          return [];
+        }
+        // For POST/PUT/DELETE, still throw but with ConnectionError name
+        const connectionError = new Error('Backend server not running. Please run `vercel dev` to start the API server.');
+        connectionError.name = 'ConnectionError';
+        throw connectionError;
+      }
+      
       let errorData;
       try {
         errorData = await response.json();
       } catch {
         // If response is not JSON, check if it's a proxy error
         if (response.status === 500 && response.statusText === 'Internal Server Error') {
-          // This might be a proxy error - check if backend is running
-          const isDev = typeof window !== 'undefined' && 
-                        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
           if (isDev) {
-            throw new Error('Backend server not running. Please run `vercel dev` in a separate terminal to start the API server.');
+            const connectionError = new Error('Backend server not running. Please run `vercel dev` in a separate terminal to start the API server.');
+            connectionError.name = 'ConnectionError';
+            throw connectionError;
           }
         }
         errorData = { error: response.statusText, message: response.statusText };
@@ -119,8 +136,6 @@ async function apiFetch(
       
       // Check for common issues
       if (errorMessage.includes('Database not configured') || errorMessage.includes('DATABASE_URL')) {
-        const isDev = typeof window !== 'undefined' && 
-                      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
         if (isDev) {
           throw new Error('DATABASE_URL not set. Create a .env.local file with your Neon database connection string. See LOCALHOST_FIX.md for details.');
         }
@@ -133,6 +148,9 @@ async function apiFetch(
   } catch (error: any) {
     clearTimeout(timeoutId);
     
+    const isDev = typeof window !== 'undefined' && 
+                  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    
     // Handle connection errors more gracefully
     // fetch() throws TypeError for network errors
     if (error.name === 'AbortError') {
@@ -141,12 +159,29 @@ async function apiFetch(
       throw timeoutError;
     }
     
-    if (error instanceof TypeError || 
-        error.message?.includes('Failed to fetch') || 
-        error.message?.includes('ERR_CONNECTION_REFUSED') ||
-        error.name === 'TypeError') {
+    // Check for network errors (ERR_EMPTY_RESPONSE, ERR_CONNECTION_REFUSED, etc.)
+    const isNetworkError = error instanceof TypeError || 
+                          error.message?.includes('Failed to fetch') || 
+                          error.message?.includes('ERR_CONNECTION_REFUSED') ||
+                          error.message?.includes('ERR_EMPTY_RESPONSE') ||
+                          error.message?.includes('ERR_NETWORK') ||
+                          error.message?.includes('NetworkError') ||
+                          String(error).includes('ERR_EMPTY_RESPONSE') ||
+                          String(error).includes('Failed to fetch') ||
+                          error.name === 'TypeError';
+    
+    if (isNetworkError) {
       const connectionError = new Error('Connection refused - backend server may not be running');
       connectionError.name = 'ConnectionError';
+      
+      // In development, for GET requests, return empty data instead of throwing
+      if (isDev && (options.method === 'GET' || !options.method)) {
+        if (!suppressWarnings) {
+          devWarn('API call failed (server not running), returning empty result');
+        }
+        return [];
+      }
+      
       throw connectionError;
     }
     throw error;
@@ -360,15 +395,49 @@ export async function checkDatabaseAvailable(): Promise<boolean> {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000); // 3 second timeout
       
-      const response = await fetch(url, {
-        method: 'GET',
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-      
-      clearTimeout(timeoutId);
+      let response: Response;
+      try {
+        response = await fetch(url, {
+          method: 'GET',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+        clearTimeout(timeoutId);
+      } catch (fetchError: any) {
+        clearTimeout(timeoutId);
+        // Handle network errors (ERR_EMPTY_RESPONSE, connection refused, etc.)
+        const isDev = typeof window !== 'undefined' && 
+                      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        
+        // Check for various network error types
+        const isNetworkError = fetchError.name === 'TypeError' || // e.g., Failed to fetch
+                              fetchError.message?.includes('ERR_EMPTY_RESPONSE') ||
+                              fetchError.message?.includes('ERR_CONNECTION_REFUSED') ||
+                              fetchError.message?.includes('ERR_NETWORK') ||
+                              fetchError.message?.includes('NetworkError') ||
+                              fetchError.message?.includes('Failed to fetch') ||
+                              String(fetchError).includes('ERR_EMPTY_RESPONSE') ||
+                              String(fetchError).includes('Failed to fetch');
+        
+        if (isDev && isNetworkError) {
+          // In development, silently handle network errors
+          // Use longer cache duration for failed checks to prevent spam
+          availabilityCheckCache.result = false;
+          availabilityCheckCache.timestamp = Date.now() - AVAILABILITY_CACHE_DURATION + AVAILABILITY_CACHE_DURATION_FAILED_DEV;
+          return false;
+        }
+        
+        // In production, only throw if it's a real network error
+        if (isNetworkError) {
+          availabilityCheckCache.result = false;
+          availabilityCheckCache.timestamp = Date.now();
+          return false;
+        }
+        
+        throw fetchError;
+      }
       
       // Check if response is HTML (means API server isn't running or proxy failed)
       const contentType = response.headers.get('content-type') || '';
@@ -509,8 +578,12 @@ export async function checkDatabaseAvailable(): Promise<boolean> {
       // Check if this is a connection/API server error
       const isConnectionError = error.name === 'AbortError' ||
                                 error.name === 'ConnectionError' || 
+                                error.name === 'TypeError' || // Network errors often show as TypeError
                                 error.message?.includes('Connection refused') ||
                                 error.message?.includes('Failed to fetch') ||
+                                error.message?.includes('ERR_EMPTY_RESPONSE') ||
+                                error.message?.includes('ERR_CONNECTION_REFUSED') ||
+                                error.message?.includes('ERR_NETWORK') ||
                                 error.message?.includes('Connection timeout') ||
                                 error.message?.includes('NetworkError') ||
                                 error.message?.includes('API server not running') ||
@@ -518,7 +591,9 @@ export async function checkDatabaseAvailable(): Promise<boolean> {
                                 error.message?.includes('HTML instead of JSON') ||
                                 error.message?.includes('Health check returned') ||
                                 error.message?.includes('Database not available') ||
-                                error.message?.includes('DATABASE_URL not configured');
+                                error.message?.includes('DATABASE_URL not configured') ||
+                                String(error).includes('ERR_EMPTY_RESPONSE') ||
+                                String(error).includes('Failed to fetch');
       
       // Check if this is a JSON parsing error (likely HTML response)
       const isHtmlResponseError = error.message?.includes('Unexpected token') ||
@@ -529,7 +604,7 @@ export async function checkDatabaseAvailable(): Promise<boolean> {
       // In development, silently handle expected errors (API server not running)
       if (isDev && (isConnectionError || isHtmlResponseError)) {
         // Don't log - it's expected if backend isn't running
-        // Cache the result for a shorter duration in dev (2 seconds)
+        // Cache the result for longer duration in dev to prevent repeated checks
         availabilityCheckCache.result = false;
         availabilityCheckCache.timestamp = Date.now();
         return false;

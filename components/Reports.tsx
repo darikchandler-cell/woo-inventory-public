@@ -3,6 +3,7 @@ import { useData } from './DataContext';
 import { RocketIcon, ClipboardIcon, RefreshIcon, ChartIcon, SearchIcon, DownloadIcon, DocumentIcon, UserIcon } from './Icons';
 import { toast } from 'sonner';
 import { formatCurrency, formatNumber } from '../utils/formatting';
+import { devError } from '../utils/logger';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 
@@ -226,7 +227,7 @@ export default function Reports() {
         doc.save(filename);
         toast.success('PDF generated successfully!');
       } catch (error) {
-        console.error('PDF generation error:', error);
+        devError('PDF generation error:', error);
         toast.error('Failed to generate PDF');
       }
     } else {
@@ -557,7 +558,7 @@ export default function Reports() {
                           width: 'fit-content'
                         }}>
                           <UserIcon size={12} color="#60a5fa" />
-                          <span style={{ color: '#e2e8f0', fontSize: '13px' }}>{adj.userEmail || 'System'}</span>
+                          <span style={{ color: '#e2e8f0', fontSize: '13px' }}>{adj.user || 'System'}</span>
                         </div>
                       </td>
                     </tr>

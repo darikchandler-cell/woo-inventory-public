@@ -13,13 +13,19 @@ import { neon } from '@neondatabase/serverless';
 // Get database URL from environment variables
 const connectionString = process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '';
 
+// Helper to conditionally log (only in development)
+const isDev = process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'development';
+const devError = (...args: any[]) => {
+  if (isDev) console.error(...args);
+};
+
 // Initialize database client if connection string is available
 let sql: any = null;
 if (connectionString) {
   try {
     sql = neon(connectionString);
   } catch (error) {
-    console.error('Failed to initialize database client:', error);
+    devError('Failed to initialize database client:', error);
   }
 }
 
@@ -96,6 +102,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const origin = req.headers.origin;
   const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || [
     'https://inv.backyardlandscapesupply.com',
+    'http://localhost:4010',
     'http://localhost:5173',
     'http://localhost:4173'
   ];
@@ -138,7 +145,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     return res.status(httpStatus).json(health);
   } catch (error: any) {
-    console.error('Health check error:', error);
+    devError('Health check error:', error);
     return res.status(503).json({
       status: 'error',
       timestamp: new Date().toISOString(),

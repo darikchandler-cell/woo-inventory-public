@@ -6,13 +6,26 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
 
-const connectionString = process.env.VITE_DATABASE_URL || process.env.DATABASE_URL || '';
+// Get database URL from environment variables (consistent with other API files)
+const connectionString = process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '';
+
+// Helper to conditionally log (only in development)
+const isDev = process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'development';
+const devError = (...args: any[]) => {
+  if (isDev) console.error(...args);
+};
 
 if (!connectionString) {
-  console.error('DATABASE_URL environment variable is not set');
+  devError('DATABASE_URL environment variable is not set');
 }
 
-const sql = neon(connectionString);
+let sql: any = null;
+try {
+  sql = connectionString ? neon(connectionString) : null;
+} catch (error) {
+  devError('Failed to initialize Neon client:', error);
+  sql = null;
+}
 
 // Helper to get user_id from request
 // For now, using email from headers (will need proper auth later)
@@ -38,6 +51,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const userEmail = req.headers['x-user-email'] as string;
   if (!userEmail) {
     return res.status(401).json({ error: 'User email required in X-User-Email header' });
+  }
+
+  if (!sql) {
+    return res.status(500).json({ 
+      error: 'Database not configured',
+      message: 'DATABASE_URL environment variable is not set'
+    });
   }
 
   try {
@@ -72,7 +92,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(405).json({ error: 'Method not allowed' });
     }
   } catch (error: any) {
-    console.error('Products API error:', error);
+    devError('Products API error:', error);
     return res.status(500).json({ 
       error: 'Database error', 
       message: error.message 

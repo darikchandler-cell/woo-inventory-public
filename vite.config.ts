@@ -33,7 +33,7 @@ export default defineConfig({
     }
   },
   server: {
-    port: 5173,
+    port: 4010,
     host: true,
     // Proxy API requests to Vercel dev server (when running)
     // IMPORTANT: Run `vercel dev` in a separate terminal on port 3000 for API to work

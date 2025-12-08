@@ -1,13 +1,3 @@
-# Ignore everything except API routes for Vercel dev
-# This prevents Vercel from auto-detecting and running Vite
-vite.config.ts
-index.html
-main.tsx
-App.tsx
-components/
-lib/
-utils/
-styles/
-public/
+# Ignore dist directory (built output)
 dist/
 

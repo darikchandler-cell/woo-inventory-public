@@ -41,7 +41,8 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
     }, 60000);
 
     return () => clearInterval(interval);
-  }, [checkBackendStatus]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Only run on mount - checkBackendStatus is stable via useCallback
 
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard', Icon: DashboardIcon },
@@ -152,7 +153,6 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
             {/* Logo Section */}
             <div className="mobile-header-logo">
               <div className="mobile-only-header" style={{ 
-                display: 'flex', 
                 alignItems: 'center', 
                 justifyContent: 'center', 
                 position: 'relative', 
@@ -226,7 +226,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
 
             {/* Brand Header - Desktop Only */}
             <div className="brand-header-desktop">
-              <span className="brand-name">WOO INVENTORY</span>
+              <span className="brand-name" style={{ color: 'white', WebkitTextFillColor: 'white', background: 'none' }}>WOO INVENTORY</span>
               {getGeneralSettings(settings).companyLogo && (
                 <>
                   <span className="brand-separator">|</span>

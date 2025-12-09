@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { toast } from 'sonner';
 import { getFromStorage, setToStorage, STORAGE_KEYS } from '../utils/storage';
 import * as db from '../utils/database';
@@ -239,6 +239,19 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   const [backendStatus, setBackendStatus] = useState<'connected' | 'disconnected' | 'checking' | 'unknown'>('unknown');
   const [lastBackendCheck, setLastBackendCheck] = useState<number>(0);
   const BACKEND_CHECK_INTERVAL = 60000; // Only check every 60 seconds (reduced from 30)
+  
+  // Use refs to store latest values for useCallback without dependencies
+  const backendStatusRef = useRef(backendStatus);
+  const lastBackendCheckRef = useRef(lastBackendCheck);
+  
+  // Keep refs in sync with state
+  useEffect(() => {
+    backendStatusRef.current = backendStatus;
+  }, [backendStatus]);
+  
+  useEffect(() => {
+    lastBackendCheckRef.current = lastBackendCheck;
+  }, [lastBackendCheck]);
   
   // Historical data for dashboard trends (reserved for future use)
   const [_historicalData, _setHistoricalData] = useState(() => {
@@ -1252,14 +1265,15 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   };
 
   // Backend Status Check Function
-  const checkBackendStatus = async (force: boolean = false): Promise<boolean> => {
+  const checkBackendStatus = useCallback(async (force: boolean = false): Promise<boolean> => {
     const now = Date.now();
     const isDev = typeof window !== 'undefined' && 
                   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
     
     // In development, throttle checks to avoid spam (only check if forced or 60s passed)
-    if (!force && isDev && (now - lastBackendCheck) < BACKEND_CHECK_INTERVAL && backendStatus !== 'unknown') {
-      return backendStatus === 'connected';
+    // Use refs to read current values without needing them in dependencies
+    if (!force && isDev && (now - lastBackendCheckRef.current) < BACKEND_CHECK_INTERVAL && backendStatusRef.current !== 'unknown') {
+      return backendStatusRef.current === 'connected';
     }
     
     try {
@@ -1293,7 +1307,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       setBackendStatus('disconnected');
       return false;
     }
-  };
+  }, []); // Empty deps - uses refs to read current state values
 
   // WooCommerce Sync Function
   const syncFromWooCommerce = async () => {

@@ -348,68 +348,178 @@ function AppContent() {
           status: 'active' as const
         };
         
+        // Check if we're in development or production
+        const isProduction = typeof window !== 'undefined' && 
+          window.location.hostname !== 'localhost' && 
+          window.location.hostname !== '127.0.0.1';
+        
         try {
           // Check if database is available before trying to create user
+          devLog('🔍 Checking database availability...');
           const dbAvailable = await import('./utils/database').then(m => m.checkDatabaseAvailable());
+          devLog('📊 Database available:', dbAvailable);
           
           if (dbAvailable) {
             // CRITICAL: Always create user in database - this will check for existing user or create new
             devLog('📝 Ensuring user exists in database:', normalizedEmail);
-            const createdUser = await addUser(newUser);
-            
-            if (createdUser && createdUser.id) {
-              existingUser = createdUser;
-              setCurrentUser(createdUser);
-              localStorage.setItem('currentUser', JSON.stringify(createdUser));
-              devLog('✅ User ensured in database:', createdUser.email, 'ID:', createdUser.id);
-            } else {
-              throw new Error('User creation returned invalid response');
+            try {
+              const createdUser = await addUser(newUser);
+              
+              if (createdUser && createdUser.id) {
+                existingUser = createdUser;
+                setCurrentUser(createdUser);
+                localStorage.setItem('currentUser', JSON.stringify(createdUser));
+                devLog('✅ User ensured in database:', createdUser.email, 'ID:', createdUser.id);
+              } else {
+                throw new Error('User creation returned invalid response');
+              }
+            } catch (userError: any) {
+              devError('❌ User creation error:', userError);
+              devError('Error details:', {
+                message: userError.message,
+                stack: userError.stack,
+                email: normalizedEmail
+              });
+              
+              // Check if it's a connection error vs validation error
+              const isConnectionError = userError.message?.includes('Connection') || 
+                                       userError.message?.includes('Failed to fetch') ||
+                                       userError.message?.includes('NetworkError') ||
+                                       userError.message?.includes('503') ||
+                                       userError.message?.includes('Service Unavailable') ||
+                                       userError.name === 'ConnectionError';
+              
+              // In production, connection errors block login
+              // In development, allow login with localStorage fallback
+              if (isProduction && isConnectionError) {
+                import('sonner').then(({ toast }) => {
+                  toast.error('Login Failed', {
+                    description: 'Unable to connect to database. Please check Vercel environment variables.',
+                    duration: 10000
+                  });
+                });
+                setIsAuthenticated(false);
+                return false;
+              }
+              
+              // In development, if it's a connection error, fall back to localStorage
+              if (!isProduction && isConnectionError) {
+                devWarn('⚠️ API server not available, using localStorage fallback for login');
+                // Create user in localStorage as fallback
+                existingUser = {
+                  id: Date.now().toString(),
+                  ...newUser,
+                  createdAt: new Date().toISOString()
+                };
+                setCurrentUser(existingUser);
+                localStorage.setItem('currentUser', JSON.stringify(existingUser));
+                // Add to users array in memory
+                if (!users.find(u => u.email?.toLowerCase() === normalizedEmail.toLowerCase())) {
+                  addUser(existingUser).catch(() => {
+                    // Ignore - we're using localStorage fallback
+                  });
+                }
+                import('sonner').then(({ toast }) => {
+                  toast.warning('API Server Offline', {
+                    description: 'Logged in with local storage. Start `vercel dev` for full database features.',
+                    duration: 5000
+                  });
+                });
+                // Continue with login
+              } else {
+                // Non-connection error - show error and block login
+                import('sonner').then(({ toast }) => {
+                  toast.error('Login Failed', {
+                    description: `Failed to create user account: ${userError.message || 'Unknown error'}`,
+                    duration: 10000
+                  });
+                });
+                setIsAuthenticated(false);
+                return false;
+              }
             }
           } else {
-            // Database not available - create user in localStorage for development
-            const isProduction = typeof window !== 'undefined' && 
-              window.location.hostname !== 'localhost' && 
-              window.location.hostname !== '127.0.0.1';
-            
+            // Database not available
             if (isProduction) {
               // In production, database is required
+              devError('❌ Database not available for login');
               import('sonner').then(({ toast }) => {
                 toast.error('Database connection required', {
-                  description: 'Unable to create user account. Please ensure the database is configured.',
+                  description: 'Unable to connect to database. Please check Vercel environment variables (DATABASE_URL).',
                   duration: 10000
                 });
               });
               setIsAuthenticated(false);
               return false;
             } else {
-              // Database is required - cannot create user without database
+              // In development, allow login with localStorage fallback
+              devWarn('⚠️ Database not available, using localStorage fallback for login');
+              // Create user in localStorage as fallback
+              existingUser = {
+                id: Date.now().toString(),
+                ...newUser,
+                createdAt: new Date().toISOString()
+              };
+              setCurrentUser(existingUser);
+              localStorage.setItem('currentUser', JSON.stringify(existingUser));
+              // Add to users array in memory
+              if (!users.find(u => u.email?.toLowerCase() === normalizedEmail.toLowerCase())) {
+                addUser(existingUser).catch(() => {
+                  // Ignore - we're using localStorage fallback
+                });
+              }
               import('sonner').then(({ toast }) => {
-                toast.error('Database connection required', {
-                  description: 'Unable to create user account. Please run `vercel dev` to start the API server.',
-                  duration: 10000
+                toast.warning('API Server Offline', {
+                  description: 'Logged in with local storage. Start `vercel dev --listen 3001` for full database features.',
+                  duration: 5000
                 });
               });
-              setIsAuthenticated(false);
-              return false;
+              // Continue with login
             }
           }
         } catch (err: any) {
-          // Database is required - show error and fail login
+          // Handle unexpected errors
           const isProduction = typeof window !== 'undefined' && 
             window.location.hostname !== 'localhost' && 
             window.location.hostname !== '127.0.0.1';
           
           devError('❌ CRITICAL: Failed to ensure user in database:', err);
-          import('sonner').then(({ toast }) => {
-            toast.error('Database connection required', {
-              description: isProduction
-                ? 'Unable to create user account. Please ensure the database is configured in Vercel.'
-                : 'Unable to create user account. Please run `vercel dev` to start the API server.',
-              duration: 10000
-            });
+          devError('Error details:', {
+            message: err.message,
+            stack: err.stack,
+            name: err.name,
+            email: normalizedEmail
           });
-          setIsAuthenticated(false);
-          return false;
+          
+          // In production, block login on any error
+          // In development, allow login with localStorage fallback
+          if (isProduction) {
+            import('sonner').then(({ toast }) => {
+              toast.error('Login Failed', {
+                description: `Unable to create user account. Error: ${err.message || 'Database connection failed'}. Please check Vercel environment variables.`,
+                duration: 10000
+              });
+            });
+            setIsAuthenticated(false);
+            return false;
+          } else {
+            // Development fallback
+            devWarn('⚠️ Error during user creation, using localStorage fallback');
+            existingUser = {
+              id: Date.now().toString(),
+              ...newUser,
+              createdAt: new Date().toISOString()
+            };
+            setCurrentUser(existingUser);
+            localStorage.setItem('currentUser', JSON.stringify(existingUser));
+            import('sonner').then(({ toast }) => {
+              toast.warning('API Server Offline', {
+                description: 'Logged in with local storage. Start `vercel dev --listen 3001` for full database features.',
+                duration: 5000
+              });
+            });
+            // Continue with login
+          }
         }
       } else {
         // User found in local state - ensure it's set as current user
@@ -437,7 +547,7 @@ function AppContent() {
   const renderPage = () => {
     switch (currentPage) {
       case 'dashboard':
-        return <Dashboard />;
+        return <Dashboard onNavigate={setCurrentPage} />;
       case 'products':
         return <Products />;
       case 'purchase-orders':
@@ -453,7 +563,7 @@ function AppContent() {
       case 'profile':
         return <UserProfile />;
       default:
-        return <Dashboard />;
+        return <Dashboard onNavigate={setCurrentPage} />;
     }
   };
 

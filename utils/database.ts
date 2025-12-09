@@ -4,6 +4,7 @@
  */
 
 import { devLog, devWarn, devError } from './logger';
+import { getCurrentUser } from './storage';
 import type { User } from '../components/DataContext';
 
 // Cache for database availability check to prevent duplicate requests
@@ -43,30 +44,48 @@ function getApiBase(): string {
 // Get current user email for API authentication
 function getUserEmail(suppressWarning: boolean = false): string {
   try {
-    const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
+    // First try to get from getCurrentUser (most reliable)
+    const currentUser = getCurrentUser();
     if (currentUser?.email) {
       return currentUser.email;
     }
-    // Try to get from session or fallback to system user
+    
+    // Fallback: try to get from localStorage directly (for backwards compatibility)
+    const storedUser = localStorage.getItem('currentUser');
+    if (storedUser) {
+      try {
+        const parsed = JSON.parse(storedUser);
+        if (parsed?.email) {
+          return parsed.email;
+        }
+      } catch {
+        // Ignore parse errors
+      }
+    }
+    
+    // Try to get from session token
     const session = localStorage.getItem('session_token');
     if (session) {
       try {
         const decoded = atob(session);
         const email = decoded.split(':')[0];
-        if (email) return email;
+        if (email && email.trim()) {
+          return email.trim();
+        }
       } catch {
         // Ignore decode errors
       }
     }
+    
     // Last resort: return empty string to force error rather than wrong user
     // Only log warning if not suppressed (e.g., during availability checks)
     if (!suppressWarning) {
       devWarn('No user email found in localStorage or session');
     }
     return '';
-  } catch {
+  } catch (error) {
     if (!suppressWarning) {
-      devWarn('Failed to get user email from localStorage');
+      devWarn('Failed to get user email from localStorage:', error);
     }
     return '';
   }
@@ -102,7 +121,20 @@ async function apiFetch(
 
     if (!response.ok) {
       const isDev = typeof window !== 'undefined' && 
-                    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+                    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');                                                     
+      
+      // Handle 401 (Unauthorized) - user email missing or session expired
+      // For GET requests, return empty data instead of throwing (user might not be logged in yet)
+      if (response.status === 401) {
+        if (options.method === 'GET' || !options.method) {
+          if (!suppressWarnings) {
+            devWarn('API returned 401 (Unauthorized) - user email missing or session expired. Returning empty data.');
+          }
+          return [];
+        }
+        // For POST/PUT/DELETE, throw error since these require authentication
+        throw new Error('Authentication required. Please log in again.');
+      }
       
       // In development, handle 502/503 gracefully (API server not running)
       if (isDev && (response.status === 502 || response.status === 503)) {
@@ -111,7 +143,7 @@ async function apiFetch(
           return [];
         }
         // For POST/PUT/DELETE, still throw but with ConnectionError name
-        const connectionError = new Error('Backend server not running. Please run `vercel dev` to start the API server.');
+        const connectionError = new Error('Backend server not running. Please run `vercel dev` to start the API server.');                                      
         connectionError.name = 'ConnectionError';
         throw connectionError;
       }
@@ -121,23 +153,23 @@ async function apiFetch(
         errorData = await response.json();
       } catch {
         // If response is not JSON, check if it's a proxy error
-        if (response.status === 500 && response.statusText === 'Internal Server Error') {
+        if (response.status === 500 && response.statusText === 'Internal Server Error') {                                                                       
           if (isDev) {
-            const connectionError = new Error('Backend server not running. Please run `vercel dev` in a separate terminal to start the API server.');
+            const connectionError = new Error('Backend server not running. Please run `vercel dev` in a separate terminal to start the API server.');           
             connectionError.name = 'ConnectionError';
             throw connectionError;
           }
         }
-        errorData = { error: response.statusText, message: response.statusText };
+        errorData = { error: response.statusText, message: response.statusText };                                                                               
       }
       
       // Provide more helpful error messages
-      const errorMessage = errorData.message || errorData.error || `API error: ${response.status} ${response.statusText}`;
+      const errorMessage = errorData.message || errorData.error || `API error: ${response.status} ${response.statusText}`;                                      
       
       // Check for common issues
-      if (errorMessage.includes('Database not configured') || errorMessage.includes('DATABASE_URL')) {
+      if (errorMessage.includes('Database not configured') || errorMessage.includes('DATABASE_URL')) {                                                          
         if (isDev) {
-          throw new Error('DATABASE_URL not set. Create a .env.local file with your Neon database connection string. See LOCALHOST_FIX.md for details.');
+          throw new Error('DATABASE_URL not set. Create a .env.local file with your Neon database connection string. See LOCALHOST_FIX.md for details.');       
         }
       }
       
@@ -512,9 +544,25 @@ export async function checkDatabaseAvailable(suppressWarnings: boolean = false):
       if (!response.ok) {
         // Health endpoint should return 200 (we changed it to always return 200)
         // But handle legacy 500/503 responses gracefully
+        // 503 specifically means Service Unavailable - API server not running
+        if (response.status === 503) {
+          // 503 means the API server is not running or proxy failed
+          if (isDev) {
+            // In development, this is expected - server might not be running
+            availabilityCheckCache.result = false;
+            availabilityCheckCache.timestamp = Date.now() - AVAILABILITY_CACHE_DURATION + AVAILABILITY_CACHE_DURATION_FAILED_DEV;
+            return false;
+          }
+          // In production, 503 is a real error
+          availabilityCheckCache.result = false;
+          availabilityCheckCache.timestamp = Date.now();
+          return false;
+        }
+        
+        // Handle other non-OK responses
         // In development, treat any non-200 as expected (server might not be running or DATABASE_URL not set)
         if (isDev) {
-          // Silently handle 500 errors in development - server not running is expected
+          // Silently handle errors in development - server not running is expected
           availabilityCheckCache.result = false;
           availabilityCheckCache.timestamp = Date.now() - AVAILABILITY_CACHE_DURATION + AVAILABILITY_CACHE_DURATION_FAILED_DEV;
           return false;

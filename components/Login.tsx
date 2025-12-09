@@ -109,7 +109,7 @@ export default function Login({ onLogin }: LoginProps) {
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <Logo size={80} variant="icon" />
           </div>
-          <h1 className="brand-name" style={{ marginTop: '16px', fontSize: '24px' }}>WOO INVENTORY</h1>
+          <h1 className="brand-name" style={{ marginTop: '16px', fontSize: '24px', color: 'white', WebkitTextFillColor: 'white' }}>WOO INVENTORY</h1>
           <p style={{ fontSize: '14px', color: '#9ca3af', marginTop: '8px' }}>
             {isSignUp ? 'Create your account' : 'Sign in to your account'}
           </p>

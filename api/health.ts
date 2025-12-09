@@ -21,19 +21,24 @@ const devError = (...args: any[]) => {
   if (isDev) console.error(...args);
 };
 
-// Initialize database client if connection string is available
+// Lazy initialization of database client (only when needed, not at module load)
+// This prevents FUNCTION_INVOCATION_FAILED errors if neon() throws during module initialization
 let sql: any = null;
-if (connectionString) {
-  try {
-    sql = neon(connectionString);
-  } catch (error: any) {
-    devError('Failed to initialize database client:', error);
-    devError('Connection string length:', connectionString.length);
-    devError('Connection string preview:', connectionString.substring(0, 50) + '...');
+function getSqlClient() {
+  if (!connectionString) {
+    return null;
   }
-} else {
-  devError('⚠️ DATABASE_URL not found in environment');
-  devError('Available env vars with DATABASE:', Object.keys(process.env).filter(k => k.includes('DATABASE')).join(', '));
+  if (!sql) {
+    try {
+      sql = neon(connectionString);
+    } catch (error: any) {
+      devError('Failed to initialize database client:', error);
+      devError('Connection string length:', connectionString.length);
+      devError('Connection string preview:', connectionString.substring(0, 50) + '...');
+      return null;
+    }
+  }
+  return sql;
 }
 
 // Check database connection
@@ -45,7 +50,8 @@ async function checkDatabase(): Promise<{ status: string; message: string; detai
     };
   }
 
-  if (!sql) {
+  const sqlClient = getSqlClient();
+  if (!sqlClient) {
     return {
       status: 'error',
       message: 'Database client not initialized'
@@ -55,7 +61,7 @@ async function checkDatabase(): Promise<{ status: string; message: string; detai
   try {
     // Simple query to verify connection with timeout protection
     const result = await Promise.race([
-      sql`SELECT NOW() as current_time, version() as postgres_version`,
+      sqlClient`SELECT NOW() as current_time, version() as postgres_version`,
       new Promise((_, reject) => 
         setTimeout(() => reject(new Error('Database query timeout')), 5000)
       )
@@ -63,11 +69,11 @@ async function checkDatabase(): Promise<{ status: string; message: string; detai
     
     // Check if required tables exist
     const tables = await Promise.race([
-      sql`
+      sqlClient`
         SELECT table_name 
         FROM information_schema.tables 
         WHERE table_schema = 'public' 
-        AND table_name IN ('users', 'products', 'purchase_orders', 'vendors', 'warehouses', 'inventory_adjustments', 'sales_data', 'user_settings')
+        AND table_name IN ('users', 'products', 'purchase_orders', 'vendors', 'warehouses', 'inventory_adjustments', 'sales_data', 'user_settings')             
         ORDER BY table_name
       `,
       new Promise((_, reject) => 
@@ -126,39 +132,41 @@ async function checkDatabase(): Promise<{ status: string; message: string; detai
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // Set CORS headers dynamically based on origin
+  // Wrap entire handler in try-catch to prevent FUNCTION_INVOCATION_FAILED
   try {
-    setCorsHeaders(req, res);
-  } catch (error: any) {
-    // Fallback CORS if utility fails
-    const origin = req.headers.origin;
-    const allowedOrigins = [
-      'https://inv.backyardlandscapesupply.com',
-      'http://localhost:4010',
-      'http://localhost:5173',
-      'http://localhost:4173',
-      'http://localhost:3000',
-      'http://localhost:3001'
-    ];
-    if (origin && allowedOrigins.includes(origin)) {
-      res.setHeader('Access-Control-Allow-Origin', origin);
-    } else if (!origin || process.env.NODE_ENV === 'development') {
-      res.setHeader('Access-Control-Allow-Origin', '*');
+    // Set CORS headers dynamically based on origin
+    try {
+      setCorsHeaders(req, res);
+    } catch (error: any) {
+      // Fallback CORS if utility fails
+      const origin = req.headers.origin;
+      const allowedOrigins = [
+        'https://inv.backyardlandscapesupply.com',
+        'http://localhost:4010',
+        'http://localhost:5173',
+        'http://localhost:4173',
+        'http://localhost:3000',
+        'http://localhost:3001'
+      ];
+      if (origin && allowedOrigins.includes(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+      } else if (!origin || process.env.NODE_ENV === 'development') {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+      }
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User-Email, Authorization');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
     }
-    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User-Email, Authorization');
-    res.setHeader('Access-Control-Allow-Credentials', 'true');
-  }
 
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
+    if (req.method === 'OPTIONS') {
+      return res.status(200).end();
+    }
 
-  if (req.method !== 'GET') {
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
+    if (req.method !== 'GET') {
+      return res.status(405).json({ error: 'Method not allowed' });
+    }
 
-  try {
+    try {
     // Check database health
     const dbHealth = await checkDatabase();
 
@@ -182,42 +190,61 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     };
 
     return res.status(httpStatus).json(health);
+    } catch (error: any) {
+      // Log error but still return a valid response
+      devError('Health check error:', error);
+      devError('Error name:', error.name);
+      devError('Error message:', error.message);
+      if (error.stack) {
+        devError('Error stack:', error.stack.split('\n').slice(0, 10).join('\n'));
+      }
+      
+      // Check if it's a connection string issue
+      if (!connectionString) {
+        devError('⚠️ DATABASE_URL is not set in environment');
+        devError('⚠️ Vercel dev should read from .env.local automatically');
+        devError('⚠️ Try: vercel env pull .env.local');
+      }
+      
+      // Return 200 with error status in JSON (not 500/503)
+      // This prevents the frontend from thinking the API is completely down
+      return res.status(200).json({
+        status: 'error',
+        timestamp: new Date().toISOString(),
+        platform: 'Vercel Serverless',
+        checks: {
+          api: {
+            status: 'ok',
+            message: 'API is running'
+          },
+          database: {
+            status: 'error',
+            message: 'Database check failed',
+            details: {
+              error: error.message || 'Unknown error',
+              hasConnectionString: !!connectionString,
+              connectionStringLength: connectionString?.length || 0,
+              stack: isDev ? error.stack?.split('\n').slice(0, 5).join('\n') : undefined
+            }
+          }
+        }
+      });
+    }
   } catch (error: any) {
-    // Log error but still return a valid response
-    devError('Health check error:', error);
-    devError('Error name:', error.name);
-    devError('Error message:', error.message);
-    if (error.stack) {
-      devError('Error stack:', error.stack.split('\n').slice(0, 10).join('\n'));
-    }
-    
-    // Check if it's a connection string issue
-    if (!connectionString) {
-      devError('⚠️ DATABASE_URL is not set in environment');
-      devError('⚠️ Vercel dev should read from .env.local automatically');
-      devError('⚠️ Try: vercel env pull .env.local');
-    }
-    
-    // Return 200 with error status in JSON (not 500/503)
-    // This prevents the frontend from thinking the API is completely down
+    // Outer catch - handle any errors that occur before the inner try-catch
+    devError('Handler error:', error);
     return res.status(200).json({
       status: 'error',
       timestamp: new Date().toISOString(),
       platform: 'Vercel Serverless',
       checks: {
         api: {
-          status: 'ok',
-          message: 'API is running'
+          status: 'error',
+          message: error.message || 'Unknown error'
         },
         database: {
-          status: 'error',
-          message: 'Database check failed',
-          details: {
-            error: error.message || 'Unknown error',
-            hasConnectionString: !!connectionString,
-            connectionStringLength: connectionString?.length || 0,
-            stack: isDev ? error.stack?.split('\n').slice(0, 5).join('\n') : undefined
-          }
+          status: 'unknown',
+          message: 'Could not check database'
         }
       }
     });

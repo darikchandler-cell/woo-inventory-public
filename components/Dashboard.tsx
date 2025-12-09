@@ -50,7 +50,11 @@ const AnimatedStatValue = ({ value, isCurrency = false }: { value: string; isCur
   }
 };
 
-export default function Dashboard() {
+interface DashboardProps {
+  onNavigate?: (page: string) => void;
+}
+
+export default function Dashboard({ onNavigate }: DashboardProps = {} as DashboardProps) {
   const { products, purchaseOrders, vendors, warehouses, settings, salesData, lastSalesSyncTime, syncSalesFromWooCommerce, isSyncing, getProductInventory } = useData();
   const [timeFilter, setTimeFilter] = useState<'today' | '7days' | '30days' | 'thisMonth' | 'lastMonth' | 'thisYear' | 'year' | 'custom'>('30days');
   const [customStartDate, setCustomStartDate] = useState('');
@@ -59,22 +63,6 @@ export default function Dashboard() {
   const [showSalesDollars, setShowSalesDollars] = useState(true);
   const [showSpendingDollars, setShowSpendingDollars] = useState(true);
   const [showAllPOs, setShowAllPOs] = useState(false);
-
-  // Toggle between dollars and units every 3 seconds for WooCommerce Sales
-  React.useEffect(() => {
-    const interval = setInterval(() => {
-      setShowSalesDollars(prev => !prev);
-    }, 3000);
-    return () => clearInterval(interval);
-  }, []);
-
-  // Toggle between dollars and order count every 3 seconds for Purchase Order Spending
-  React.useEffect(() => {
-    const interval = setInterval(() => {
-      setShowSpendingDollars(prev => !prev);
-    }, 3000);
-    return () => clearInterval(interval);
-  }, []);
 
   // Get WooCommerce sales from context (synced from WooCommerce)
   const allSales = salesData;
@@ -282,20 +270,20 @@ export default function Dashboard() {
   const previousSpending = previousPOs.reduce((sum, po) => sum + po.total, 0);
   const previousPOCount = previousPOs.length;
 
-  // Calculate percentage changes
-  const inventoryChange = '0.0%'; // No historical data yet
+  // Calculate percentage changes - only show when meaningful
+  const inventoryChange = totalInventoryValue > 0 ? null : null; // No historical data yet, so no change indicator
   
   const _poChange = posLastMonth > 0 
     ? `${((posThisMonth - posLastMonth) / posLastMonth * 100).toFixed(1)}%`
-    : posThisMonth > 0 ? '+100%' : '0.0%';
+    : null; // Don't show change if no previous data
     
   const spendingChange = previousSpending > 0
     ? `${((recentSpending - previousSpending) / previousSpending * 100).toFixed(1)}%`
-    : recentSpending > 0 ? '+100%' : '0.0%';
+    : null; // Don't show change if no previous data
 
   const poCountChange = previousPOCount > 0
     ? ((recentPOCount - previousPOCount) / previousPOCount * 100).toFixed(1)
-    : '0.0';
+    : null; // Don't show change if no previous data
 
   const lowStockItems = products.filter(product => {
     const inventory = getProductInventory(product);
@@ -336,34 +324,56 @@ export default function Dashboard() {
       status: po.status
     }));
 
+  // Helper to get meaningful change text
+  const getChangeText = (statType: string, value: number, change: string | null, hasData: boolean) => {
+    if (!hasData) {
+      if (statType === 'inventory') return 'Get started by adding products';
+      if (statType === 'products') return products.length === 0 ? 'Add your first product' : `${vendors.length} vendor${vendors.length !== 1 ? 's' : ''}`;
+      if (statType === 'lowStock') return lowStockItems.length > 0 ? 'Needs attention' : 'All stocked';
+      if (statType === 'poActive') return `${posThisMonth} this month`;
+      return 'No data yet';
+    }
+    if (change === null) return 'First time tracking';
+    return change;
+  };
+
   const stats = [
     {
       label: 'Total Inventory Value',
       value: formatCurrency(totalInventoryValue),
-      change: totalInventoryValue > 0 ? inventoryChange : 'No inventory',
-      positive: parseFloat(inventoryChange) >= 0,
-      icon: ChartIcon
+      change: getChangeText('inventory', totalInventoryValue, null, totalInventoryValue > 0),
+      positive: true,
+      icon: ChartIcon,
+      showToggle: false,
+      hasData: totalInventoryValue > 0
     },
     {
       label: 'Active Products',
       value: products.length.toString(),
-      change: `${vendors.length} vendor${vendors.length !== 1 ? 's' : ''}`,
+      change: getChangeText('products', products.length, null, products.length > 0),
       positive: true,
-      icon: ProductIcon
+      icon: ProductIcon,
+      showToggle: false,
+      hasData: products.length > 0
     },
     {
       label: 'Low Stock Items',
       value: lowStockItems.length.toString(),
-      change: lowStockItems.length > 0 ? 'Needs attention' : 'All stocked',
+      change: getChangeText('lowStock', lowStockItems.length, null, true),
       positive: lowStockItems.length === 0,
-      icon: WarningIcon
+      icon: WarningIcon,
+      showToggle: false,
+      hasData: true,
+      isUrgent: lowStockItems.length > 0
     },
     {
       label: 'Active Purchase Orders',
       value: purchaseOrders.filter(po => po.status !== 'Delivered' && po.status !== 'Cancelled').length.toString(),
-      change: `${posThisMonth} this month`,
+      change: getChangeText('poActive', 0, null, true),
       positive: true,
-      icon: DocumentIcon
+      icon: DocumentIcon,
+      showToggle: false,
+      hasData: purchaseOrders.length > 0
     },
     {
       label: showSpendingDollars ? 'Purchase Order Spending' : 'Purchase Orders Created',
@@ -371,10 +381,14 @@ export default function Dashboard() {
         ? formatCurrency(recentSpending) 
         : `${recentPOCount} order${recentPOCount !== 1 ? 's' : ''}`,
       change: showSpendingDollars
-        ? (recentSpending > 0 ? spendingChange : '$0.00')
-        : (recentPOCount > 0 ? `${poCountChange}%` : '0 orders'),
-      positive: showSpendingDollars ? parseFloat(spendingChange.replace('%', '')) >= 0 : parseFloat(poCountChange) >= 0,
-      icon: ChartIcon
+        ? (recentSpending > 0 && spendingChange ? `${spendingChange} vs previous period` : recentSpending > 0 ? 'First time tracking' : 'No spending yet')
+        : (recentPOCount > 0 && poCountChange ? `${poCountChange}% vs previous period` : recentPOCount > 0 ? 'First time tracking' : 'No orders yet'),
+      positive: showSpendingDollars 
+        ? (spendingChange ? parseFloat(spendingChange.replace('%', '')) >= 0 : true)
+        : (poCountChange ? parseFloat(poCountChange) >= 0 : true),
+      icon: ChartIcon,
+      showToggle: true,
+      hasData: recentSpending > 0 || recentPOCount > 0
     },
     {
       label: showSalesDollars ? 'WooCommerce Revenue' : 'WooCommerce Units Sold',
@@ -382,10 +396,14 @@ export default function Dashboard() {
         ? formatCurrency(totalSalesAmount) 
         : `${totalUnitsSold} item${totalUnitsSold !== 1 ? 's' : ''}`,
       change: showSalesDollars
-        ? (totalSalesAmount > 0 ? `${salesAmountChange}%` : '$0.00')
-        : (totalUnitsSold > 0 ? `${unitsChange}%` : '0 items'),
-      positive: showSalesDollars ? parseFloat(salesAmountChange) >= 0 : parseFloat(unitsChange) >= 0,
-      icon: ShoppingCartIcon
+        ? (totalSalesAmount > 0 && salesAmountChange !== '0.0' ? `${salesAmountChange}% vs previous period` : totalSalesAmount > 0 ? 'First time tracking' : 'No sales yet')
+        : (totalUnitsSold > 0 && unitsChange !== '0.0' ? `${unitsChange}% vs previous period` : totalUnitsSold > 0 ? 'First time tracking' : 'No sales yet'),
+      positive: showSalesDollars 
+        ? (salesAmountChange !== '0.0' ? parseFloat(salesAmountChange) >= 0 : true)
+        : (unitsChange !== '0.0' ? parseFloat(unitsChange) >= 0 : true),
+      icon: ShoppingCartIcon,
+      showToggle: true,
+      hasData: totalSalesAmount > 0 || totalUnitsSold > 0
     }
   ];
 
@@ -754,109 +772,303 @@ export default function Dashboard() {
         )}
       </div>
 
+      {/* Quick Actions */}
+      <div className="glass-card" style={{ marginBottom: '24px', padding: '20px' }}>
+        <div style={{ 
+          display: 'grid', 
+          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', 
+          gap: '12px' 
+        }}>
+          <button
+            onClick={() => onNavigate?.('purchase-orders')}
+            style={{
+              padding: '16px 20px',
+              background: 'rgba(59, 130, 246, 0.1)',
+              border: '1px solid rgba(59, 130, 246, 0.3)',
+              borderRadius: '12px',
+              color: '#60a5fa',
+              fontSize: '14px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              justifyContent: 'center'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'rgba(59, 130, 246, 0.2)';
+              e.currentTarget.style.borderColor = 'rgba(59, 130, 246, 0.5)';
+              e.currentTarget.style.transform = 'translateY(-2px)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)';
+              e.currentTarget.style.borderColor = 'rgba(59, 130, 246, 0.3)';
+              e.currentTarget.style.transform = 'translateY(0)';
+            }}
+          >
+            <DocumentIcon size={20} color="#60a5fa" />
+            Create Purchase Order
+          </button>
+          <button
+            onClick={() => onNavigate?.('products')}
+            style={{
+              padding: '16px 20px',
+              background: 'rgba(34, 197, 94, 0.1)',
+              border: '1px solid rgba(34, 197, 94, 0.3)',
+              borderRadius: '12px',
+              color: '#22c55e',
+              fontSize: '14px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              justifyContent: 'center'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'rgba(34, 197, 94, 0.2)';
+              e.currentTarget.style.borderColor = 'rgba(34, 197, 94, 0.5)';
+              e.currentTarget.style.transform = 'translateY(-2px)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'rgba(34, 197, 94, 0.1)';
+              e.currentTarget.style.borderColor = 'rgba(34, 197, 94, 0.3)';
+              e.currentTarget.style.transform = 'translateY(0)';
+            }}
+          >
+            <ProductIcon size={20} color="#22c55e" />
+            Add Product
+          </button>
+          <button
+            onClick={() => onNavigate?.('reports')}
+            style={{
+              padding: '16px 20px',
+              background: 'rgba(168, 85, 247, 0.1)',
+              border: '1px solid rgba(168, 85, 247, 0.3)',
+              borderRadius: '12px',
+              color: '#a855f7',
+              fontSize: '14px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              justifyContent: 'center'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'rgba(168, 85, 247, 0.2)';
+              e.currentTarget.style.borderColor = 'rgba(168, 85, 247, 0.5)';
+              e.currentTarget.style.transform = 'translateY(-2px)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'rgba(168, 85, 247, 0.1)';
+              e.currentTarget.style.borderColor = 'rgba(168, 85, 247, 0.3)';
+              e.currentTarget.style.transform = 'translateY(0)';
+            }}
+          >
+            <ChartIcon size={20} color="#a855f7" />
+            View Reports
+          </button>
+          {wooCommerceConfigured && (
+            <button
+              onClick={() => handleSyncSales(60)}
+              disabled={isSyncing}
+              style={{
+                padding: '16px 20px',
+                background: isSyncing ? 'rgba(100, 116, 139, 0.1)' : 'rgba(251, 191, 36, 0.1)',
+                border: `1px solid ${isSyncing ? 'rgba(100, 116, 139, 0.3)' : 'rgba(251, 191, 36, 0.3)'}`,
+                borderRadius: '12px',
+                color: isSyncing ? '#64748b' : '#fbbf24',
+                fontSize: '14px',
+                fontWeight: 600,
+                cursor: isSyncing ? 'not-allowed' : 'pointer',
+                transition: 'all 0.2s ease',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                justifyContent: 'center',
+                opacity: isSyncing ? 0.6 : 1
+              }}
+              onMouseEnter={(e) => {
+                if (!isSyncing) {
+                  e.currentTarget.style.background = 'rgba(251, 191, 36, 0.2)';
+                  e.currentTarget.style.borderColor = 'rgba(251, 191, 36, 0.5)';
+                  e.currentTarget.style.transform = 'translateY(-2px)';
+                }
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = isSyncing ? 'rgba(100, 116, 139, 0.1)' : 'rgba(251, 191, 36, 0.1)';
+                e.currentTarget.style.borderColor = isSyncing ? 'rgba(100, 116, 139, 0.3)' : 'rgba(251, 191, 36, 0.3)';
+                e.currentTarget.style.transform = 'translateY(0)';
+              }}
+            >
+              <ShoppingCartIcon size={20} color={isSyncing ? '#64748b' : '#fbbf24'} />
+              {isSyncing ? 'Syncing...' : 'Sync Sales'}
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Stats Grid */}
       <div className="responsive-stats-grid">
         {stats.map((stat, index) => {
           const Icon = stat.icon;
+          const isWooCommerceStat = stat.label.includes('WooCommerce');
+          const isPOStat = stat.label === 'Purchase Order Spending' || stat.label === 'Purchase Orders Created';
+          const shouldShowToggle = stat.showToggle && (isWooCommerceStat || isPOStat);
+          
           return (
-            <div key={index} className="stat-card">
-              <div style={{ position: 'relative', marginBottom: '8px' }}>
-                <div 
-                  key={
-                    stat.label.includes('WooCommerce') 
-                      ? (showSalesDollars ? 'revenue-label' : 'units-label')
-                      : (stat.label === 'Purchase Order Spending' || stat.label === 'Purchase Orders Created')
-                        ? (showSpendingDollars ? 'spending-label' : 'po-count-label')
-                        : stat.label
-                  }
-                  style={{ 
-                    fontSize: '13px', 
-                    color: '#94a3b8', 
-                    textTransform: 'uppercase', 
-                    letterSpacing: '0.5px',
-                    animation: (stat.label.includes('WooCommerce') || stat.label === 'Purchase Order Spending' || stat.label === 'Purchase Orders Created') 
-                      ? 'fadeInStat 0.5s ease-in-out' 
-                      : 'none'
-                  }}
-                >
+            <div 
+              key={index} 
+              className="stat-card"
+              style={{
+                border: stat.isUrgent ? '2px solid rgba(239, 68, 68, 0.3)' : undefined,
+                background: stat.isUrgent ? 'rgba(239, 68, 68, 0.05)' : undefined
+              }}
+            >
+              <div style={{ 
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                alignItems: 'flex-start',
+                marginBottom: '12px',
+                gap: '8px'
+              }}>
+                <div style={{ 
+                  fontSize: '13px', 
+                  color: '#94a3b8', 
+                  textTransform: 'uppercase', 
+                  letterSpacing: '0.5px',
+                  flex: 1,
+                  minWidth: 0
+                }}>
                   {stat.label}
                 </div>
                 <div style={{
-                  position: 'absolute',
-                  top: '50%',
-                  right: '0',
-                  transform: 'translateY(-50%)',
-                  width: '40px',
-                  height: '40px',
-                  borderRadius: '8px',
-                  background: 'rgba(59, 130, 246, 0.1)',
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'center'
+                  gap: '8px',
+                  flexShrink: 0
                 }}>
-                  <Icon size={20} color="#3b82f6" />
+                  {shouldShowToggle && (
+                    <div style={{
+                      display: 'flex',
+                      gap: '4px',
+                      background: 'rgba(15, 23, 42, 0.6)',
+                      borderRadius: '6px',
+                      padding: '2px'
+                    }}>
+                      <button
+                        onClick={() => {
+                          if (isWooCommerceStat) setShowSalesDollars(true);
+                          if (isPOStat) setShowSpendingDollars(true);
+                        }}
+                        style={{
+                          padding: '4px 8px',
+                          background: (isWooCommerceStat && showSalesDollars) || (isPOStat && showSpendingDollars)
+                            ? 'rgba(59, 130, 246, 0.2)' 
+                            : 'transparent',
+                          border: 'none',
+                          borderRadius: '4px',
+                          color: (isWooCommerceStat && showSalesDollars) || (isPOStat && showSpendingDollars)
+                            ? '#60a5fa' 
+                            : '#64748b',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          transition: 'all 0.2s'
+                        }}
+                        title="Show dollars"
+                      >
+                        $
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (isWooCommerceStat) setShowSalesDollars(false);
+                          if (isPOStat) setShowSpendingDollars(false);
+                        }}
+                        style={{
+                          padding: '4px 8px',
+                          background: (isWooCommerceStat && !showSalesDollars) || (isPOStat && !showSpendingDollars)
+                            ? 'rgba(59, 130, 246, 0.2)' 
+                            : 'transparent',
+                          border: 'none',
+                          borderRadius: '4px',
+                          color: (isWooCommerceStat && !showSalesDollars) || (isPOStat && !showSpendingDollars)
+                            ? '#60a5fa' 
+                            : '#64748b',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          transition: 'all 0.2s'
+                        }}
+                        title="Show units/orders"
+                      >
+                        #
+                      </button>
+                    </div>
+                  )}
+                  <div style={{
+                    width: '40px',
+                    height: '40px',
+                    borderRadius: '8px',
+                    background: stat.isUrgent 
+                      ? 'rgba(239, 68, 68, 0.1)' 
+                      : 'rgba(59, 130, 246, 0.1)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}>
+                    <Icon size={20} color={stat.isUrgent ? '#ef4444' : '#3b82f6'} />
+                  </div>
                 </div>
               </div>
-              {/* Mobile: inline layout for all stats */}
+              
               <div style={{
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '4px'
+                gap: '8px'
               }}>
-                <div 
-                  key={
-                    stat.label.includes('WooCommerce')
-                      ? (showSalesDollars ? 'dollars' : 'units')
-                      : (stat.label === 'Purchase Order Spending' || stat.label === 'Purchase Orders Created')
-                        ? (showSpendingDollars ? 'spending' : 'po-count')
-                        : stat.value
-                  }
-                  style={{ 
-                    fontSize: '28px', 
-                    fontWeight: 700, 
-                    color: '#f1f5f9', 
-                    marginBottom: '4px',
-                    display: 'flex',
-                    flexDirection: 'row',
-                    alignItems: 'baseline',
-                    gap: '8px',
-                    flexWrap: 'wrap',
-                    animation: (stat.label.includes('WooCommerce') || stat.label === 'Purchase Order Spending' || stat.label === 'Purchase Orders Created')
-                      ? 'fadeInStat 0.5s ease-in-out' 
-                      : 'none'
-                  }}
-                >
-                  <AnimatedStatValue 
-                    value={stat.value} 
-                    isCurrency={stat.value.includes('$')}
-                  />
-                  {/* Mobile: inline change text - appears next to value on mobile */}
-                  <span style={{
-                    fontSize: '13px',
-                    color: stat.positive ? '#10b981' : '#ef4444',
-                    fontWeight: 400,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    whiteSpace: 'nowrap'
-                  }}
-                  className="stat-change-mobile-inline"
-                  >
-                    {stat.change}
-                  </span>
+                <div style={{ 
+                  fontSize: '32px', 
+                  fontWeight: 700, 
+                  color: stat.isUrgent ? '#ef4444' : '#f1f5f9',
+                  lineHeight: '1.2'
+                }}>
+                  {!stat.hasData && stat.label === 'Total Inventory Value' ? (
+                    <span style={{ fontSize: '16px', color: '#94a3b8', fontWeight: 400 }}>
+                      Get started
+                    </span>
+                  ) : !stat.hasData && stat.label === 'Active Products' ? (
+                    <span style={{ fontSize: '16px', color: '#94a3b8', fontWeight: 400 }}>
+                      Add products
+                    </span>
+                  ) : (
+                    <AnimatedStatValue 
+                      value={stat.value} 
+                      isCurrency={stat.value.includes('$')}
+                    />
+                  )}
                 </div>
-                {/* Desktop: show change below with trending icon */}
+                
                 <div style={{ 
                   fontSize: '13px', 
-                  color: stat.positive ? '#10b981' : '#ef4444',
+                  color: stat.hasData 
+                    ? (stat.positive ? '#10b981' : '#ef4444')
+                    : '#94a3b8',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '4px'
-                }}
-                className="stat-change-desktop"
-                >
-                  <TrendingIcon size={14} />
-                  {stat.change}
+                  gap: '6px',
+                  minHeight: '20px',
+                  flexWrap: 'wrap'
+                }}>
+                  {stat.hasData && stat.change && stat.change.includes('%') && (
+                    <TrendingIcon size={14} />
+                  )}
+                  <span>{stat.change}</span>
                 </div>
               </div>
             </div>
@@ -895,8 +1107,30 @@ export default function Dashboard() {
                 justifyContent: 'center',
                 color: '#94a3b8' 
               }}>
-                <WarningIcon size={48} color="#64748b" style={{ marginBottom: '12px', opacity: 0.5 }} />
-                <p>No low stock items</p>
+                <CheckIcon size={48} color="#10b981" style={{ marginBottom: '12px', opacity: 0.7 }} />
+                <p style={{ marginBottom: '16px', fontSize: '14px' }}>All products are well stocked</p>
+                <button
+                  onClick={() => onNavigate?.('products')}
+                  style={{
+                    padding: '8px 16px',
+                    background: 'rgba(59, 130, 246, 0.1)',
+                    border: '1px solid rgba(59, 130, 246, 0.3)',
+                    borderRadius: '8px',
+                    color: '#60a5fa',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    transition: 'all 0.2s'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = 'rgba(59, 130, 246, 0.2)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)';
+                  }}
+                >
+                  View Products
+                </button>
               </div>
             ) : (
               <>
@@ -1009,7 +1243,32 @@ export default function Dashboard() {
                 color: '#94a3b8' 
               }}>
                 <DocumentIcon size={48} color="#64748b" style={{ marginBottom: '12px', opacity: 0.5 }} />
-                <p>No purchase orders yet</p>
+                <p style={{ marginBottom: '16px', fontSize: '14px' }}>No purchase orders yet</p>
+                <p style={{ marginBottom: '20px', fontSize: '12px', textAlign: 'center', maxWidth: '300px' }}>
+                  Create purchase orders to track inventory purchases from vendors
+                </p>
+                <button
+                  onClick={() => onNavigate?.('purchase-orders')}
+                  style={{
+                    padding: '8px 16px',
+                    background: 'rgba(59, 130, 246, 0.1)',
+                    border: '1px solid rgba(59, 130, 246, 0.3)',
+                    borderRadius: '8px',
+                    color: '#60a5fa',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    transition: 'all 0.2s'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = 'rgba(59, 130, 246, 0.2)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)';
+                  }}
+                >
+                  Create Purchase Order
+                </button>
               </div>
             ) : (
               <>

@@ -27,17 +27,27 @@ if (!connectionString) {
   devError('⚠️ Format: postgresql://user:password@host/database?sslmode=requireser:password@host/database?sslmode=requireser:password@host.neon.tech/dbname?sslmode=require');
 }
 
-let sql: any;
-try {
-  sql = connectionString ? neon(connectionString) : null;
-} catch (error) {
-  devError('❌ Failed to initialize Neon client:', error);
-  sql = null;
+// Lazy initialization of database client (prevents FUNCTION_INVOCATION_FAILED)
+let sql: any = null;
+function getSqlClient() {
+  if (!connectionString) {
+    return null;
+  }
+  if (!sql) {
+    try {
+      sql = neon(connectionString);
+    } catch (error) {
+      devError('❌ Failed to initialize Neon client:', error);
+      return null;
+    }
+  }
+  return sql;
 }
 
 // Helper to get or create user by email (case-insensitive)
 async function getOrCreateUser(email: string): Promise<string> {
-  if (!sql) {
+  const sqlClient = getSqlClient();
+  if (!sqlClient) {
     throw new Error('Database client not initialized. DATABASE_URL is not configured.');
   }
   
@@ -46,7 +56,7 @@ async function getOrCreateUser(email: string): Promise<string> {
   
   // Use case-insensitive matching
   // Cast parameter to text to help PostgreSQL determine the type
-  let userResult = await sql`
+  let userResult = await sqlClient`
     SELECT id FROM users WHERE LOWER(email) = ${normalizedEmail}::text LIMIT 1
   `;
   
@@ -54,7 +64,7 @@ async function getOrCreateUser(email: string): Promise<string> {
     devLog(`🆕 Creating new user in database: ${normalizedEmail}`);
     const userName = normalizedEmail.split('@')[0];
     const tempHash = `temp_hash_${Date.now()}`;
-    const newUser = await sql`
+    const newUser = await sqlClient`
       INSERT INTO users (email, password_hash, name, role)
       VALUES (${normalizedEmail}::text, ${tempHash}::text, ${userName}::text, 'user'::text)
       RETURNING id
@@ -82,7 +92,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // Check if database is configured
-  if (!connectionString || !sql) {
+  const sqlClient = getSqlClient();
+  if (!connectionString || !sqlClient) {
     devError('❌ DATABASE_URL not configured');
     return res.status(500).json({ 
       error: 'Database not configured',

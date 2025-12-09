@@ -87,7 +87,7 @@ async function checkDatabase(): Promise<{ status: string; message: string; detai
 
     // Check migration status (received_by and received_at columns)
     const poColumns = await Promise.race([
-      sql`
+      sqlClient`
         SELECT column_name 
         FROM information_schema.columns 
         WHERE table_name = 'purchase_orders' 

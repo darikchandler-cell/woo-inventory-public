@@ -24,12 +24,15 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       totalValue += qty * cost;
       totalItems += qty;
       
-      const reorderPoint = product.reorderLevel ?? product.lowStockThreshold ?? 0;
-      
-      if (qty === 0) {
-        outOfStock.push(product);
-      } else if (reorderPoint > 0 && qty <= reorderPoint) {
-        lowStock.push(product);
+      // Only check stock levels for products with inventory tracking enabled
+      if (product.trackInventory !== false) {
+        const reorderPoint = product.reorderLevel ?? product.lowStockThreshold ?? 0;
+        
+        if (qty === 0) {
+          outOfStock.push(product);
+        } else if (reorderPoint > 0 && qty <= reorderPoint) {
+          lowStock.push(product);
+        }
       }
     });
 

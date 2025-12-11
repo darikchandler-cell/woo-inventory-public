@@ -98,6 +98,7 @@ export interface User {
   email: string;
   role: string;
   status: 'active' | 'pending';
+  createdAt?: string;
 }
 
 export interface InventoryAdjustment {
@@ -196,13 +197,26 @@ export const useData = () => {
   const context = useContext(DataContext);
   if (!context) {
     // During hot reload, this can happen temporarily - provide a helpful error
-    const error = new Error('useData must be used within a DataProvider');
-    // In development, log but don't crash immediately (allows HMR to recover)
-    if (typeof window !== 'undefined' && 
-        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-      console.warn('useData called outside DataProvider - this may be a hot reload issue. The app should recover automatically.');
-      // Still throw, but the ErrorBoundary will catch it
+    const isDev = typeof window !== 'undefined' && 
+                  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    
+    // In development, check if this is during hot reload
+    // If so, try to wait a bit for the context to be available
+    if (isDev && typeof window !== 'undefined') {
+      // Check if we're in the middle of a hot reload by looking for React Fast Refresh
+      const isHotReload = (window as any).__REACT_HOT_LOADER__ || 
+                         (window as any).__REACT_DEVTOOLS_GLOBAL_HOOK__?.renderers?.size > 0;
+      
+      if (isHotReload) {
+        // During hot reload, log a warning but don't throw immediately
+        // The ErrorBoundary will handle it gracefully
+        console.warn('[HMR] useData called outside DataProvider - this is likely a hot reload issue. The app should recover automatically.');
+      }
     }
+    
+    const error = new Error('useData must be used within a DataProvider');
+    // Mark this as a hot reload error so ErrorBoundary can handle it gracefully
+    (error as any).isHotReloadError = isDev;
     throw error;
   }
   return context;
@@ -370,13 +384,18 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         const dbAvailable = await db.checkDatabaseAvailable(false);
         
         if (!dbAvailable) {
-          // Database is required - show error message (only if logged in)
-          toast.error('Database connection required', {
-            description: isProduction 
-              ? 'Unable to connect to database. Please ensure the database is configured in Vercel.'
-              : 'Unable to connect to database. Please run `vercel dev` to start the API server.',
-            duration: 10000
-          });
+          // Database is required - show error message only once per session
+          const errorShownKey = 'db-connection-error-shown';
+          if (!sessionStorage.getItem(errorShownKey)) {
+            // Only show error in production - development uses localStorage silently
+            if (isProduction) {
+              toast.error('Connection Error', {
+                description: 'Unable to connect to database. Please try again later.',
+                duration: 10000
+              });
+              sessionStorage.setItem(errorShownKey, 'true');
+            }
+          }
           
           // Don't attempt to use database - require connection
           setUseDatabase(false);
@@ -1202,19 +1221,57 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   // User Functions
   // IMPORTANT: User creation MUST always use database in production
   const addUser = async (user: Omit<User, 'id'>): Promise<User> => {
+    const isProduction = typeof window !== 'undefined' && 
+      window.location.hostname !== 'localhost' && 
+      window.location.hostname !== '127.0.0.1';
+    
     try {
-      // Always use database - no fallback
+      // Always try database first
       devLog('📝 Creating user in database:', user.email);
       const newUser = await db.createUser(user);
       devLog('✅ User created in database:', newUser.email, 'ID:', newUser.id);
       setUsers([...users, newUser]);
       return newUser as User;
     } catch (error: any) {
+      // In production, database is required - throw error
+      if (isProduction) {
+        devError('❌ Failed to add user:', error);
+        toast.error('Failed to create user account', { 
+          description: error.message || 'Database connection failed. Please try again.',
+          duration: 10000
+        });
+        throw error;
+      }
+      
+      // In development, check if it's a connection error
+      const isConnectionError = error.name === 'ConnectionError' || 
+        error.message?.includes('Backend server not running') ||
+        error.message?.includes('Connection refused') ||
+        error.message?.includes('Connection timeout');
+      
+      if (isConnectionError) {
+        // Fall back to localStorage in development
+        devLog('⚠️ API server not running, using localStorage for user (development only)');
+        const newUser: User = {
+          id: Date.now().toString(),
+          ...user,
+          createdAt: new Date().toISOString()
+        };
+        
+        // Save to localStorage
+        const storedUsers = getFromStorage<User[]>(STORAGE_KEYS.USERS, []);
+        if (!storedUsers.find(u => u.email?.toLowerCase() === newUser.email?.toLowerCase())) {
+          storedUsers.push(newUser);
+          setToStorage(STORAGE_KEYS.USERS, storedUsers);
+        }
+        
+        setUsers([...users, newUser]);
+        return newUser;
+      }
+      
+      // Other errors should still be thrown
       devError('❌ Failed to add user:', error);
-      toast.error('Failed to create user account', { 
-        description: error.message || 'Database connection failed. Please try again.',
-        duration: 10000
-      });
+      toast.error('Failed to create user account', { description: error.message });
       throw error;
     }
   };
@@ -1289,8 +1346,28 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         signal: AbortSignal.timeout(3000) // 3 second timeout
       });
       
+      // Check JSON response body for error status (proxy may return 200 OK with error status)
+      // This handles the case where Vite proxy returns 200 OK with error status in JSON
+      if (response.ok) {
+        try {
+          const healthData = await response.json();
+          // If response is 200 OK but JSON has error status, treat as disconnected
+          if (healthData?.status === 'error' || healthData?.error === 'API server unavailable') {
+            setBackendStatus('disconnected');
+            return false;
+          }
+          // Valid response with ok status
+          setBackendStatus('connected');
+          return true;
+        } catch {
+          // If JSON parsing fails, treat as disconnected
+          setBackendStatus('disconnected');
+          return false;
+        }
+      }
+      
       // In development, 500 is acceptable (DATABASE_URL not configured, but endpoint exists)
-      if (response.ok || (isDev && response.status === 500)) {
+      if (isDev && response.status === 500) {
         setBackendStatus('connected');
         return true;
       } else {

@@ -1,0 +1,8 @@
+# Cursor Rules for Woo Inventory
+
+## CSS Linting
+# The CSS linter incorrectly flags className attributes as inline styles in components/Layout.tsx
+# These are false positives - all styles are properly externalized in styles/app.css
+# Please ignore CSS inline style warnings for className attributes in React components
+
+

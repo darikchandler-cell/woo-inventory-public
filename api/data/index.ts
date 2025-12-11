@@ -144,9 +144,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 }
 
 async function handleGet(req: VercelRequest, res: VercelResponse, userId: string, type: string) {
+  const sqlClient = getSqlClient();
+  if (!sqlClient) {
+    throw new Error('Database client not initialized');
+  }
+  
   switch (type) {
     case 'products': {
-      const products = await sql`
+      const products = await sqlClient`
         SELECT id, name, sku, buy_price as "buyPrice", sale_price as "salePrice",
                vendor, reorder_level as "reorderLevel", 
                low_stock_threshold as "lowStockThreshold", warehouses,
@@ -172,7 +177,7 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
     }
 
     case 'purchase-orders': {
-      const pos = await sql`
+      const pos = await sqlClient`
         SELECT id, po_number as "poNumber", vendor, date, items,
                payment_terms as "paymentTerms", warehouse, status, paid,
                subtotal, tax, total, notes, received_by as "receivedBy",
@@ -200,7 +205,7 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
     }
 
     case 'vendors': {
-      const vendors = await sql`
+      const vendors = await sqlClient`
         SELECT id, name, email, phone, address, total_spent as "totalSpent",
                active_pos as "activePOs"
         FROM vendors WHERE user_id = ${userId} ORDER BY created_at DESC
@@ -217,7 +222,7 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
     }
 
     case 'warehouses': {
-      const warehouses = await sql`
+      const warehouses = await sqlClient`
         SELECT id, name, location
         FROM warehouses WHERE user_id = ${userId} ORDER BY created_at DESC
       `;
@@ -244,7 +249,7 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
       case 'users': {
         // Return all users - frontend will filter by current user if needed
         // For admin users, show all users; for regular users, show themselves
-        const currentUserRole = await sql`
+        const currentUserRole = await sqlClient`
           SELECT role FROM users WHERE id = ${userId} LIMIT 1
         `;
         const isAdmin = currentUserRole.length > 0 && (currentUserRole[0].role === 'admin' || currentUserRole[0].role === 'Administrator');
@@ -252,14 +257,14 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
         let users;
         if (isAdmin) {
           // Admin can see all users
-          users = await sql`
+          users = await sqlClient`
             SELECT id, name, email, role, status, created_at
             FROM users
             ORDER BY created_at DESC
           `;
         } else {
           // Regular users see themselves and any admin users
-          users = await sql`
+          users = await sqlClient`
             SELECT id, name, email, role, status, created_at
             FROM users WHERE id = ${userId} OR role = 'admin' OR role = 'Administrator'
             ORDER BY created_at DESC
@@ -279,13 +284,18 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
       }
 
     case 'settings': {
-      const settings = await sql`
+      const settings = await sqlClient`
         SELECT * FROM user_settings WHERE user_id = ${userId} LIMIT 1
       `;
       if (settings.length === 0) {
         return res.json(null);
       }
       const s = settings[0];
+      
+      // Determine email provider based on stored settings
+      // If SMTP host is set, assume Zoho; otherwise default to SES
+      const hasSmtpConfig = s.smtp_host && s.smtp_user;
+      
       return res.json({
         general: {
           companyName: '',
@@ -300,19 +310,27 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
           syncInterval: 'daily'
         },
         email: {
-          provider: s.smtp_host ? 'zoho' : 'ses',
-          fromEmail: '',
-          fromName: '',
-          zohoSmtpHost: s.smtp_host || '',
+          provider: hasSmtpConfig ? 'zoho' : 'ses',
+          // For Zoho, the username IS the fromEmail (Zoho requires this)
+          fromEmail: s.smtp_user || '',
+          fromName: 'Woo Inventory',
+          // Zoho SMTP settings
+          zohoSmtpHost: s.smtp_host || 'smtp.zoho.com',
           zohoSmtpPort: s.smtp_port || 587,
           zohoUsername: s.smtp_user || '',
-          zohoPassword: s.smtp_password || ''
+          zohoPassword: s.smtp_password || '',
+          // SES settings - these are stored client-side in localStorage
+          // since they contain sensitive AWS credentials
+          // The API uses them directly from the request, not from DB
+          sesRegion: '',
+          sesAccessKeyId: '',
+          sesSecretAccessKey: ''
         }
       });
     }
 
     case 'adjustments': {
-      const adjustments = await sql`
+      const adjustments = await sqlClient`
         SELECT id, product_id as "productId", sku, product_name as "productName",
                warehouse_id as "warehouseId", warehouse_name as "warehouseName",
                old_qty as "oldQty", new_qty as "newQty", adjustment, reason,
@@ -337,7 +355,7 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
     }
 
     case 'sales': {
-      const sales = await sql`
+      const sales = await sqlClient`
         SELECT id, sku, product_name as "productName", quantity, amount, date
         FROM sales_data WHERE user_id = ${userId}
         ORDER BY date DESC
@@ -358,20 +376,25 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
 }
 
 async function handlePost(req: VercelRequest, res: VercelResponse, userId: string, type: string) {
+  const sqlClient = getSqlClient();
+  if (!sqlClient) {
+    throw new Error('Database client not initialized');
+  }
+  
   const data = req.body;
 
   try {
     switch (type) {
       case 'products': {
         // Check for duplicate SKU
-        const existing = await sql`
+        const existing = await sqlClient`
           SELECT id FROM products WHERE user_id = ${userId} AND sku = ${data.sku} LIMIT 1
         `;
         if (existing.length > 0) {
           return res.status(409).json({ error: 'Product with this SKU already exists' });
         }
 
-        const result = await sql`
+        const result = await sqlClient`
           INSERT INTO products (
             name, sku, buy_price, sale_price, vendor, reorder_level,
             low_stock_threshold, warehouses, track_inventory, product_type,
@@ -392,7 +415,7 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
       }
 
       case 'purchase-orders': {
-        const result = await sql`
+        const result = await sqlClient`
           INSERT INTO purchase_orders (
             po_number, vendor, date, items, payment_terms, warehouse,
             status, paid, subtotal, tax, total, notes, user_id
@@ -410,7 +433,7 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
       }
 
       case 'vendors': {
-        const result = await sql`
+        const result = await sqlClient`
           INSERT INTO vendors (name, email, phone, address, user_id)
           VALUES (${data.name}, ${data.email}, ${data.phone || ''}, ${data.address || ''}, ${userId})
           RETURNING id
@@ -426,7 +449,7 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
           zip: data.zip || '',
           country: data.country || 'USA'
         });
-        const result = await sql`
+        const result = await sqlClient`
           INSERT INTO warehouses (name, location, user_id)
           VALUES (${data.name}, ${location}, ${userId})
           RETURNING id
@@ -435,7 +458,7 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
       }
 
       case 'adjustments': {
-        const result = await sql`
+        const result = await sqlClient`
           INSERT INTO inventory_adjustments (
             product_id, sku, product_name, warehouse_id, warehouse_name,
             old_qty, new_qty, adjustment, reason, user_email, user_id
@@ -453,7 +476,7 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
 
       case 'sales': {
         // Insert sales data (deduplicate by sku + date if needed)
-        const result = await sql`
+        const result = await sqlClient`
           INSERT INTO sales_data (sku, product_name, quantity, amount, date, user_id)
           VALUES (
             ${data.sku}, ${data.productName || ''}, ${data.quantity || 0},
@@ -475,7 +498,7 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
         devLog(`📝 Creating user via POST: ${normalizedEmail}`);
         
         // Check if user already exists by email (case-insensitive)
-        const existing = await sql`
+        const existing = await sqlClient`
           SELECT id, name, email, role, status FROM users WHERE LOWER(email) = ${normalizedEmail}::text LIMIT 1
         `;
         if (existing.length > 0) {
@@ -498,7 +521,7 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
         const tempHash = `temp_hash_${Date.now().toString()}`;
         
         devLog(`🆕 Inserting new user: ${normalizedEmail}`);
-        const result = await sql`
+        const result = await sqlClient`
           INSERT INTO users (email, password_hash, name, role, status)
           VALUES (${normalizedEmail}::text, ${tempHash}::text, ${userName}::text, ${userRole}::text, ${userStatus}::text)
           RETURNING id, name, email, role, status
@@ -524,6 +547,11 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
 }
 
 async function handlePut(req: VercelRequest, res: VercelResponse, userId: string, type: string) {
+  const sqlClient = getSqlClient();
+  if (!sqlClient) {
+    throw new Error('Database client not initialized');
+  }
+  
   const { id, ...updates } = req.body;
 
   if (!id) {
@@ -533,7 +561,7 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
   try {
     switch (type) {
       case 'products': {
-        const result = await sql`
+        const result = await sqlClient`
           UPDATE products
           SET name = ${updates.name || null},
               sku = ${updates.sku || null},
@@ -552,7 +580,7 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
       }
 
       case 'purchase-orders': {
-        const result = await sql`
+        const result = await sqlClient`
           UPDATE purchase_orders
           SET po_number = ${updates.poNumber || null},
               vendor = ${updates.vendor || null},
@@ -571,7 +599,7 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
       }
 
       case 'settings': {
-        await sql`
+        await sqlClient`
           INSERT INTO user_settings (
             user_id, woocommerce_url, woocommerce_key, woocommerce_secret,
             smtp_host, smtp_port, smtp_user, smtp_password,
@@ -603,6 +631,21 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
         return res.json({ success: true });
       }
 
+      case 'users': {
+        // Only allow updating name, role, and status (not email to prevent security issues)
+        const result = await sqlClient`
+          UPDATE users
+          SET name = COALESCE(${updates.name || null}, name),
+              role = COALESCE(${updates.role || null}, role),
+              status = COALESCE(${updates.status || null}, status),
+              updated_at = NOW()
+          WHERE id = ${id}
+          RETURNING id, name, email, role, status
+        `;
+        if (result.length === 0) return res.status(404).json({ error: 'User not found' });
+        return res.json({ success: true, user: result[0] });
+      }
+
       default:
         return res.status(400).json({ error: `Cannot update ${type}` });
     }
@@ -613,6 +656,11 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
 }
 
 async function handleDelete(req: VercelRequest, res: VercelResponse, userId: string, type: string) {
+  const sqlClient = getSqlClient();
+  if (!sqlClient) {
+    throw new Error('Database client not initialized');
+  }
+  
   const { id } = req.body;
 
   if (!id) {
@@ -622,7 +670,7 @@ async function handleDelete(req: VercelRequest, res: VercelResponse, userId: str
   try {
     switch (type) {
       case 'products': {
-        const result = await sql`
+        const result = await sqlClient`
           DELETE FROM products WHERE id = ${id} AND user_id = ${userId} RETURNING id
         `;
         if (result.length === 0) return res.status(404).json({ error: 'Not found' });
@@ -630,7 +678,7 @@ async function handleDelete(req: VercelRequest, res: VercelResponse, userId: str
       }
 
       case 'purchase-orders': {
-        const result = await sql`
+        const result = await sqlClient`
           DELETE FROM purchase_orders WHERE id = ${id} AND user_id = ${userId} RETURNING id
         `;
         if (result.length === 0) return res.status(404).json({ error: 'Not found' });
@@ -638,7 +686,7 @@ async function handleDelete(req: VercelRequest, res: VercelResponse, userId: str
       }
 
       case 'vendors': {
-        const result = await sql`
+        const result = await sqlClient`
           DELETE FROM vendors WHERE id = ${id} AND user_id = ${userId} RETURNING id
         `;
         if (result.length === 0) return res.status(404).json({ error: 'Not found' });
@@ -646,10 +694,36 @@ async function handleDelete(req: VercelRequest, res: VercelResponse, userId: str
       }
 
       case 'warehouses': {
-        const result = await sql`
+        const result = await sqlClient`
           DELETE FROM warehouses WHERE id = ${id} AND user_id = ${userId} RETURNING id
         `;
         if (result.length === 0) return res.status(404).json({ error: 'Not found' });
+        return res.json({ success: true, id });
+      }
+
+      case 'users': {
+        // Check if user is trying to delete themselves or an admin
+        const targetUser = await sqlClient`
+          SELECT id, role FROM users WHERE id = ${id} LIMIT 1
+        `;
+        if (targetUser.length === 0) {
+          return res.status(404).json({ error: 'User not found' });
+        }
+        
+        // Prevent deleting admin users
+        if (targetUser[0].role === 'admin' || targetUser[0].role === 'Administrator') {
+          return res.status(403).json({ error: 'Cannot delete administrator users' });
+        }
+        
+        // Prevent users from deleting themselves
+        if (targetUser[0].id === userId) {
+          return res.status(403).json({ error: 'Cannot delete your own account' });
+        }
+        
+        const result = await sqlClient`
+          DELETE FROM users WHERE id = ${id} RETURNING id
+        `;
+        if (result.length === 0) return res.status(404).json({ error: 'User not found' });
         return res.json({ success: true, id });
       }
 

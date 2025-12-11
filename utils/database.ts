@@ -20,7 +20,7 @@ let availabilityCheckCache: {
 
 // Cache duration: longer for failed checks in dev to prevent spam
 const AVAILABILITY_CACHE_DURATION = 30000; // 30 seconds for all checks
-const AVAILABILITY_CACHE_DURATION_FAILED_DEV = 60000; // 60 seconds for failed checks in dev
+const AVAILABILITY_CACHE_DURATION_FAILED_DEV = 120000; // 2 minutes for failed checks in dev (reduced spam)
 
 // Get API base URL based on environment
 function getApiBase(): string {
@@ -96,7 +96,8 @@ async function apiFetch(
   endpoint: string, 
   // eslint-disable-next-line no-undef
   options: RequestInit = {},
-  suppressWarnings: boolean = false
+  suppressWarnings: boolean = false,
+  suppressConnectionErrors: boolean = false
 ): Promise<any> {
   const baseUrl = getApiBase();
   const url = `${baseUrl}${endpoint}`;
@@ -140,11 +141,18 @@ async function apiFetch(
       if (isDev && (response.status === 502 || response.status === 503)) {
         // For GET requests, return empty data instead of throwing
         if (options.method === 'GET' || !options.method) {
+          if (!suppressConnectionErrors && !suppressWarnings) {
+            devLog('API server not running (503), returning empty data');
+          }
           return [];
         }
         // For POST/PUT/DELETE, still throw but with ConnectionError name
         const connectionError = new Error('Backend server not running. Please run `vercel dev` to start the API server.');                                      
         connectionError.name = 'ConnectionError';
+        if (!suppressConnectionErrors) {
+          // Only log if not suppressed
+          devLog('ConnectionError: API server not running');
+        }
         throw connectionError;
       }
       
@@ -157,6 +165,9 @@ async function apiFetch(
           if (isDev) {
             const connectionError = new Error('Backend server not running. Please run `vercel dev` in a separate terminal to start the API server.');           
             connectionError.name = 'ConnectionError';
+            if (!suppressConnectionErrors) {
+              devLog('ConnectionError: API server not running (500)');
+            }
             throw connectionError;
           }
         }
@@ -188,6 +199,9 @@ async function apiFetch(
     if (error.name === 'AbortError') {
       const timeoutError = new Error('Connection timeout - backend server may not be running');
       timeoutError.name = 'ConnectionError';
+      if (!suppressConnectionErrors) {
+        devLog('ConnectionError: Timeout - API server may not be running');
+      }
       throw timeoutError;
     }
     
@@ -208,12 +222,16 @@ async function apiFetch(
       
       // In development, for GET requests, return empty data instead of throwing
       if (isDev && (options.method === 'GET' || !options.method)) {
-        if (!suppressWarnings) {
-          devWarn('API call failed (server not running), returning empty result');
+        if (!suppressConnectionErrors && !suppressWarnings) {
+          devLog('API call failed (server not running), returning empty result');
         }
         return [];
       }
       
+      // Only log ConnectionError if not suppressed
+      if (!suppressConnectionErrors) {
+        devLog('ConnectionError: Network error - API server may not be running');
+      }
       throw connectionError;
     }
     throw error;
@@ -330,12 +348,17 @@ export async function fetchUsers(): Promise<any[]> {
 }
 
 export async function createUser(user: any): Promise<User> {
+  const isDev = typeof window !== 'undefined' && 
+                (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  
   devLog('📡 Creating user via API:', user.email);
   try {
+    // Suppress connection errors in development - they'll be handled by fallback
     const result = await apiFetch('/data?type=users', {
       method: 'POST',
       body: JSON.stringify(user),
-    });
+    }, false, isDev); // suppressConnectionErrors = true in dev
+    
     devLog('✅ User API response:', result);
     
     // Validate response has required fields
@@ -345,7 +368,10 @@ export async function createUser(user: any): Promise<User> {
     
     return result as User;
   } catch (error: any) {
-    devError('❌ User creation API error:', error);
+    // Only log if it's not a ConnectionError (those are expected when server isn't running)
+    if (error.name !== 'ConnectionError') {
+      devError('❌ User creation API error:', error);
+    }
     throw error;
   }
 }
@@ -525,11 +551,24 @@ export async function checkDatabaseAvailable(suppressWarnings: boolean = false):
         throw fetchError;
       }
       
+      // Handle 503/502 errors (Service Unavailable/Bad Gateway) - API server not running
+      // Keep for backward compatibility with production
+      if (response.status === 503 || response.status === 502) {
+        if (isDev) {
+          // In dev, silently cache the failure
+          availabilityCheckCache.result = false;
+          availabilityCheckCache.timestamp = Date.now() - AVAILABILITY_CACHE_DURATION + AVAILABILITY_CACHE_DURATION_FAILED_DEV;
+          return false;
+        }
+        // In production, still return false but cache normally
+        availabilityCheckCache.result = false;
+        availabilityCheckCache.timestamp = Date.now();
+        return false;
+      }
+      
       // Check if response is HTML (means API server isn't running or proxy failed)
       const contentType = response.headers.get('content-type') || '';
       if (contentType.includes('text/html')) {
-        const isDev = typeof window !== 'undefined' && 
-                      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
         if (isDev) {
           // In development, silently return false - API server not running is expected
           availabilityCheckCache.result = false;
@@ -539,26 +578,9 @@ export async function checkDatabaseAvailable(suppressWarnings: boolean = false):
         throw new Error('API endpoint returned HTML instead of JSON. Check API server configuration.');
       }
       
-      // Handle non-OK responses (500, 503, etc.)
-      // In development, treat all errors as expected (server might not be running)
+      // Handle other non-OK responses (500, etc.)
+      // Note: 503/502 are already handled above
       if (!response.ok) {
-        // Health endpoint should return 200 (we changed it to always return 200)
-        // But handle legacy 500/503 responses gracefully
-        // 503 specifically means Service Unavailable - API server not running
-        if (response.status === 503) {
-          // 503 means the API server is not running or proxy failed
-          if (isDev) {
-            // In development, this is expected - server might not be running
-            availabilityCheckCache.result = false;
-            availabilityCheckCache.timestamp = Date.now() - AVAILABILITY_CACHE_DURATION + AVAILABILITY_CACHE_DURATION_FAILED_DEV;
-            return false;
-          }
-          // In production, 503 is a real error
-          availabilityCheckCache.result = false;
-          availabilityCheckCache.timestamp = Date.now();
-          return false;
-        }
-        
         // Handle other non-OK responses
         // In development, treat any non-200 as expected (server might not be running or DATABASE_URL not set)
         if (isDev) {
@@ -568,8 +590,8 @@ export async function checkDatabaseAvailable(suppressWarnings: boolean = false):
           return false;
         }
         
-        // In production, treat 500/503 as expected (service unavailable)
-        if (response.status === 500 || response.status === 503) {
+        // In production, treat 500 as expected (service unavailable)
+        if (response.status === 500) {
           availabilityCheckCache.result = false;
           availabilityCheckCache.timestamp = Date.now();
           return false;
@@ -615,6 +637,19 @@ export async function checkDatabaseAvailable(suppressWarnings: boolean = false):
       // Try to parse JSON
       try {
         healthData = JSON.parse(text);
+        
+        // Check JSON response body for error status (proxy may return 200 OK with error status)
+        // This handles the case where Vite proxy returns 200 OK with error status in JSON
+        if (response.ok && (healthData?.status === 'error' || healthData?.error === 'API server unavailable')) {
+          if (isDev) {
+            availabilityCheckCache.result = false;
+            availabilityCheckCache.timestamp = Date.now() - AVAILABILITY_CACHE_DURATION + AVAILABILITY_CACHE_DURATION_FAILED_DEV;
+            return false;
+          }
+          availabilityCheckCache.result = false;
+          availabilityCheckCache.timestamp = Date.now();
+          return false;
+        }
       } catch (parseError: any) {
         // If JSON parsing fails, check if it's because we got HTML
         const isDev = typeof window !== 'undefined' && 

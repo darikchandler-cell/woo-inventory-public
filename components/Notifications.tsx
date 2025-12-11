@@ -1,114 +1,66 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { WarningIcon, CheckIcon, DocumentIcon, TrashIcon, BellIcon, FilterIcon } from './Icons';
+import { useData } from './DataContext';
+import { generateNotifications, type Notification } from '../utils/notifications';
 
-interface Notification {
-  id: string;
-  type: 'warning' | 'success' | 'info' | 'error';
-  title: string;
-  message: string;
-  time: string;
-  read: boolean;
-  category: 'stock' | 'po' | 'vendor' | 'system';
+interface NotificationPageProps {
+  onNavigate?: (page: string) => void;
 }
 
-export default function Notifications() {
+export default function Notifications({ onNavigate }: NotificationPageProps) {
+  const { 
+    products, 
+    purchaseOrders, 
+    inventoryAdjustments, 
+    vendors, 
+    warehouses,
+    getProductInventory 
+  } = useData();
+  
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'stock' | 'po' | 'vendor' | 'system'>('all');
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
+  const [readIds, setReadIds] = useState<Set<string>>(new Set());
   
-  const [notifications, setNotifications] = useState<Notification[]>([
-    {
-      id: '1',
-      type: 'warning',
-      title: 'Low Stock Alert',
-      message: '3 products below reorder level: Hunter PGP-ADJ, Rachio Rain Sensor, Rain Bird 1800',
-      time: '2 hours ago',
-      read: false,
-      category: 'stock'
-    },
-    {
-      id: '2',
-      type: 'success',
-      title: 'PO Received',
-      message: 'PO-1001 marked as received. Inventory updated for 5 products.',
-      time: '5 hours ago',
-      read: false,
-      category: 'po'
-    },
-    {
-      id: '3',
-      type: 'info',
-      title: 'New PO Created',
-      message: 'PO-1003 created for Rachio with 3 items totaling $1,245.00',
-      time: '1 day ago',
-      read: true,
-      category: 'po'
-    },
-    {
-      id: '4',
-      type: 'warning',
-      title: 'Critical Stock Alert',
-      message: 'Rain Bird 1800 is out of stock at Main Warehouse',
-      time: '2 days ago',
-      read: false,
-      category: 'stock'
-    },
-    {
-      id: '5',
-      type: 'success',
-      title: 'Vendor Added',
-      message: 'New vendor "Toro Company" has been added to your system',
-      time: '3 days ago',
-      read: true,
-      category: 'vendor'
-    },
-    {
-      id: '6',
-      type: 'info',
-      title: 'System Update',
-      message: 'WooCommerce sync completed successfully. 45 products updated.',
-      time: '3 days ago',
-      read: true,
-      category: 'system'
-    },
-    {
-      id: '7',
-      type: 'error',
-      title: 'Sync Error',
-      message: 'WooCommerce API connection failed. Please check your credentials.',
-      time: '5 days ago',
-      read: true,
-      category: 'system'
-    },
-    {
-      id: '8',
-      type: 'success',
-      title: 'PO Approved',
-      message: 'PO-1002 has been approved and sent to vendor Hunter Industries',
-      time: '1 week ago',
-      read: true,
-      category: 'po'
-    }
-  ]);
+  // Generate notifications from real data
+  const generatedNotifications = useMemo(() => {
+    return generateNotifications({
+      products,
+      purchaseOrders,
+      inventoryAdjustments,
+      vendors,
+      warehouses,
+      getProductInventory
+    });
+  }, [products, purchaseOrders, inventoryAdjustments, vendors, warehouses, getProductInventory]);
+  
+  // Apply local state (dismissed/read) to generated notifications
+  const notifications = useMemo(() => {
+    return generatedNotifications
+      .filter(n => !dismissedIds.has(n.id))
+      .map(n => ({
+        ...n,
+        read: n.read || readIds.has(n.id)
+      }));
+  }, [generatedNotifications, dismissedIds, readIds]);
 
   const handleMarkAsRead = (id: string) => {
-    setNotifications(notifications.map(n => 
-      n.id === id ? { ...n, read: true } : n
-    ));
+    setReadIds(prev => new Set([...prev, id]));
   };
 
   const handleMarkAllAsRead = () => {
-    setNotifications(notifications.map(n => ({ ...n, read: true })));
+    const allIds = notifications.map(n => n.id);
+    setReadIds(prev => new Set([...prev, ...allIds]));
   };
 
   const handleDelete = (id: string) => {
-    if (window.confirm('Are you sure you want to delete this notification?')) {
-      setNotifications(notifications.filter(n => n.id !== id));
-    }
+    setDismissedIds(prev => new Set([...prev, id]));
   };
 
   const handleClearAll = () => {
     if (window.confirm('Are you sure you want to clear all notifications?')) {
-      setNotifications([]);
+      const allIds = notifications.map(n => n.id);
+      setDismissedIds(prev => new Set([...prev, ...allIds]));
     }
   };
 
@@ -192,13 +144,24 @@ export default function Notifications() {
         {filteredNotifications.length === 0 ? (
           <div className="empty-state">
             <BellIcon size={48} color="#475569" />
-            <p>No notifications to display</p>
+            <p>
+              {notifications.length === 0 
+                ? 'No notifications yet. Notifications will appear here when there are stock alerts, PO updates, or system events.'
+                : 'No notifications match your current filters'}
+            </p>
           </div>
         ) : (
           filteredNotifications.map(notification => (
             <div 
               key={notification.id} 
               className={`notification-card ${notification.read ? 'read' : 'unread'}`}
+              onClick={() => {
+                if (notification.link && onNavigate) {
+                  handleMarkAsRead(notification.id);
+                  onNavigate(notification.link);
+                }
+              }}
+              style={{ cursor: notification.link && onNavigate ? 'pointer' : 'default' }}
             >
               <div className="notification-card-icon">
                 {getIcon(notification.type)}
@@ -216,14 +179,20 @@ export default function Notifications() {
                   {!notification.read && (
                     <button 
                       className="notification-action-btn"
-                      onClick={() => handleMarkAsRead(notification.id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleMarkAsRead(notification.id);
+                      }}
                     >
                       Mark as read
                     </button>
                   )}
                   <button 
                     className="notification-action-btn delete"
-                    onClick={() => handleDelete(notification.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDelete(notification.id);
+                    }}
                   >
                     <TrashIcon size={14} />
                   </button>

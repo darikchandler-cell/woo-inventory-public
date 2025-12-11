@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import './tailwind.css';
 import './styles/globals.css';
 import './styles/app.css';
 import './styles/toast.css';
@@ -14,7 +15,14 @@ window.addEventListener('unhandledrejection', (event) => {
   // Filter out expected errors that we handle elsewhere
   const errorMessage = event.reason?.message || String(event.reason || '');
   const errorString = String(event.reason || '');
+  
+  // Check if this is a hot reload context error
+  const isHotReloadContextError = errorMessage.includes('useData must be used within a DataProvider') ||
+                                  errorMessage.includes('DataProvider') ||
+                                  (event.reason as any)?.isHotReloadError;
+  
   const isExpectedError = 
+    isHotReloadContextError || // Suppress hot reload context errors
     errorMessage.includes('API server not running') ||
     errorMessage.includes('vercel dev') ||
     errorMessage.includes('Connection refused') ||
@@ -74,8 +82,14 @@ window.addEventListener('error', (event) => {
                              errorMessage.includes('Internal Server Error') ||
                              errorString.includes('/api/health'));
   
+  // Check if this is a hot reload context error
+  const isHotReloadContextError = errorMessage.includes('useData must be used within a DataProvider') ||
+                                  errorMessage.includes('DataProvider') ||
+                                  (event.error as any)?.isHotReloadError;
+  
   const isExpectedError = 
     isHealthCheckError || // Suppress health check 500 errors
+    isHotReloadContextError || // Suppress hot reload context errors
     errorMessage.includes('API server not running') ||
     errorMessage.includes('vercel dev') ||
     errorMessage.includes('Connection refused') ||
@@ -92,7 +106,6 @@ window.addEventListener('error', (event) => {
     errorMessage.includes('Health check returned') ||
     errorMessage.includes('Database not available') ||
     errorMessage.includes('DATABASE_URL not configured') ||
-    errorMessage.includes('useData must be used within a DataProvider') || // React context error during hot reload
     // Browser extension errors (suppress these - they're not from our code)
     errorMessage.includes('className.split is not a function') ||
     errorMessage.includes('className.split') ||

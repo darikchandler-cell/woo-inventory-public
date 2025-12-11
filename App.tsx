@@ -39,17 +39,25 @@ function AppContent() {
     }
   }, []);
 
-  // Check if tour should be shown on first login
+  // Check if tour should be shown on first login (only once ever)
   useEffect(() => {
-    if (isAuthenticated) {
-      const tourCompleted = localStorage.getItem('tour_completed');
-      if (!tourCompleted) {
-        // Show tour after a short delay to let the UI settle
-        setTimeout(() => {
-          setShowTour(true);
-        }, 1000);
+    if (!isAuthenticated) return;
+    
+    // Check localStorage before setting timeout
+    const tourCompleted = localStorage.getItem('tour_completed');
+    if (tourCompleted) return;
+    
+    // Show tour after a short delay to let the UI settle
+    const timeoutId = setTimeout(() => {
+      // Double-check localStorage in case tour was completed during the delay
+      const stillNotCompleted = !localStorage.getItem('tour_completed');
+      if (stillNotCompleted) {
+        setShowTour(true);
       }
-    }
+    }, 1000);
+    
+    // Cleanup timeout if component unmounts or auth changes
+    return () => clearTimeout(timeoutId);
   }, [isAuthenticated]);
 
   // Session timeout - check every minute
@@ -368,7 +376,6 @@ function AppContent() {
               if (createdUser && createdUser.id) {
                 existingUser = createdUser;
                 setCurrentUser(createdUser);
-                localStorage.setItem('currentUser', JSON.stringify(createdUser));
                 devLog('✅ User ensured in database:', createdUser.email, 'ID:', createdUser.id);
               } else {
                 throw new Error('User creation returned invalid response');
@@ -393,8 +400,8 @@ function AppContent() {
               // In development, allow login with localStorage fallback
               if (isProduction && isConnectionError) {
                 import('sonner').then(({ toast }) => {
-                  toast.error('Login Failed', {
-                    description: 'Unable to connect to database. Please check Vercel environment variables.',
+                  toast.error('Connection Error', {
+                    description: 'Unable to connect to database. Please try again later.',
                     duration: 10000
                   });
                 });
@@ -402,7 +409,7 @@ function AppContent() {
                 return false;
               }
               
-              // In development, if it's a connection error, fall back to localStorage
+              // In development, if it's a connection error, fall back to localStorage silently
               if (!isProduction && isConnectionError) {
                 devWarn('⚠️ API server not available, using localStorage fallback for login');
                 // Create user in localStorage as fallback
@@ -412,19 +419,14 @@ function AppContent() {
                   createdAt: new Date().toISOString()
                 };
                 setCurrentUser(existingUser);
-                localStorage.setItem('currentUser', JSON.stringify(existingUser));
                 // Add to users array in memory
                 if (!users.find(u => u.email?.toLowerCase() === normalizedEmail.toLowerCase())) {
                   addUser(existingUser).catch(() => {
                     // Ignore - we're using localStorage fallback
                   });
                 }
-                import('sonner').then(({ toast }) => {
-                  toast.warning('API Server Offline', {
-                    description: 'Logged in with local storage. Start `vercel dev` for full database features.',
-                    duration: 5000
-                  });
-                });
+                // Don't show warning toast - it's confusing for users
+                // The app works fine with localStorage in development
                 // Continue with login
               } else {
                 // Non-connection error - show error and block login
@@ -444,15 +446,15 @@ function AppContent() {
               // In production, database is required
               devError('❌ Database not available for login');
               import('sonner').then(({ toast }) => {
-                toast.error('Database connection required', {
-                  description: 'Unable to connect to database. Please check Vercel environment variables (DATABASE_URL).',
+                toast.error('Connection Error', {
+                  description: 'Unable to connect to database. Please try again later.',
                   duration: 10000
                 });
               });
               setIsAuthenticated(false);
               return false;
             } else {
-              // In development, allow login with localStorage fallback
+              // In development, allow login with localStorage fallback silently
               devWarn('⚠️ Database not available, using localStorage fallback for login');
               // Create user in localStorage as fallback
               existingUser = {
@@ -462,18 +464,18 @@ function AppContent() {
               };
               setCurrentUser(existingUser);
               localStorage.setItem('currentUser', JSON.stringify(existingUser));
-              // Add to users array in memory
+              // Add to users array in memory (addUser will handle localStorage fallback automatically)
               if (!users.find(u => u.email?.toLowerCase() === normalizedEmail.toLowerCase())) {
-                addUser(existingUser).catch(() => {
-                  // Ignore - we're using localStorage fallback
+                // addUser now has localStorage fallback built-in, so it won't throw ConnectionError
+                addUser(existingUser).catch((err) => {
+                  // Only log if it's not a connection error (those are expected)
+                  if (err.name !== 'ConnectionError') {
+                    devError('Failed to add user:', err);
+                  }
                 });
               }
-              import('sonner').then(({ toast }) => {
-                toast.warning('API Server Offline', {
-                  description: 'Logged in with local storage. Start `vercel dev --listen 3001` for full database features.',
-                  duration: 5000
-                });
-              });
+              // Don't show warning toast - it's confusing for users
+              // The app works fine with localStorage in development
               // Continue with login
             }
           }
@@ -496,14 +498,14 @@ function AppContent() {
           if (isProduction) {
             import('sonner').then(({ toast }) => {
               toast.error('Login Failed', {
-                description: `Unable to create user account. Error: ${err.message || 'Database connection failed'}. Please check Vercel environment variables.`,
+                description: 'Unable to create user account. Please try again later.',
                 duration: 10000
               });
             });
             setIsAuthenticated(false);
             return false;
           } else {
-            // Development fallback
+            // Development fallback - proceed silently without warning toast
             devWarn('⚠️ Error during user creation, using localStorage fallback');
             existingUser = {
               id: Date.now().toString(),
@@ -511,20 +513,14 @@ function AppContent() {
               createdAt: new Date().toISOString()
             };
             setCurrentUser(existingUser);
-            localStorage.setItem('currentUser', JSON.stringify(existingUser));
-            import('sonner').then(({ toast }) => {
-              toast.warning('API Server Offline', {
-                description: 'Logged in with local storage. Start `vercel dev --listen 3001` for full database features.',
-                duration: 5000
-              });
-            });
+            // Don't show warning toast - it's confusing for users
+            // The app works fine with localStorage in development
             // Continue with login
           }
         }
       } else {
         // User found in local state - ensure it's set as current user
         setCurrentUser(existingUser);
-        localStorage.setItem('currentUser', JSON.stringify(existingUser));
         devLog('✅ User found and logged in:', existingUser.email);
       }
       
@@ -559,7 +555,7 @@ function AppContent() {
       case 'settings':
         return <Settings />;
       case 'notifications':
-        return <Notifications />;
+        return <Notifications onNavigate={setCurrentPage} />;
       case 'profile':
         return <UserProfile />;
       default:

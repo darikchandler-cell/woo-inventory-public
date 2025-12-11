@@ -89,7 +89,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   
   // Log request for debugging
-  console.log(`[send-email] Received POST request from ${auth.email} (${origin || 'unknown origin'})`);
+  const requestOrigin = req.headers.origin || 'unknown origin';
+  console.log(`[send-email] Received POST request from ${auth.email} (${requestOrigin})`);
 
   try {
     // Parse request body (Vercel may need explicit parsing)

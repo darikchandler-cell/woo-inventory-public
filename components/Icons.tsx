@@ -323,3 +323,20 @@ export const RocketIcon = ({ size = 20, color = 'currentColor', className = '', 
     <path d="M12 8V22" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
+
+export const TruckIcon = ({ size = 20, color = 'currentColor', className = '', style }: IconProps) => (
+  <svg width={size} height={size} style={style} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
+    <path d="M16 3H1V16H16V3Z" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    <path d="M16 8H20L23 11V16H16V8Z" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    <circle cx="5.5" cy="18.5" r="2.5" stroke={color} strokeWidth="2"/>
+    <circle cx="18.5" cy="18.5" r="2.5" stroke={color} strokeWidth="2"/>
+  </svg>
+);
+
+export const WarehouseIcon = ({ size = 20, color = 'currentColor', className = '', style }: IconProps) => (
+  <svg width={size} height={size} style={style} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
+    <path d="M3 21V8L12 3L21 8V21" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    <path d="M9 21V12H15V21" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    <path d="M3 8H21" stroke={color} strokeWidth="2" strokeLinecap="round"/>
+  </svg>
+);

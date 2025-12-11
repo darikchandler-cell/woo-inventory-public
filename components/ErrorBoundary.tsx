@@ -21,11 +21,16 @@ export default class ErrorBoundary extends Component<Props, State> {
   public static getDerivedStateFromError(error: Error): State {
     // During hot reload, "useData must be used within a DataProvider" can happen temporarily
     // Don't show error boundary for this - let React recover
-    if (error.message?.includes('useData must be used within a DataProvider')) {
+    const isHotReloadError = error.message?.includes('useData must be used within a DataProvider') ||
+                            (error as any)?.isHotReloadError;
+    
+    if (isHotReloadError) {
       // In development, this is usually a hot reload issue that resolves itself
-      if (typeof window !== 'undefined' && 
-          (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-        console.warn('Hot reload detected - DataProvider context issue. This should resolve automatically.');
+      const isDev = typeof window !== 'undefined' && 
+                    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+      
+      if (isDev) {
+        // Silently suppress - don't even log to avoid console noise
         // Return no error state - let React try to recover
         return { hasError: false, error: null, errorInfo: null };
       }
@@ -34,9 +39,15 @@ export default class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    // Log error boundary errors in development
-    // Error state is kept for UI display
-    devError('Uncaught error:', error, errorInfo);
+    // Skip logging for hot reload errors
+    const isHotReloadError = error.message?.includes('useData must be used within a DataProvider') ||
+                            (error as any)?.isHotReloadError;
+    
+    if (!isHotReloadError) {
+      // Log error boundary errors in development (but not hot reload errors)
+      devError('Uncaught error:', error, errorInfo);
+    }
+    
     this.setState({
       error,
       errorInfo

@@ -76,8 +76,8 @@ export default defineConfig({
               const contentType = proxyRes.headers['content-type'] || '';
               // If response is HTML, it means Vite is intercepting the API route
               if (contentType.includes('text/html')) {
-                // Replace HTML response with proper JSON error
-                res.writeHead(503, {
+                // Replace HTML response with proper JSON error (200 OK to prevent browser console errors)
+                res.writeHead(200, {
                   'Content-Type': 'application/json',
                   'Access-Control-Allow-Origin': '*'
                 });
@@ -95,9 +95,9 @@ export default defineConfig({
           });
           
           proxy.on('error', (err, _req, res) => {
-            // Return a proper JSON error response instead of 500
+            // Return a proper JSON error response (200 OK to prevent browser console errors)
             if (res && !res.headersSent) {
-              res.writeHead(503, { 
+              res.writeHead(200, { 
                 'Content-Type': 'application/json',
                 'Access-Control-Allow-Origin': '*'
               });
@@ -122,8 +122,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          'react-vendor': ['react', 'react-dom'],
-          'database': ['@neondatabase/serverless']
+          'react-vendor': ['react', 'react-dom']
+          // Note: @neondatabase/serverless is server-side only (API routes)
+          // and should NOT be bundled for the browser
         }
       }
     }

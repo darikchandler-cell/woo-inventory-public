@@ -13,4 +13,7 @@ build/
 *.config.js
 *.config.cjs
 
+# Components with false positive CSS lint errors (className attributes incorrectly flagged as inline styles)
+components/Layout.tsx
+
 

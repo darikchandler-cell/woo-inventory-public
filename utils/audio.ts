@@ -3,6 +3,28 @@
  */
 
 /**
+ * Get Fiona (Scottish English) voice
+ */
+function getBritishVoice(): SpeechSynthesisVoice | null {
+  const voices = window.speechSynthesis.getVoices();
+  
+  // First priority: Fiona (Scottish English voice)
+  const fionaVoice = voices.find(voice => voice.name.includes('Fiona'));
+  if (fionaVoice) {
+    return fionaVoice;
+  }
+  
+  // Fallback: any British English voice
+  const britishVoice = voices.find(voice => voice.lang === 'en-GB');
+  if (britishVoice) {
+    return britishVoice;
+  }
+  
+  // Fallback: any English voice
+  return voices.find(voice => voice.lang.startsWith('en')) || null;
+}
+
+/**
  * Play a ding/notification sound using Web Audio API
  */
 export function playDing(): void {
@@ -62,15 +84,10 @@ export function speakWelcome(userName?: string): void {
     utterance.pitch = 1.0; // Normal pitch
     utterance.volume = 0.8; // Slightly reduced volume
     
-    // Try to use a pleasant voice (prefer female voices for welcome messages)
-    const voices = window.speechSynthesis.getVoices();
-    const preferredVoice = voices.find(voice => 
-      voice.lang.startsWith('en') && 
-      (voice.name.includes('Female') || voice.name.includes('Samantha') || voice.name.includes('Google'))
-    ) || voices.find(voice => voice.lang.startsWith('en'));
-    
-    if (preferredVoice) {
-      utterance.voice = preferredVoice;
+    // Use British English voice
+    const britishVoice = getBritishVoice();
+    if (britishVoice) {
+      utterance.voice = britishVoice;
     }
     
     // Speak
@@ -115,15 +132,10 @@ export function speak(message: string): void {
     utterance.pitch = 1.0; // Normal pitch
     utterance.volume = 0.8; // Slightly reduced volume
     
-    // Try to use a pleasant voice
-    const voices = window.speechSynthesis.getVoices();
-    const preferredVoice = voices.find(voice => 
-      voice.lang.startsWith('en') && 
-      (voice.name.includes('Female') || voice.name.includes('Samantha') || voice.name.includes('Google'))
-    ) || voices.find(voice => voice.lang.startsWith('en'));
-    
-    if (preferredVoice) {
-      utterance.voice = preferredVoice;
+    // Use British English voice
+    const britishVoice = getBritishVoice();
+    if (britishVoice) {
+      utterance.voice = britishVoice;
     }
     
     // Speak

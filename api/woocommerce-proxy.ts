@@ -79,14 +79,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.log(`📡 Proxying ${method} request to: ${storeUrl}${endpoint}`);
     
     // Create Basic Authentication header
-    const auth = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
+    const basicAuth = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
     
     // Make request to WooCommerce API
     const response = await axios({
       method: method.toUpperCase(),
       url: `${storeUrl}/wp-json/wc/v3${endpoint}`,
       headers: {
-        'Authorization': `Basic ${auth}`,
+        'Authorization': `Basic ${basicAuth}`,
         'Content-Type': 'application/json',
         'User-Agent': 'Woo-Inventory-Proxy/1.0'
       },

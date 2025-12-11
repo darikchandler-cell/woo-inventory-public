@@ -7,20 +7,27 @@
  * Check if running in development environment
  */
 export function isDevelopment(): boolean {
-  if (typeof window === 'undefined') {
+  // Server-side: always check Node environment first
+  // This prevents issues with window reference in serverless environments
+  if (typeof window === 'undefined' || typeof process !== 'undefined') {
     // Server-side: check Node environment
     return process.env.NODE_ENV === 'development' || 
            process.env.VERCEL_ENV === 'development' ||
            process.env.VERCEL_ENV === 'preview';
   }
   
-  // Client-side: check hostname
-  const hostname = window.location.hostname;
-  return hostname === 'localhost' || 
-         hostname === '127.0.0.1' || 
-         hostname.startsWith('192.168.') ||
-         hostname.startsWith('10.') ||
-         hostname.endsWith('.local');
+  // Client-side: check hostname with safety checks
+  try {
+    const hostname = window?.location?.hostname;
+    if (!hostname) return false;
+    return hostname === 'localhost' || 
+           hostname === '127.0.0.1' || 
+           hostname.startsWith('192.168.') ||
+           hostname.startsWith('10.') ||
+           hostname.endsWith('.local');
+  } catch {
+    return false;
+  }
 }
 
 /**

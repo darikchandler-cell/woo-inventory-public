@@ -1327,10 +1327,6 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     const isDev = typeof window !== 'undefined' && 
                   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
     
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'DataContext.tsx:checkBackendStatus',message:'Starting health check',data:{force,isDev,windowLocation:window.location.href},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,C'})}).catch(()=>{});
-    // #endregion
-    
     // In development, throttle checks to avoid spam (only check if forced or 60s passed)
     // Use refs to read current values without needing them in dependencies
     if (!force && isDev && (now - lastBackendCheckRef.current) < BACKEND_CHECK_INTERVAL && backendStatusRef.current !== 'unknown') {
@@ -1345,27 +1341,16 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       // In development, try /api/health (proxied through vite to vercel dev)
       const healthUrl = '/api/health';
       
-      // #region agent log
-      fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'DataContext.tsx:fetch',message:'About to call /api/health',data:{healthUrl,currentOrigin:window.location.origin},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A'})}).catch(()=>{});
-      // #endregion
-      
       const response = await fetch(healthUrl, {
         method: 'GET',
         signal: AbortSignal.timeout(3000) // 3 second timeout
       });
-      
-      // #region agent log
-      fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'DataContext.tsx:response',message:'Received response from /api/health',data:{status:response.status,ok:response.ok,contentType:response.headers.get('content-type')},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,B,E'})}).catch(()=>{});
-      // #endregion
       
       // Check JSON response body for error status (proxy may return 200 OK with error status)
       // This handles the case where Vite proxy returns 200 OK with error status in JSON
       if (response.ok) {
         try {
           const healthData = await response.json();
-          // #region agent log
-          fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'DataContext.tsx:healthData',message:'Parsed health response JSON',data:{healthData},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,B,E'})}).catch(()=>{});
-          // #endregion
           // If response is 200 OK but JSON has error status, treat as disconnected
           if (healthData?.status === 'error' || healthData?.error === 'API server unavailable') {
             setBackendStatus('disconnected');
@@ -1389,10 +1374,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         setBackendStatus('disconnected');
         return false;
       }
-    } catch (error: any) {
-      // #region agent log
-      fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'DataContext.tsx:error',message:'Health check failed with error',data:{errorMsg:error?.message,errorName:error?.name},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,C'})}).catch(()=>{});
-      // #endregion
+    } catch (error) {
       // Connection refused or timeout - expected in development if servers aren't running
       if (isDev) {
         // Silently fail in development - servers may not be running

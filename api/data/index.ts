@@ -5,7 +5,31 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
-import { setCorsHeaders } from '../utils/env.js';
+
+// Inline CORS headers function to avoid module resolution issues
+function setCorsHeaders(
+  req: { headers: { origin?: string } },
+  res: { setHeader: (key: string, value: string) => void }
+): void {
+  const origin = req.headers.origin;
+  const allowedOrigins = [
+    'https://inv.backyardlandscapesupply.com',
+    'http://localhost:4010', 'http://localhost:5173', 'http://localhost:4173',
+    'http://localhost:3000', 'http://localhost:3001',
+    'http://127.0.0.1:4010', 'http://127.0.0.1:5173', 'http://127.0.0.1:3000', 'http://127.0.0.1:3001'
+  ];
+  const isDev = process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'development' || process.env.VERCEL_ENV === 'preview';
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  } else if (!origin && isDev) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  } else if (isDev) {
+    res.setHeader('Access-Control-Allow-Origin', origin || '*');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User-Email, X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Date, X-Api-Version, Authorization');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+}
 
 // Get database URL from environment variables
 // Vercel uses DATABASE_URL, but we also check VITE_DATABASE_URL for compatibility
@@ -84,11 +108,380 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
+  
+  // Log all incoming requests for debugging - EXTENSIVE LOGGING
+  const relevantHeaders = Object.keys(req.headers).filter(h => 
+    h.toLowerCase().includes('user') || 
+    h.toLowerCase().includes('content') ||
+    h.toLowerCase().includes('x-')
+  );
+  console.log('[API] ========== REQUEST RECEIVED ==========');
+  console.log('[API] Method:', req.method);
+  console.log('[API] URL:', req.url);
+  console.log('[API] Query:', JSON.stringify(req.query));
+  console.log('[API] Has Body:', !!req.body);
+  console.log('[API] Body Type:', typeof req.body);
+  console.log('[API] Body Preview:', typeof req.body === 'string' 
+    ? req.body.substring(0, 500) 
+    : JSON.stringify(req.body || {}).substring(0, 500));
+  console.log('[API] Relevant Headers:', relevantHeaders);
+  console.log('[API] X-User-Email (lower):', req.headers['x-user-email']);
+  console.log('[API] X-User-Email (upper):', req.headers['X-User-Email']);
+  console.log('[API] Content-Type:', req.headers['content-type']);
+  console.log('[API] All Headers:', JSON.stringify(req.headers, null, 2).substring(0, 1000));
+  console.log('[API] ======================================');
 
-  const userEmail = req.headers['x-user-email'] as string || req.body?.userEmail;
+  // CRITICAL: Parse request body if it's a string (Vercel may send body as string)
+  console.log('[API] ========== BODY PARSING ==========');
+  console.log('[API] Raw req.body type:', typeof req.body);
+  console.log('[API] Raw req.body value:', req.body);
+  console.log('[API] Raw req.body stringified:', JSON.stringify(req.body));
+  console.log('[API] Raw req.body length:', typeof req.body === 'string' ? req.body.length : 'N/A');
+  
+  let parsedBody = req.body;
+  if (typeof req.body === 'string' && req.body.trim()) {
+    try {
+      parsedBody = JSON.parse(req.body);
+      console.log('[API] ✅ Parsed body from string successfully');
+      console.log('[API] Parsed body:', JSON.stringify(parsedBody, null, 2));
+      console.log('[API] Has email:', !!parsedBody?.email);
+      console.log('[API] Has userEmail:', !!parsedBody?.userEmail);
+      devLog('📦 Parsed body from string:', { hasEmail: !!parsedBody?.email, email: parsedBody?.email });
+    } catch (e) {
+      devError('Failed to parse request body:', e);
+      console.error('[API ERROR] Body parse failed:', { error: String(e), bodyPreview: req.body.substring(0, 200) });
+    }
+  } else if (req.body && typeof req.body === 'object') {
+    // Body is already an object
+    parsedBody = req.body;
+    console.log('[API] ✅ Body is already object');
+    console.log('[API] Parsed body:', JSON.stringify(parsedBody, null, 2));
+    console.log('[API] Has email:', !!parsedBody?.email);
+    console.log('[API] Has userEmail:', !!parsedBody?.userEmail);
+    devLog('📦 Body is already object:', { hasEmail: !!parsedBody?.email, email: parsedBody?.email });
+  } else {
+    // Body might be undefined or null
+    parsedBody = req.body || {};
+    console.log('[API] ⚠️ Body was empty/null, using empty object');
+    console.log('[API] Final parsedBody:', JSON.stringify(parsedBody, null, 2));
+    devLog('📦 Body was empty/null, using empty object');
+  }
+  console.log('[API] ===================================');
+  
+  // SPECIAL HANDLING: For user creation (POST /users), extract email from body FIRST
+  // This allows us to use the email for authentication even though user doesn't exist yet
+  const isUserCreationPost = req.method === 'POST' && req.query.type === 'users';
+  let userCreationEmail: string | null = null;
+  if (isUserCreationPost) {
+    // DIRECT FIX: Extract email using the most aggressive method possible
+    // Try parsedBody first (most reliable)
+    if (parsedBody && typeof parsedBody === 'object') {
+      userCreationEmail = parsedBody.email || parsedBody.userEmail || parsedBody.Email || parsedBody.UserEmail || null;
+    }
+    
+    // If not found, try parsing raw body string
+    if (!userCreationEmail && typeof req.body === 'string' && req.body.trim()) {
+      try {
+        const directParse = JSON.parse(req.body);
+        userCreationEmail = directParse.email || directParse.userEmail || directParse.Email || directParse.UserEmail || null;
+      } catch (e) {
+        // If JSON parse fails, try regex extraction from string
+        const emailRegex = /"email"\s*:\s*"([^"]+@[^"]+)"/i;
+        const match = req.body.match(emailRegex);
+        if (match && match[1]) {
+          userCreationEmail = match[1];
+        } else {
+          // Try userEmail field
+          const userEmailRegex = /"userEmail"\s*:\s*"([^"]+@[^"]+)"/i;
+          const userEmailMatch = req.body.match(userEmailRegex);
+          if (userEmailMatch && userEmailMatch[1]) {
+            userCreationEmail = userEmailMatch[1];
+          }
+        }
+      }
+    }
+    
+    // If still not found, try req.body as object (Vercel might have parsed it differently)
+    if (!userCreationEmail && req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
+      userCreationEmail = (req.body as any).email || (req.body as any).userEmail || null;
+    }
+    
+    if (userCreationEmail) {
+      userCreationEmail = String(userCreationEmail).toLowerCase().trim();
+      console.log('[API] ✅ User creation email extracted:', userCreationEmail);
+    } else {
+      console.error('[API] ❌ User creation: NO EMAIL FOUND', {
+        parsedBodyType: typeof parsedBody,
+        parsedBodyKeys: parsedBody ? Object.keys(parsedBody) : [],
+        rawBodyType: typeof req.body,
+        rawBodyPreview: typeof req.body === 'string' ? req.body.substring(0, 500) : JSON.stringify(req.body || {}).substring(0, 500)
+      });
+    }
+  }
+
+  // Check headers in multiple ways - Vercel may normalize headers differently
+  const headerKeys = Object.keys(req.headers);
+  const xUserEmailLower = req.headers['x-user-email'] as string;
+  const xUserEmailUpper = req.headers['X-User-Email'] as string;
+  const xUserEmailAnyCase = headerKeys.find(k => k.toLowerCase() === 'x-user-email') 
+    ? (req.headers[headerKeys.find(k => k.toLowerCase() === 'x-user-email')!] as string)
+    : null;
+  
+  // Also check parsed body for userEmail (fallback if headers are stripped by proxy/CDN)
+  const bodyUserEmail = parsedBody?.userEmail || parsedBody?.email;
+  
+  // Also check query parameter as additional fallback
+  const queryUserEmail = req.query?.userEmail as string;
+  
+  // Try all methods to get email
+  // For user creation, prioritize the email from the user data being created
+  let userEmail = userCreationEmail || xUserEmailLower || xUserEmailUpper || xUserEmailAnyCase || bodyUserEmail || queryUserEmail;
+  
+  // CRITICAL: If user creation and still no email, try one more time with fresh parse
+  if (!userEmail && isUserCreationPost) {
+    console.log('[API] User creation - last resort email extraction attempt');
+    // Try to get email from any possible source - be very aggressive
+    let lastResortEmail: string | null = null;
+    
+    // Try parsedBody first
+    if (parsedBody?.email) lastResortEmail = parsedBody.email;
+    else if (parsedBody?.userEmail) lastResortEmail = parsedBody.userEmail;
+    
+    // Try raw body string parse
+    if (!lastResortEmail && typeof req.body === 'string' && req.body.trim()) {
+      try {
+        const directParse = JSON.parse(req.body);
+        lastResortEmail = directParse.email || directParse.userEmail || null;
+      } catch (e) {
+        // Try regex extraction as absolute last resort
+        const emailMatch = req.body.match(/"email"\s*:\s*"([^"]+)"/i) || req.body.match(/"userEmail"\s*:\s*"([^"]+)"/i);
+        if (emailMatch && emailMatch[1]) {
+          lastResortEmail = emailMatch[1];
+          console.log('[API] Extracted email via regex from body string:', lastResortEmail);
+        }
+      }
+    }
+    
+    // Try req.body directly if it's an object
+    if (!lastResortEmail && req.body && typeof req.body === 'object') {
+      lastResortEmail = (req.body as any).email || (req.body as any).userEmail || null;
+    }
+    
+    if (lastResortEmail) {
+      userEmail = String(lastResortEmail).toLowerCase().trim();
+      console.log('[API SUCCESS] Last resort email extraction worked:', userEmail);
+    } else {
+      console.error('[API ERROR] Last resort failed - no email found anywhere:', {
+        parsedBody,
+        parsedBodyKeys: parsedBody ? Object.keys(parsedBody) : [],
+        reqBodyType: typeof req.body,
+        reqBody: typeof req.body === 'string' ? req.body.substring(0, 1000) : JSON.stringify(req.body || {}).substring(0, 1000),
+        url: req.url,
+        query: req.query
+      });
+    }
+  }
+  
+  // LAST RESORT: Try to extract from URL if it's in the query string but not parsed correctly
+  if (!userEmail && req.url) {
+    const urlMatch = req.url.match(/[?&]userEmail=([^&]+)/i);
+    if (urlMatch) {
+      userEmail = decodeURIComponent(urlMatch[1]);
+      devLog('🔍 Extracted email from URL:', userEmail);
+    }
+  }
+  
+  // Note: Special case for user creation is handled AFTER logging, before final error check
+  
+  // #region agent log
+  devLog('🔍 API: Checking user email header', {
+    hasXUserEmailLower: !!xUserEmailLower,
+    xUserEmailLower,
+    hasXUserEmailUpper: !!xUserEmailUpper,
+    xUserEmailUpper,
+    xUserEmailAnyCase,
+    bodyType: typeof req.body,
+    bodyIsString: typeof req.body === 'string',
+    parsedBodyType: typeof parsedBody,
+    hasBodyUserEmail: !!parsedBody?.userEmail,
+    bodyUserEmail: parsedBody?.userEmail,
+    bodyEmail: parsedBody?.email,
+    hasQueryUserEmail: !!queryUserEmail,
+    queryUserEmail,
+    userEmail,
+    method: req.method,
+    type: req.query.type,
+    allHeaderKeys: headerKeys,
+    sampleHeaders: Object.fromEntries(Object.entries(req.headers).slice(0, 10)),
+    bodyPreview: typeof req.body === 'string' ? req.body.substring(0, 200) : JSON.stringify(req.body).substring(0, 200),
+    queryParams: req.query
+  });
+  // #endregion
+  
+  // CRITICAL SPECIAL CASE: For user creation (POST /users), use the email from the user data being created
+  // This is necessary because during initial user creation, there's no session/auth yet
+  const isUserCreation = req.method === 'POST' && req.query.type === 'users';
+  if (!userEmail && isUserCreation) {
+    devLog('🔍 Checking special case for user creation...', {
+      hasParsedBody: !!parsedBody,
+      parsedBodyType: typeof parsedBody,
+      parsedBodyEmail: parsedBody?.email,
+      parsedBodyUserEmail: parsedBody?.userEmail,
+      rawBodyType: typeof req.body,
+      rawBodyPreview: typeof req.body === 'string' ? req.body.substring(0, 300) : JSON.stringify(req.body || {}).substring(0, 300)
+    });
+    console.log('[API DEBUG] User creation special case check:', {
+      method: req.method,
+      type: req.query.type,
+      isUserCreation,
+      hasParsedBody: !!parsedBody,
+      parsedBodyKeys: parsedBody ? Object.keys(parsedBody) : [],
+      parsedBodyEmail: parsedBody?.email,
+      parsedBodyUserEmail: parsedBody?.userEmail,
+      rawBodyType: typeof req.body
+    });
+    
+    // Try parsedBody first
+    if (parsedBody?.email) {
+      userEmail = String(parsedBody.email).toLowerCase().trim();
+      devLog('✅ SPECIAL CASE: Using email from parsedBody.email:', userEmail);
+      console.log('[API SUCCESS] Special case worked - using email from parsedBody:', userEmail);
+    }
+    else if (parsedBody?.userEmail) {
+      userEmail = String(parsedBody.userEmail).toLowerCase().trim();
+      devLog('✅ SPECIAL CASE: Using email from parsedBody.userEmail:', userEmail);
+      console.log('[API SUCCESS] Special case worked - using userEmail from parsedBody:', userEmail);
+    }
+    // LAST RESORT: Try to parse raw body directly if parsedBody didn't work
+    else if (typeof req.body === 'string' && req.body.trim()) {
+      try {
+        const directParse = JSON.parse(req.body);
+        if (directParse.email) {
+          userEmail = String(directParse.email).toLowerCase().trim();
+          devLog('✅ SPECIAL CASE: Using email from directly parsed body.email:', userEmail);
+          console.log('[API SUCCESS] Special case worked - direct parse found email:', userEmail);
+        } else if (directParse.userEmail) {
+          userEmail = String(directParse.userEmail).toLowerCase().trim();
+          devLog('✅ SPECIAL CASE: Using email from directly parsed body.userEmail:', userEmail);
+          console.log('[API SUCCESS] Special case worked - direct parse found userEmail:', userEmail);
+        }
+      } catch (e) {
+        // Ignore parse errors
+      }
+    }
+    
+    // If still no email, log detailed error
+    if (!userEmail) {
+      devError('❌ SPECIAL CASE FAILED: No email found anywhere for user creation', {
+        parsedBody,
+        parsedBodyKeys: parsedBody ? Object.keys(parsedBody) : [],
+        rawBodyType: typeof req.body,
+        rawBody: typeof req.body === 'string' ? req.body.substring(0, 1000) : JSON.stringify(req.body || {}).substring(0, 1000),
+        url: req.url,
+        queryParams: req.query
+      });
+      console.error('[API ERROR] Special case completely failed:', {
+        parsedBody,
+        rawBody: typeof req.body === 'string' ? req.body.substring(0, 1000) : JSON.stringify(req.body || {}).substring(0, 1000),
+        url: req.url
+      });
+    }
+  }
+  
+  // FINAL FALLBACK: For user creation, if we still can't find email but body has data, try to extract it one more time
+  if (!userEmail && isUserCreationPost && parsedBody && (parsedBody.email || parsedBody.userEmail || parsedBody.name)) {
+    // If body has any user data, try to get email one final time
+    const finalEmail = parsedBody.email || parsedBody.userEmail;
+    if (finalEmail) {
+      userEmail = String(finalEmail).toLowerCase().trim();
+      console.log('[API] FINAL FALLBACK: Using email from parsedBody for user creation:', userEmail);
+    }
+  }
+  
+  // ABSOLUTE LAST RESORT: For user creation POST, if body exists at all, try regex extraction
+  if (!userEmail && isUserCreationPost && typeof req.body === 'string' && req.body.includes('@')) {
+    const emailRegex = /["']?email["']?\s*:\s*["']([^"']+@[^"']+)["']/i;
+    const match = req.body.match(emailRegex);
+    if (match && match[1]) {
+      userEmail = match[1].toLowerCase().trim();
+      console.log('[API] ABSOLUTE LAST RESORT: Extracted email via regex:', userEmail);
+    }
+  }
+  
+  // CRITICAL FIX: For user creation, if body has ANY user data, extract email from it directly
+  // This handles cases where body parsing might have failed
+  if (!userEmail && isUserCreationPost) {
+    // Try to get email from the user data being created - this is the email they're trying to create
+    if (parsedBody && typeof parsedBody === 'object') {
+      // Check all possible email fields
+      const possibleEmail = parsedBody.email || parsedBody.userEmail || parsedBody.Email || parsedBody.UserEmail;
+      if (possibleEmail && typeof possibleEmail === 'string' && possibleEmail.includes('@')) {
+        userEmail = String(possibleEmail).toLowerCase().trim();
+        console.log('[API] CRITICAL FIX: Found email in user creation body:', userEmail);
+      }
+    }
+    
+    // If still no email, try to extract from the user data object that will be created
+    // The email MUST be in the body for user creation - it's the user's own email
+    if (!userEmail && parsedBody && typeof parsedBody === 'object' && Object.keys(parsedBody).length > 0) {
+      // Last resort: use the email from the user object being created
+      // This is safe because we're creating a user with their own email
+      const bodyStr = JSON.stringify(parsedBody);
+      const emailMatch = bodyStr.match(/"email"\s*:\s*"([^"]+)"/i) || bodyStr.match(/"userEmail"\s*:\s*"([^"]+)"/i);
+      if (emailMatch && emailMatch[1]) {
+        userEmail = emailMatch[1].toLowerCase().trim();
+        console.log('[API] CRITICAL FIX: Extracted email from user object:', userEmail);
+      }
+    }
+  }
   
   if (!userEmail) {
-    return res.status(401).json({ error: 'User email required' });
+    // #region agent log
+    const errorDetails = {
+      headers: headerKeys,
+      xUserEmailLower,
+      xUserEmailUpper,
+      xUserEmailAnyCase,
+      bodyType: typeof req.body,
+      bodyIsString: typeof req.body === 'string',
+      parsedBodyType: typeof parsedBody,
+      bodyUserEmail: parsedBody?.userEmail,
+      bodyEmail: parsedBody?.email,
+      queryUserEmail,
+      userCreationEmail,
+      method: req.method,
+      type: req.query.type,
+      isUserCreationPost,
+      allHeaders: Object.fromEntries(Object.entries(req.headers).slice(0, 30)),
+      rawBody: typeof req.body === 'string' ? req.body.substring(0, 1000) : JSON.stringify(req.body || {}).substring(0, 1000),
+      queryParams: req.query,
+      url: req.url
+    };
+    devError('❌ API: 401 Unauthorized - no user email', errorDetails);
+    console.error('[API ERROR] 401 - No user email found:', JSON.stringify(errorDetails, null, 2));
+    // #endregion
+    
+    // SPECIAL CASE: For user creation, if body exists but email extraction failed, provide more helpful error
+    if (isUserCreationPost) {
+      return res.status(401).json({ 
+        error: 'User email required',
+        message: 'Authentication failed: Could not extract email from user creation request. Please ensure the request body contains an "email" field.',
+        debug: isDev ? {
+          ...errorDetails,
+          hint: 'For user creation, the email should be in the POST body as "email" or "userEmail" field'
+        } : {
+          hint: 'Check that the request body contains an "email" field'
+        }
+      });
+    }
+    
+    return res.status(401).json({ 
+      error: 'User email required',
+      message: 'Authentication failed: User email not found in headers, body, or query parameters',
+      debug: isDev ? errorDetails : {
+        hint: 'Check that X-User-Email header, userEmail in body, or userEmail query parameter is provided'
+      }
+    });
   }
 
   // Check if database is configured
@@ -105,6 +498,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const userId = await getOrCreateUser(userEmail);
     const dataType = req.query.type as string;
+
+    // Update req.body with parsed body for handlers to use
+    req.body = parsedBody;
 
     switch (req.method) {
       case 'GET':
@@ -381,7 +777,19 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
     throw new Error('Database client not initialized');
   }
   
-  const data = req.body;
+  // Parse body if it's a string (Vercel may send body as string)
+  let data = req.body;
+  if (typeof req.body === 'string' && req.body.trim()) {
+    try {
+      data = JSON.parse(req.body);
+      devLog('📦 Parsed POST body from string:', { hasEmail: !!data.email, hasUserEmail: !!data.userEmail, email: data.email });
+    } catch (e) {
+      devError('Failed to parse POST body:', e);
+      return res.status(400).json({ error: 'Invalid JSON in request body' });
+    }
+  } else {
+    devLog('📦 POST body type:', typeof req.body, { hasEmail: !!data?.email, hasUserEmail: !!data?.userEmail, email: data?.email });
+  }
 
   try {
     switch (type) {

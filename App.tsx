@@ -15,7 +15,7 @@ import Settings from './components/Settings';
 import Notifications from './components/Notifications';
 import UserProfile from './components/UserProfile';
 import AppTour from './components/AppTour';
-import { getSession, clearSession, refreshSession } from './utils/storage';
+import { getSession, clearSession, refreshSession, getCurrentUser } from './utils/storage';
 import { getWooCommerceSettings } from './utils/settingsHelpers';
 import { logDemoInfo } from './utils/resetDemo';
 import { devLog, devWarn, devError } from './utils/logger';
@@ -330,11 +330,57 @@ function AppContent() {
       // Use normalized email (lowercase) for all operations
       const normalizedEmail = trimmedEmail; // Always use normalized (lowercase) email
       
-      // Set session for the user
-      import('./utils/storage').then(({ setSession }) => {
-        const token = btoa(normalizedEmail + ':' + Date.now()); // Simple demo token
-        setSession(token, keepSignedIn); // Save session to localStorage
+      // Set session for the user - WAIT for it to complete before making API calls
+      // #region agent log
+      console.log('[DEBUG] Setting session token', { email: normalizedEmail });
+      fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'App.tsx:334',message:'Setting session token',data:{email:normalizedEmail,keepSignedIn},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(e=>console.error('Debug log failed:',e));
+      // #endregion
+      const { setSession, setCurrentUser: setCurrentUserStorage } = await import('./utils/storage');
+      const token = btoa(normalizedEmail + ':' + Date.now()); // Simple demo token
+      setSession(token, keepSignedIn); // Save session to localStorage
+      // #region agent log
+      console.log('[DEBUG] Session token saved', { email: normalizedEmail, tokenLength: token.length });
+      fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'App.tsx:339',message:'Session token saved',data:{email:normalizedEmail,tokenLength:token.length},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(e=>console.error('Debug log failed:',e));
+      // #endregion
+      // Also set currentUser immediately so getUserEmail() can find it
+      const tempUser = {
+        id: 'temp',
+        name: normalizedEmail.split('@')[0],
+        email: normalizedEmail,
+        role: isAdminLogin ? 'Administrator' : 'user'
+      };
+      setCurrentUserStorage(tempUser);
+      // #region agent log
+      console.log('[DEBUG] CurrentUser set temporarily', { email: normalizedEmail });
+      fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'App.tsx:350',message:'CurrentUser set temporarily',data:{email:normalizedEmail},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'B'})}).catch(e=>console.error('Debug log failed:',e));
+      // #endregion
+      
+      // CRITICAL: Verify email is actually in localStorage before proceeding
+      const verifyEmail = getCurrentUser()?.email || localStorage.getItem('currentUser') ? JSON.parse(localStorage.getItem('currentUser') || '{}')?.email : null;
+      console.log('[DEBUG] Email verification before API call', {
+        normalizedEmail,
+        verifyEmail,
+        match: verifyEmail === normalizedEmail,
+        currentUser: getCurrentUser(),
+        authToken: localStorage.getItem('authToken'),
+        allStorage: {
+          currentUser: localStorage.getItem('currentUser'),
+          authToken: localStorage.getItem('authToken'),
+          session_token: localStorage.getItem('session_token')
+        }
       });
+      
+      if (!verifyEmail || verifyEmail !== normalizedEmail) {
+        console.error('[DEBUG] CRITICAL: Email not properly set in localStorage!', {
+          expected: normalizedEmail,
+          found: verifyEmail,
+          currentUser: getCurrentUser()
+        });
+        // Force set it again
+        setCurrentUserStorage(tempUser);
+        // Wait a tick to ensure it's saved
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
       
       // IMPORTANT: Always check database first, then create if needed
       // The users array might not be loaded yet, so we need to ensure user exists in DB
@@ -370,6 +416,14 @@ function AppContent() {
           if (dbAvailable) {
             // CRITICAL: Always create user in database - this will check for existing user or create new
             devLog('📝 Ensuring user exists in database:', normalizedEmail);
+            // #region agent log
+            console.log('[DEBUG] About to call addUser', { 
+              normalizedEmail, 
+              newUser,
+              currentUser: getCurrentUser(),
+              authToken: localStorage.getItem('authToken')
+            });
+            // #endregion
             try {
               const createdUser = await addUser(newUser);
               

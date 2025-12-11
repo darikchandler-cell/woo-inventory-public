@@ -8,7 +8,31 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { authenticateRequest, checkRateLimit, getRateLimitId } from './auth';
-import { setCorsHeaders } from './utils/env.js';
+
+// Inline CORS headers function to avoid module resolution issues
+function setCorsHeaders(
+  req: { headers: { origin?: string } },
+  res: { setHeader: (key: string, value: string) => void }
+): void {
+  const origin = req.headers.origin;
+  const allowedOrigins = [
+    'https://inv.backyardlandscapesupply.com',
+    'http://localhost:4010', 'http://localhost:5173', 'http://localhost:4173',
+    'http://localhost:3000', 'http://localhost:3001',
+    'http://127.0.0.1:4010', 'http://127.0.0.1:5173', 'http://127.0.0.1:3000', 'http://127.0.0.1:3001'
+  ];
+  const isDev = process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'development' || process.env.VERCEL_ENV === 'preview';
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  } else if (!origin && isDev) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  } else if (isDev) {
+    res.setHeader('Access-Control-Allow-Origin', origin || '*');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User-Email, X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Date, X-Api-Version, Authorization');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+}
 
 // Validation schemas
 const EmailConfigSchema = z.object({

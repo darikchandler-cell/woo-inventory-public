@@ -9,7 +9,41 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
-import { setCorsHeaders } from './utils/env.js';
+
+// Inline CORS headers function to avoid module resolution issues
+function setCorsHeaders(
+  req: { headers: { origin?: string } },
+  res: { setHeader: (key: string, value: string) => void }
+): void {
+  const origin = req.headers.origin;
+  const allowedOrigins = [
+    'https://inv.backyardlandscapesupply.com',
+    'http://localhost:4010',
+    'http://localhost:5173',
+    'http://localhost:4173',
+    'http://localhost:3000',
+    'http://localhost:3001',
+    'http://127.0.0.1:4010',
+    'http://127.0.0.1:5173',
+    'http://127.0.0.1:3000',
+    'http://127.0.0.1:3001'
+  ];
+  const isDev = process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'development' || process.env.VERCEL_ENV === 'preview';
+  
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  } else if (!origin) {
+    if (isDev) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
+  } else if (isDev) {
+    res.setHeader('Access-Control-Allow-Origin', origin || '*');
+  }
+  
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User-Email, X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Date, X-Api-Version, Authorization');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+}
 
 // Get database URL from environment variables
 // Trim any whitespace/newlines that might cause connection issues
@@ -132,9 +166,6 @@ async function checkDatabase(): Promise<{ status: string; message: string; detai
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // #region agent log
-  fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'api/health.ts:handler',message:'Health endpoint hit',data:{method:req.method,url:req.url,origin:req.headers.origin,port:process.env.PORT},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,B'})}).catch(()=>{});
-  // #endregion
   // Wrap entire handler in try-catch to prevent FUNCTION_INVOCATION_FAILED
   try {
     // Set CORS headers dynamically based on origin

@@ -1,13 +1,11 @@
 {
   "version": 2,
-  "framework": "vite",
   "installCommand": "npm install",
   "buildCommand": "npm run build",
-  "devCommand": "npm run dev -- --port $PORT",
   "outputDirectory": "dist",
   "functions": {
     "api/**/*.ts": {
-      "includeFiles": "{api/utils,utils}/**"
+      "includeFiles": "api/utils/**"
     }
   },
   "rewrites": [

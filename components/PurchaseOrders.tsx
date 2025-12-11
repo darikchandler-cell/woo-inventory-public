@@ -441,6 +441,7 @@ export default function PurchaseOrders() {
       <div className="page-header">
         <div>
           <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }}>
+            <ClipboardIcon size={24} color="#3b82f6" />
             Purchase Orders
             <button
               className="mobile-search-icon-btn"
@@ -614,7 +615,7 @@ export default function PurchaseOrders() {
                   <span className={
                     po.status === 'Delivered' ? 'badge badge-success' :
                     po.status === 'Confirmed' ? 'badge badge-info' :
-                    po.status === 'Cancelled' ? 'badge badge-error' :
+                    po.status === 'Cancelled' ? 'badge badge-danger' :
                     'badge badge-warning'
                   }>
                     {po.status}
@@ -702,7 +703,7 @@ export default function PurchaseOrders() {
               <span className={
                 po.status === 'Delivered' ? 'badge badge-success' :
                 po.status === 'Confirmed' ? 'badge badge-info' :
-                po.status === 'Cancelled' ? 'badge badge-error' :
+                po.status === 'Cancelled' ? 'badge badge-danger' :
                 'badge badge-warning'
               } style={{ fontSize: '10px', padding: '2px 6px' }}>
                 {po.status}

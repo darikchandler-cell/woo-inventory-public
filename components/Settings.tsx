@@ -478,7 +478,10 @@ export default function Settings() {
   return (
     <div className="page-container">
       <div className="page-header">
-        <h1>Settings</h1>
+        <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <SettingsIcon size={24} color="#3b82f6" />
+          Settings
+        </h1>
         <p>Manage your application settings and configurations</p>
       </div>
 

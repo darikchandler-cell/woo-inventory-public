@@ -134,6 +134,7 @@ export default function Vendors() {
       <div className="page-header">
         <div>
           <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }}>
+            <VendorIcon size={24} color="#3b82f6" />
             Vendors
             <button
               className="mobile-search-icon-btn"

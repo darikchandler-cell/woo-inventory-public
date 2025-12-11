@@ -86,28 +86,26 @@ export default function Notifications({ onNavigate }: NotificationPageProps) {
   const unreadCount = notifications.filter(n => !n.read).length;
 
   return (
-    <div className="notifications-page">
+    <div className="page-container">
       <div className="page-header">
-        <div className="page-header-content">
-          <div>
-            <h1 className="page-title">
-              <BellIcon size={28} color="#3b82f6" />
-              Notifications
-            </h1>
-            <p className="page-subtitle">
-              {unreadCount > 0 ? `${unreadCount} unread notification${unreadCount > 1 ? 's' : ''}` : 'All caught up!'}
-            </p>
-          </div>
-          <div className="page-actions">
-            <button className="btn btn-secondary" onClick={handleMarkAllAsRead}>
-              <CheckIcon size={18} />
-              <span className="btn-text">Mark all read</span>
-            </button>
-            <button className="btn btn-danger" onClick={handleClearAll}>
-              <TrashIcon size={18} />
-              <span className="btn-text">Clear all</span>
-            </button>
-          </div>
+        <div>
+          <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <BellIcon size={24} color="#3b82f6" />
+            Notifications
+          </h1>
+          <p>
+            {unreadCount > 0 ? `${unreadCount} unread notification${unreadCount > 1 ? 's' : ''}` : 'All caught up!'}
+          </p>
+        </div>
+        <div className="page-actions">
+          <button className="btn btn-secondary" onClick={handleMarkAllAsRead}>
+            <CheckIcon size={16} />
+            <span className="btn-text">Mark all read</span>
+          </button>
+          <button className="btn btn-secondary" onClick={handleClearAll} style={{ color: '#ef4444', borderColor: 'rgba(239, 68, 68, 0.3)' }}>
+            <TrashIcon size={16} />
+            <span className="btn-text">Clear all</span>
+          </button>
         </div>
       </div>
 
@@ -140,7 +138,7 @@ export default function Notifications({ onNavigate }: NotificationPageProps) {
       </div>
 
       {/* Notifications List */}
-      <div className="notifications-list-page">
+      <div className="notifications-list" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {filteredNotifications.length === 0 ? (
           <div className="empty-state">
             <BellIcon size={48} color="#475569" />

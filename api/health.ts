@@ -9,7 +9,7 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
-import { setCorsHeaders } from '../utils/env';
+import { setCorsHeaders } from './utils/env.js';
 
 // Get database URL from environment variables
 // Trim any whitespace/newlines that might cause connection issues
@@ -132,6 +132,9 @@ async function checkDatabase(): Promise<{ status: string; message: string; detai
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  // #region agent log
+  fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'api/health.ts:handler',message:'Health endpoint hit',data:{method:req.method,url:req.url,origin:req.headers.origin,port:process.env.PORT},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,B'})}).catch(()=>{});
+  // #endregion
   // Wrap entire handler in try-catch to prevent FUNCTION_INVOCATION_FAILED
   try {
     // Set CORS headers dynamically based on origin

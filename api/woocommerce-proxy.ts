@@ -9,7 +9,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import axios from 'axios';
 import { z } from 'zod';
 import { authenticateRequest, checkRateLimit, getRateLimitId } from './auth';
-import { setCorsHeaders } from '../utils/env';
+import { setCorsHeaders } from './utils/env.js';
 
 // Request validation schema
 const WooCommerceProxySchema = z.object({

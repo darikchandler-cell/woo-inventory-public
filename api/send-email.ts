@@ -8,7 +8,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { authenticateRequest, checkRateLimit, getRateLimitId } from './auth';
-import { setCorsHeaders } from '../utils/env';
+import { setCorsHeaders } from './utils/env.js';
 
 // Validation schemas
 const EmailConfigSchema = z.object({

@@ -722,6 +722,7 @@ export default function Products() {
       <div className="page-header">
         <div>
           <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }}>
+            <ProductIcon size={24} color="#3b82f6" />
             Products
             <button
               className="mobile-search-icon-btn"

@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useData } from './DataContext';
 import { formatCurrency } from '../utils/formatting';
+import { DashboardIcon } from './Icons';
 
 interface DashboardProps {
   onNavigate?: (page: string) => void;
@@ -56,7 +57,10 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     <div className="page-container">
       <div className="page-header">
         <div>
-          <h1>Dashboard</h1>
+          <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <DashboardIcon size={24} color="#3b82f6" />
+            Dashboard
+          </h1>
           <p>Overview of your inventory and purchase orders</p>
         </div>
         
@@ -120,51 +124,96 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           </div>
           <div className="card-body">
             {metrics.outOfStock.length === 0 && metrics.lowStock.length === 0 ? (
-              <p style={{ textAlign: 'center', color: '#94a3b8', padding: '24px 0' }}>
-                All items are well stocked
-              </p>
-            ) : (
-              <div className="table-container">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Product</th>
-                      <th>Stock</th>
-                      <th>Reorder</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...metrics.outOfStock, ...metrics.lowStock].slice(0, 5).map((product) => {
-                      const qty = getQty(product);
-                      const isOut = qty === 0;
-                      const reorderPoint = product.reorderLevel ?? product.lowStockThreshold ?? 0;
-                      
-                      return (
-                        <tr key={product.id}>
-                          <td>
-                            <strong>{product.name}</strong>
-                            <br />
-                            <small style={{ color: '#64748b' }}>{product.sku}</small>
-                          </td>
-                          <td style={{ color: isOut ? '#ef4444' : '#f59e0b', fontWeight: 600 }}>
-                            {qty}
-                          </td>
-                          <td>{reorderPoint || '-'}</td>
-                          <td>
-                            <button
-                              className="btn btn-sm btn-secondary"
-                              onClick={() => onNavigate?.('purchase-orders')}
-                            >
-                              Order
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+              <div className="empty-state" style={{ padding: '40px 20px' }}>
+                <p style={{ color: '#94a3b8', margin: 0 }}>All items are well stocked</p>
               </div>
+            ) : (
+              <>
+                {/* Desktop Table View */}
+                <div className="table-container">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Product</th>
+                        <th>Stock</th>
+                        <th>Reorder</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...metrics.outOfStock, ...metrics.lowStock].slice(0, 5).map((product) => {
+                        const qty = getQty(product);
+                        const isOut = qty === 0;
+                        const reorderPoint = product.reorderLevel ?? product.lowStockThreshold ?? 0;
+                        
+                        return (
+                          <tr key={product.id}>
+                            <td>
+                              <strong>{product.name}</strong>
+                              <br />
+                              <small style={{ color: '#64748b' }}>{product.sku}</small>
+                            </td>
+                            <td style={{ color: isOut ? '#ef4444' : '#f59e0b', fontWeight: 600 }}>
+                              {qty}
+                            </td>
+                            <td>{reorderPoint || '-'}</td>
+                            <td>
+                              <button
+                                className="btn btn-sm btn-secondary"
+                                onClick={() => onNavigate?.('purchase-orders')}
+                              >
+                                Order
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                
+                {/* Mobile Card View */}
+                <div className="mobile-card-view">
+                  {[...metrics.outOfStock, ...metrics.lowStock].slice(0, 5).map((product) => {
+                    const qty = getQty(product);
+                    const isOut = qty === 0;
+                    const reorderPoint = product.reorderLevel ?? product.lowStockThreshold ?? 0;
+                    
+                    return (
+                      <div key={product.id} className="mobile-card">
+                        <div className="mobile-card-header">
+                          <div style={{ flex: 1 }}>
+                            <div className="mobile-card-title">{product.name}</div>
+                            <div className="mobile-card-subtitle">SKU: {product.sku}</div>
+                          </div>
+                          <span className={`badge ${isOut ? 'badge-danger' : 'badge-warning'}`}>
+                            {isOut ? 'Out of Stock' : 'Low Stock'}
+                          </span>
+                        </div>
+                        <div className="mobile-card-body">
+                          <div className="mobile-card-row">
+                            <span className="mobile-card-label">Current Stock</span>
+                            <span className="mobile-card-value" style={{ color: isOut ? '#ef4444' : '#f59e0b', fontWeight: 600 }}>{qty}</span>
+                          </div>
+                          <div className="mobile-card-row">
+                            <span className="mobile-card-label">Reorder Level</span>
+                            <span className="mobile-card-value">{reorderPoint || '-'}</span>
+                          </div>
+                        </div>
+                        <div className="mobile-card-actions">
+                          <button
+                            className="btn btn-secondary"
+                            onClick={() => onNavigate?.('purchase-orders')}
+                            style={{ fontSize: '12px', padding: '8px 12px' }}
+                          >
+                            Create Order
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
             <div style={{ marginTop: '16px', textAlign: 'right' }}>
               <button className="btn btn-link" onClick={() => onNavigate?.('products')}>
@@ -182,43 +231,76 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           </div>
           <div className="card-body">
             {metrics.activePOs.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '24px 0' }}>
+              <div className="empty-state" style={{ padding: '40px 20px' }}>
                 <p style={{ color: '#94a3b8', marginBottom: '16px' }}>No active orders</p>
                 <button className="btn btn-primary" onClick={() => onNavigate?.('purchase-orders')}>
                   Create Purchase Order
                 </button>
               </div>
             ) : (
-              <div className="table-container">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>PO #</th>
-                      <th>Vendor</th>
-                      <th>Status</th>
-                      <th>Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {metrics.activePOs.slice(0, 5).map((po) => (
-                      <tr 
-                        key={po.id}
-                        onClick={() => onNavigate?.('purchase-orders')}
-                        style={{ cursor: 'pointer' }}
-                      >
-                        <td><code>{po.poNumber}</code></td>
-                        <td>{po.vendor}</td>
-                        <td>
-                          <span className={`status-badge status-${po.status.toLowerCase()}`}>
-                            {po.status}
-                          </span>
-                        </td>
-                        <td>{formatCurrency(po.total)}</td>
+              <>
+                {/* Desktop Table View */}
+                <div className="table-container">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>PO #</th>
+                        <th>Vendor</th>
+                        <th>Status</th>
+                        <th>Total</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {metrics.activePOs.slice(0, 5).map((po) => (
+                        <tr 
+                          key={po.id}
+                          onClick={() => onNavigate?.('purchase-orders')}
+                          style={{ cursor: 'pointer' }}
+                        >
+                          <td><code>{po.poNumber}</code></td>
+                          <td>{po.vendor}</td>
+                          <td>
+                            <span className={`badge ${po.status === 'Delivered' ? 'badge-success' : po.status === 'Cancelled' ? 'badge-danger' : 'badge-info'}`}>
+                              {po.status}
+                            </span>
+                          </td>
+                          <td>{formatCurrency(po.total)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                
+                {/* Mobile Card View */}
+                <div className="mobile-card-view">
+                  {metrics.activePOs.slice(0, 5).map((po) => (
+                    <div 
+                      key={po.id} 
+                      className="mobile-card"
+                      onClick={() => onNavigate?.('purchase-orders')}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <div className="mobile-card-header">
+                        <div style={{ flex: 1 }}>
+                          <div className="mobile-card-title">
+                            <code style={{ fontSize: '12px', padding: '2px 6px', background: 'rgba(59, 130, 246, 0.1)', borderRadius: '4px', color: '#60a5fa' }}>{po.poNumber}</code>
+                          </div>
+                          <div className="mobile-card-subtitle">{po.vendor}</div>
+                        </div>
+                        <span className={`badge ${po.status === 'Delivered' ? 'badge-success' : po.status === 'Cancelled' ? 'badge-danger' : 'badge-info'}`}>
+                          {po.status}
+                        </span>
+                      </div>
+                      <div className="mobile-card-body">
+                        <div className="mobile-card-row">
+                          <span className="mobile-card-label">Total</span>
+                          <span className="mobile-card-value" style={{ color: '#10b981', fontWeight: 600 }}>{formatCurrency(po.total)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
             <div style={{ marginTop: '16px', textAlign: 'right' }}>
               <button className="btn btn-link" onClick={() => onNavigate?.('purchase-orders')}>

@@ -6,7 +6,7 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import axios from 'axios';
-import { setCorsHeaders } from '../utils/env';
+import { setCorsHeaders } from './utils/env.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Set CORS headers dynamically based on origin

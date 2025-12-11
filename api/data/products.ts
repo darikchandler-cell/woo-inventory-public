@@ -5,7 +5,7 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
-import { setCorsHeaders } from '../../utils/env';
+import { setCorsHeaders } from '../utils/env.js';
 
 // Get database URL from environment variables (consistent with other API files)
 // Trim any whitespace/newlines that might cause connection issues

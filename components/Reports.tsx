@@ -270,7 +270,10 @@ export default function Reports() {
   return (
     <div className="page-container">
       <div className="page-header">
-        <h1>Reports</h1>
+        <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <ChartIcon size={24} color="#3b82f6" />
+          Reports
+        </h1>
         <p>Analyze your inventory and sales performance</p>
       </div>
 
@@ -433,6 +436,7 @@ export default function Reports() {
               <span style={{ whiteSpace: 'nowrap' }}>Top 10 Fast-Moving SKUs</span>
             </h3>
           </div>
+          {/* Desktop Table View */}
           <div className="table-container" style={{ border: 'none', borderRadius: 0 }}>
             <table className="data-table">
               <thead>
@@ -471,6 +475,55 @@ export default function Reports() {
                 ))}
               </tbody>
             </table>
+          </div>
+          {/* Mobile Card View */}
+          <div className="mobile-card-view">
+            {fastMovingSKUs.length === 0 ? (
+              <div style={{ padding: '40px 20px', textAlign: 'center', color: '#94a3b8' }}>
+                <RocketIcon size={48} color="#64748b" style={{ marginBottom: '12px', opacity: 0.5 }} />
+                <p>No sales data found for this period</p>
+              </div>
+            ) : (
+              fastMovingSKUs.map((item, index) => (
+                <div key={index} className="mobile-card">
+                  <div className="mobile-card-header">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
+                      <div style={{
+                        width: '28px',
+                        height: '28px',
+                        borderRadius: '6px',
+                        background: index < 3 ? '#3b82f6' : 'rgba(59, 130, 246, 0.1)',
+                        color: index < 3 ? 'white' : '#3b82f6',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '13px',
+                        fontWeight: 700,
+                        flexShrink: 0
+                      }}>
+                        #{index + 1}
+                      </div>
+                      <div>
+                        <div className="mobile-card-title">{item.name}</div>
+                        <div className="mobile-card-subtitle">
+                          SKU: <code style={{ fontSize: '11px', padding: '1px 4px', background: 'rgba(59, 130, 246, 0.1)', borderRadius: '3px', color: '#60a5fa' }}>{item.sku}</code>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mobile-card-body">
+                    <div className="mobile-card-row">
+                      <span className="mobile-card-label">Units Sold</span>
+                      <span className="mobile-card-value" style={{ fontWeight: 600 }}>{item.sold}</span>
+                    </div>
+                    <div className="mobile-card-row">
+                      <span className="mobile-card-label">Revenue</span>
+                      <span className="mobile-card-value" style={{ color: '#10b981', fontWeight: 600 }}>${item.revenue}</span>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
@@ -578,6 +631,7 @@ export default function Reports() {
               <span style={{ whiteSpace: 'nowrap' }}>Stock Turnover Analysis</span>
             </h3>
           </div>
+          {/* Desktop Table View */}
           <div className="table-container" style={{ border: 'none', borderRadius: 0 }}>
             <table className="data-table">
               <thead>
@@ -601,6 +655,48 @@ export default function Reports() {
                 ))}
               </tbody>
             </table>
+          </div>
+          {/* Mobile Card View */}
+          <div className="mobile-card-view">
+            {stockTurnover.length === 0 ? (
+              <div style={{ padding: '40px 20px', textAlign: 'center', color: '#94a3b8' }}>
+                <RefreshIcon size={48} color="#64748b" style={{ marginBottom: '12px', opacity: 0.5 }} />
+                <p>No turnover data available</p>
+              </div>
+            ) : (
+              stockTurnover.map((item, index) => (
+                <div key={index} className="mobile-card">
+                  <div className="mobile-card-header">
+                    <div style={{ flex: 1 }}>
+                      <div className="mobile-card-title">{item.name}</div>
+                      <div className="mobile-card-subtitle">
+                        SKU: <code style={{ fontSize: '11px', padding: '1px 4px', background: 'rgba(59, 130, 246, 0.1)', borderRadius: '3px', color: '#60a5fa' }}>{item.sku}</code>
+                      </div>
+                    </div>
+                    <span style={{
+                      background: 'rgba(59, 130, 246, 0.15)',
+                      color: '#3b82f6',
+                      padding: '4px 8px',
+                      borderRadius: '6px',
+                      fontSize: '13px',
+                      fontWeight: 600
+                    }}>
+                      {item.turnover}x
+                    </span>
+                  </div>
+                  <div className="mobile-card-body">
+                    <div className="mobile-card-row">
+                      <span className="mobile-card-label">On Hand</span>
+                      <span className="mobile-card-value" style={{ fontWeight: 500 }}>{item.onHand} units</span>
+                    </div>
+                    <div className="mobile-card-row">
+                      <span className="mobile-card-label">Days on Hand</span>
+                      <span className="mobile-card-value">{item.daysOnHand} days</span>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}

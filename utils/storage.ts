@@ -9,6 +9,7 @@ export const STORAGE_KEYS = {
   WAREHOUSES: 'inventory_warehouses',
   USERS: 'inventory_users',
   SETTINGS: 'inventory_settings',
+  EMAIL_SETTINGS: 'inventory_email_settings',
   ADJUSTMENTS: 'inventory_adjustments',
   DELETED_PRODUCTS: 'inventory_deleted_products',
   HISTORICAL_DATA: 'historicalInventoryData',

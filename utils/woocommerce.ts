@@ -26,12 +26,28 @@ function getUserEmail(): string {
       }
     }
     // Try session token fallback (authToken or legacy session_token)
-    const sessionToken = getFromStorage<string | null>(STORAGE_KEYS.AUTH_TOKEN, null) ||
-      localStorage.getItem('authToken') ||
-      localStorage.getItem('session_token');
-    if (sessionToken) {
+    const rawAuthToken = localStorage.getItem('authToken');
+    let sessionToken = getFromStorage<string | null>(STORAGE_KEYS.AUTH_TOKEN, null) || rawAuthToken;
+    if (rawAuthToken && rawAuthToken.trim().startsWith('"')) {
       try {
-        const decoded = atob(sessionToken);
+        sessionToken = JSON.parse(rawAuthToken);
+      } catch {
+        // Ignore parse errors
+      }
+    }
+    const rawSessionTokenOld = localStorage.getItem('session_token');
+    let sessionTokenOld = rawSessionTokenOld;
+    if (rawSessionTokenOld && rawSessionTokenOld.trim().startsWith('"')) {
+      try {
+        sessionTokenOld = JSON.parse(rawSessionTokenOld);
+      } catch {
+        // Ignore parse errors
+      }
+    }
+    const session = sessionToken || sessionTokenOld;
+    if (session) {
+      try {
+        const decoded = atob(session);
         const email = decoded.split(':')[0]?.trim();
         if (email) {
           return email;
@@ -165,6 +181,25 @@ export interface WooCommerceConfig {
   consumerSecret: string;
 }
 
+export interface WooCommerceProductTerm {
+  id?: number;
+  name?: string;
+  slug?: string;
+}
+
+export interface WooCommerceProductAttribute {
+  id?: number;
+  name?: string;
+  slug?: string;
+  options?: Array<string | number> | string;
+}
+
+export interface WooCommerceProductMetaData {
+  id?: number;
+  key?: string;
+  value?: any;
+}
+
 export interface WooCommerceProduct {
   id: number;
   name: string;
@@ -177,6 +212,11 @@ export interface WooCommerceProduct {
   manage_stock: boolean;
   categories: Array<{ id: number; name: string; slug: string }>;
   images: Array<{ src: string }>;
+  attributes?: WooCommerceProductAttribute[];
+  meta_data?: WooCommerceProductMetaData[];
+  brands?: WooCommerceProductTerm[] | string[];
+  brand?: WooCommerceProductTerm | string;
+  tags?: WooCommerceProductTerm[];
 }
 
 export interface WooCommerceOrder {
@@ -197,6 +237,174 @@ export interface WooCommerceOrder {
     last_name: string;
     email: string;
   };
+}
+
+function normalizeString(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  const trimmed = String(value).trim();
+  return trimmed ? trimmed : null;
+}
+
+function normalizeNameList(values: Array<string | number>): string | null {
+  const names = values
+    .map(value => normalizeString(value))
+    .filter((value): value is string => Boolean(value));
+  if (names.length === 0) return null;
+  return Array.from(new Set(names)).join(', ');
+}
+
+function extractNamesFromTermList(value: unknown): string | null {
+  if (Array.isArray(value)) {
+    const names = value
+      .map(item => {
+        if (typeof item === 'string' || typeof item === 'number') {
+          return normalizeString(item);
+        }
+        if (item && typeof item === 'object') {
+          return normalizeString((item as WooCommerceProductTerm).name || (item as WooCommerceProductTerm).slug);
+        }
+        return null;
+      })
+      .filter((item): item is string => Boolean(item));
+    return normalizeNameList(names);
+  }
+
+  if (typeof value === 'string' || typeof value === 'number') {
+    return normalizeString(value);
+  }
+
+  if (value && typeof value === 'object') {
+    return normalizeString((value as WooCommerceProductTerm).name || (value as WooCommerceProductTerm).slug);
+  }
+
+  return null;
+}
+
+function extractNamesFromMetaValue(value: unknown): string | null {
+  if (Array.isArray(value)) {
+    const names = value
+      .map(item => extractNamesFromMetaValue(item))
+      .filter((item): item is string => Boolean(item));
+    return normalizeNameList(names);
+  }
+
+  if (typeof value === 'string' || typeof value === 'number') {
+    return normalizeString(value);
+  }
+
+  if (value && typeof value === 'object') {
+    const asTerm = value as WooCommerceProductTerm;
+    const name = normalizeString(asTerm.name || asTerm.slug);
+    if (name) return name;
+    const label = normalizeString((value as any).label);
+    if (label) return label;
+  }
+
+  return null;
+}
+
+function extractBrandFromAttributes(attributes?: WooCommerceProductAttribute[]): string | null {
+  if (!Array.isArray(attributes)) return null;
+  const brandAttribute = attributes.find(attribute => {
+    const name = normalizeString(attribute.name || attribute.slug)?.toLowerCase();
+    return !!name && (name.includes('brand') || name.includes('manufacturer') || name.includes('vendor'));
+  });
+
+  if (!brandAttribute) return null;
+
+  const options = Array.isArray(brandAttribute.options)
+    ? brandAttribute.options
+    : (brandAttribute.options ? [brandAttribute.options] : []);
+
+  return normalizeNameList(options.map(option => option));
+}
+
+function extractBrandFromMeta(metaData?: WooCommerceProductMetaData[]): string | null {
+  if (!Array.isArray(metaData)) return null;
+
+  const brandKeys = new Set([
+    'brand',
+    'brands',
+    'product_brand',
+    'product_brands',
+    'pwb-brand',
+    'pwb_brand',
+    'wc_brands',
+    '_yoast_wpseo_primary_product_brand'
+  ]);
+
+  for (const meta of metaData) {
+    const key = normalizeString(meta?.key)?.toLowerCase();
+    if (!key) continue;
+    if (!brandKeys.has(key) && !key.includes('brand')) continue;
+
+    const extracted = extractNamesFromMetaValue(meta?.value);
+    if (extracted) return extracted;
+  }
+
+  return null;
+}
+
+function buildVendorLookup(vendors: string[]): Map<string, string> {
+  const lookup = new Map<string, string>();
+  vendors.forEach(vendor => {
+    const normalized = normalizeString(vendor)?.toLowerCase();
+    if (normalized) {
+      lookup.set(normalized, vendor);
+    }
+  });
+  return lookup;
+}
+
+function findKnownVendorInText(text: string | undefined, vendorLookup: Map<string, string>): string | null {
+  if (!text || vendorLookup.size === 0) return null;
+  const normalizedText = text.toLowerCase();
+  const entries = Array.from(vendorLookup.entries()).sort((a, b) => b[0].length - a[0].length);
+  for (const [vendorLower, vendorOriginal] of entries) {
+    if (vendorLower.length < 3) continue;
+    if (normalizedText.includes(vendorLower)) {
+      return vendorOriginal;
+    }
+  }
+  return null;
+}
+
+function findKnownVendorInTerms(
+  terms: WooCommerceProductTerm[] | undefined,
+  vendorLookup: Map<string, string>
+): string | null {
+  if (!Array.isArray(terms) || vendorLookup.size === 0) return null;
+
+  for (const term of terms) {
+    const termValue = normalizeString(term?.name || term?.slug)?.toLowerCase();
+    if (termValue && vendorLookup.has(termValue)) {
+      return vendorLookup.get(termValue) || null;
+    }
+  }
+  return null;
+}
+
+export function extractWooCommerceBrand(
+  product: WooCommerceProduct,
+  knownVendors: string[] = []
+): string | null {
+  const directBrand = extractNamesFromTermList(product.brands || product.brand);
+  if (directBrand) return directBrand;
+
+  const attributeBrand = extractBrandFromAttributes(product.attributes);
+  if (attributeBrand) return attributeBrand;
+
+  const metaBrand = extractBrandFromMeta(product.meta_data);
+  if (metaBrand) return metaBrand;
+
+  const vendorLookup = buildVendorLookup(knownVendors);
+  const vendorFromTags = findKnownVendorInTerms(product.tags, vendorLookup);
+  if (vendorFromTags) return vendorFromTags;
+
+  const vendorFromCategories = findKnownVendorInTerms(product.categories, vendorLookup);
+  if (vendorFromCategories) return vendorFromCategories;
+
+  return findKnownVendorInText(product.name, vendorLookup);
 }
 
 /**
@@ -247,7 +455,23 @@ export async function fetchWooCommerceProducts(
       // Use backend proxy (RECOMMENDED - bypasses CORS)
       console.log('🛒 Fetching WooCommerce products via proxy:', PROXY_URL);
       
-      const endpoint = `/products?per_page=${perPage}&page=${page}`;
+      const fields = [
+        'id',
+        'name',
+        'sku',
+        'regular_price',
+        'sale_price',
+        'stock_quantity',
+        'manage_stock',
+        'categories',
+        'images',
+        'attributes',
+        'meta_data',
+        'brands',
+        'brand',
+        'tags'
+      ].join(',');
+      const endpoint = `/products?per_page=${perPage}&page=${page}&context=edit&_fields=${encodeURIComponent(fields)}`;
       const requestBody = {
         storeUrl: normalizeStoreUrl(config.storeUrl),
         consumerKey: config.consumerKey,
@@ -335,7 +559,23 @@ export async function fetchWooCommerceProducts(
       
       console.log('🛒 Fetching WooCommerce products directly:', apiUrl, `(page ${page})`);
       
-      const response = await fetch(`${apiUrl}?per_page=${perPage}&page=${page}`, {
+      const fields = [
+        'id',
+        'name',
+        'sku',
+        'regular_price',
+        'sale_price',
+        'stock_quantity',
+        'manage_stock',
+        'categories',
+        'images',
+        'attributes',
+        'meta_data',
+        'brands',
+        'brand',
+        'tags'
+      ].join(',');
+      const response = await fetch(`${apiUrl}?per_page=${perPage}&page=${page}&context=edit&_fields=${encodeURIComponent(fields)}`, {
         method: 'GET',
         headers: {
           'Authorization': `Basic ${auth}`,

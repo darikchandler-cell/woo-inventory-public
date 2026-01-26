@@ -197,20 +197,32 @@ export default function Settings() {
     toast.success('Logo removed');
   };
 
-  const handleSaveGeneralSettings = () => {
-    updateSettings({
-      general: generalSettings
-    });
-    toast.success('General settings saved successfully!');
+  const handleSaveGeneralSettings = async () => {
+    try {
+      await updateSettings({
+        general: generalSettings
+      });
+      toast.success('General settings saved successfully!');
+    } catch (error) {
+      toast.error('Failed to save general settings', {
+        description: error instanceof Error ? error.message : 'Unknown error occurred'
+      });
+    }
   };
 
-  const handleSaveEmailSettings = () => {
-    updateSettings({
-      email: emailSettings
-    });
-    toast.success('Email settings saved!', {
-      description: 'Email configuration has been updated'
-    });
+  const handleSaveEmailSettings = async () => {
+    try {
+      await updateSettings({
+        email: emailSettings
+      });
+      toast.success('Email settings saved!', {
+        description: 'Email configuration has been updated'
+      });
+    } catch (error) {
+      toast.error('Failed to save email settings', {
+        description: error instanceof Error ? error.message : 'Unknown error occurred'
+      });
+    }
   };
 
   const handleTestEmail = async () => {
@@ -269,11 +281,17 @@ export default function Settings() {
     }
   };
 
-  const handleSaveWooSettings = () => {
-    updateSettings({
-      woocommerce: wooSettings
-    });
-    toast.success('WooCommerce settings saved successfully!');
+  const handleSaveWooSettings = async () => {
+    try {
+      await updateSettings({
+        woocommerce: wooSettings
+      });
+      toast.success('WooCommerce settings saved successfully!');
+    } catch (error) {
+      toast.error('Failed to save WooCommerce settings', {
+        description: error instanceof Error ? error.message : 'Unknown error occurred'
+      });
+    }
   };
 
   const handleTestWooCommerce = async () => {
@@ -1021,15 +1039,6 @@ export default function Settings() {
                 </button>
               </div>
 
-              {/* Help Text */}
-              <div style={{
-                marginTop: '24px',
-                padding: '16px',
-                background: 'rgba(59, 130, 246, 0.05)',
-                border: '1px solid rgba(59, 130, 246, 0.2)',
-                borderRadius: '8px',
-                height: '100px'
-              }} />
             </div>
           </div>
         </div>

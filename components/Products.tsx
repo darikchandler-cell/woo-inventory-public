@@ -1,11 +1,11 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
 import { useData } from './DataContext';
-import { PlusIcon, WarningIcon, ProductIcon, CheckIcon, SettingsIcon, EditIcon, TrashIcon, RefreshIcon, UploadIcon, DownloadIcon, MoreVerticalIcon, BarChartIcon, SearchIcon, CloseIcon } from './Icons';
+import { PlusIcon, WarningIcon, ProductIcon, CheckIcon, SettingsIcon, EditIcon, TrashIcon, RefreshIcon, UploadIcon, DownloadIcon, MoreVerticalIcon, BarChartIcon, SearchIcon, CloseIcon, CopyIcon } from './Icons';
 import { formatCurrency, formatNumber } from '../utils/formatting';
 import { devLog, devError } from '../utils/logger';
 
-type SortField = 'name' | 'sku' | 'vendor' | 'totalOnHand' | 'reorderLevel' | 'warehouse-1' | 'warehouse-2' | 'status';
+type SortField = 'name' | 'sku' | 'vendor' | 'totalOnHand' | 'reorderLevel' | 'warehouse-1' | 'warehouse-2' | 'status' | 'salesQuantity' | 'salesRevenue';
 type SortDirection = 'asc' | 'desc';
 
 export default function Products() {
@@ -196,6 +196,25 @@ export default function Products() {
     return Array.from(vendors).sort();
   }, [products]);
 
+  const sortOptions = useMemo(() => {
+    const warehouseOptions = warehouses.slice(0, 2).map(warehouse => ({
+      value: `warehouse-${warehouse.id}` as SortField,
+      label: `${warehouse.name} Stock`
+    }));
+
+    return [
+      { value: 'name' as SortField, label: 'Name' },
+      { value: 'sku' as SortField, label: 'SKU' },
+      { value: 'vendor' as SortField, label: 'Vendor' },
+      ...warehouseOptions,
+      { value: 'totalOnHand' as SortField, label: 'Total On Hand' },
+      { value: 'reorderLevel' as SortField, label: 'Reorder Level' },
+      { value: 'status' as SortField, label: 'Status' },
+      { value: 'salesQuantity' as SortField, label: 'Units Sold' },
+      { value: 'salesRevenue' as SortField, label: 'Sold Revenue' }
+    ];
+  }, [warehouses]);
+
   // Filter and sort products
   const filteredAndSortedProducts = useMemo(() => {
     devLog(`🔍 Products filtering debug:`);
@@ -266,6 +285,20 @@ export default function Products() {
           bValue = statusOrder[getProductStatus(b)];
           break;
         }
+        case 'salesQuantity': {
+          const salesA = getProductSales(a);
+          const salesB = getProductSales(b);
+          aValue = salesA.quantity;
+          bValue = salesB.quantity;
+          break;
+        }
+        case 'salesRevenue': {
+          const salesA = getProductSales(a);
+          const salesB = getProductSales(b);
+          aValue = salesA.revenue;
+          bValue = salesB.revenue;
+          break;
+        }
         default:
           aValue = a[sortField];
           bValue = b[sortField];
@@ -282,7 +315,7 @@ export default function Products() {
     });
 
     return filtered;
-  }, [products, searchQuery, mobileSearchQuery, vendorFilter, sortField, sortDirection]);
+  }, [products, searchQuery, mobileSearchQuery, vendorFilter, sortField, sortDirection, getProductSales]);
 
   // Handle column header click for sorting
   const handleSort = (field: SortField) => {
@@ -393,6 +426,14 @@ export default function Products() {
       }
     };
     reader.readAsText(file);
+  };
+
+  const handleCopyText = (label: string, value: string) => {
+    navigator.clipboard.writeText(value);
+    toast.success(`${label} copied!`, {
+      description: value,
+      duration: 3000
+    });
   };
 
   // Handle Add Product
@@ -779,27 +820,32 @@ export default function Products() {
     <div className="page-container">
       <div className="page-header">
         <div>
-          <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }}>
-            <ProductIcon size={24} color="#3b82f6" />
-            Products
-            <button
-              className="mobile-search-icon-btn"
-              onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
-              aria-label="Search products"
-              style={{
-                display: 'none',
-                background: 'rgba(59, 130, 246, 0.15)',
-                border: '1px solid rgba(59, 130, 246, 0.3)',
-                borderRadius: '8px',
-                padding: '6px 8px',
-                cursor: 'pointer',
-                transition: 'all 0.2s',
-                marginLeft: 'auto'
-              }}
-            >
-              <SearchIcon size={18} color="#60a5fa" />
-            </button>
-          </h1>
+          <div className="page-header-title-row">
+            <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }}>
+              <ProductIcon size={24} color="#3b82f6" />
+              Products
+              <button
+                className="mobile-search-icon-btn"
+                onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
+                aria-label="Search products"
+                style={{
+                  display: 'none',
+                  background: 'rgba(59, 130, 246, 0.15)',
+                  border: '1px solid rgba(59, 130, 246, 0.3)',
+                  borderRadius: '8px',
+                  padding: '6px 8px',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s',
+                  marginLeft: 'auto'
+                }}
+              >
+                <SearchIcon size={18} color="#60a5fa" />
+              </button>
+            </h1>
+            <div className="page-header-count">
+              Showing {filteredAndSortedProducts.length} of {products.length} products
+            </div>
+          </div>
           <p>Manage your product inventory across all warehouses</p>
           {lastSyncTime && (
             <p style={{ fontSize: '12px', color: '#94a3b8', marginTop: '8px' }}>
@@ -967,6 +1013,38 @@ export default function Products() {
               ))}
             </select>
           </label>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#cbd5e1' }}>
+            <span style={{ fontWeight: 300, fontSize: '14px' }}>Sort by:</span>
+            <select
+              value={sortField}
+              onChange={(e) => {
+                const nextField = e.target.value as SortField;
+                if (nextField === sortField) {
+                  return;
+                }
+                setSortField(nextField);
+                const defaultDirection = (nextField === 'salesQuantity' || nextField === 'salesRevenue') ? 'desc' : 'asc';
+                setSortDirection(defaultDirection);
+              }}
+              className="form-select"
+              style={{ width: '200px' }}
+              aria-label="Sort products"
+            >
+              {sortOptions.map(option => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+            <button
+              className="btn btn-secondary"
+              onClick={() => setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')}
+              style={{ padding: '6px 10px', fontSize: '13px' }}
+              title="Toggle sort direction"
+              aria-label="Toggle sort direction"
+            >
+              {sortDirection === 'asc' ? '↑' : '↓'}
+            </button>
+          </div>
           
           {vendorFilter !== 'all' && (
             <button 
@@ -978,17 +1056,14 @@ export default function Products() {
             </button>
           )}
           
-          <div style={{ marginLeft: 'auto', color: '#94a3b8', fontSize: '14px', fontWeight: 300 }}>
-            Showing {filteredAndSortedProducts.length} of {products.length} products
-          </div>
         </div>
       </div>
 
 
 
       {/* Products Table */}
-      <div className="table-container">
-        <table className="data-table">
+      <div className="table-container products-table-container">
+        <table className="data-table products-table">
           <thead>
             <tr>
               <th 
@@ -1032,20 +1107,29 @@ export default function Products() {
             {filteredAndSortedProducts.map(product => {
               const totalOnHand = getTotalOnHand(product);
               const status = getProductStatus(product);
+              const sales = getProductSales(product);
               
               return (
                 <tr key={product.id}>
-                  <td>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxWidth: '300px' }}>
+                  <td className="product-info-cell-wrapper">
+                    <div className="product-info-cell">
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ 
-                          fontWeight: 500, 
-                          color: '#f1f5f9',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap'
-                        }} title={product.name}>
-                          {product.name}
+                        <span className="product-name-wrapper">
+                          <span className="product-name" title={product.name}>
+                            {product.name}
+                          </span>
+                          <button
+                            type="button"
+                            className="copy-icon-button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleCopyText('Product name', product.name);
+                            }}
+                            aria-label="Copy product name"
+                            title="Copy product name"
+                          >
+                            <CopyIcon size={12} color="#94a3b8" />
+                          </button>
                         </span>
                         {product.productType === 'linked' && (
                           <span style={{
@@ -1074,44 +1158,55 @@ export default function Products() {
                           </span>
                         )}
                       </div>
-                      <div style={{ paddingLeft: '24px', marginTop: '4px' }}>
-                        <code 
-                          style={{ 
-                            background: 'rgba(59, 130, 246, 0.1)', 
-                            padding: '2px 6px', 
-                            borderRadius: '4px', 
-                            color: '#60a5fa',
-                            fontSize: '11px',
-                            fontWeight: 400,
-                            cursor: 'pointer',
-                            maxWidth: '200px',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            display: 'inline-block'
-                          }}
-                          onClick={() => {
-                            navigator.clipboard.writeText(product.sku);
-                            toast.success('SKU copied!', { 
-                              description: product.sku,
-                              duration: 3000 
-                            });
-                          }}
-                          title="Click to copy SKU"
-                        >
-                          {product.sku}
-                        </code>
+                      <div style={{ paddingLeft: '0', marginTop: '0' }}>
+                        <span className="sku-copy-wrapper">
+                          <code 
+                            style={{ 
+                              background: 'rgba(59, 130, 246, 0.1)', 
+                              padding: '2px 6px', 
+                              borderRadius: '4px', 
+                              color: '#60a5fa',
+                              fontSize: '11px',
+                              fontWeight: 400,
+                              cursor: 'pointer',
+                              display: 'inline-block',
+                              whiteSpace: 'nowrap',
+                              marginTop: '0.5em'
+                            }}
+                            onClick={() => {
+                              handleCopyText('SKU', product.sku);
+                            }}
+                            title="Click to copy SKU"
+                          >
+                            {product.sku}
+                          </code>
+                          <button
+                            type="button"
+                            className="copy-icon-button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleCopyText('SKU', product.sku);
+                            }}
+                            aria-label="Copy SKU"
+                            title="Copy SKU"
+                          >
+                            <CopyIcon size={12} color="#94a3b8" />
+                          </button>
+                        </span>
                       </div>
                       <div 
                         style={{ 
                           fontSize: '12px', 
                           color: '#94a3b8', 
-                          paddingLeft: '24px', 
+                          paddingLeft: '0', 
                           fontWeight: 300,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
+                          overflow: 'visible',
+                          textOverflow: 'clip',
+                          whiteSpace: 'normal',
+                          lineHeight: '1.3',
                           cursor: 'pointer',
-                          marginTop: '4px'
+                          marginTop: '0',
+                          padding: '0.5em 0'
                         }} 
                         title="Click to view full vendor name"
                         onClick={() => {
@@ -1125,29 +1220,23 @@ export default function Products() {
                       >
                         Vendor: {product.vendor}
                       </div>
-                      <div style={{ paddingLeft: '24px', display: 'flex', gap: '8px', alignItems: 'center', whiteSpace: 'nowrap', marginTop: '4px', fontSize: '11px' }}>
-                        <span style={{ color: '#94a3b8', fontWeight: 300 }}>
-                          Cost: <span style={{ color: '#10b981', fontWeight: 500 }}>{formatCurrency(product.buyPrice)}</span>
+                      <div className="product-stats-row">
+                        <span className="product-stats-label">Cost:</span>
+                        <span className="product-stats-value" style={{ color: '#10b981', fontWeight: 500 }}>
+                          {formatCurrency(product.buyPrice)}
                         </span>
-                        <span style={{ color: '#475569' }}>•</span>
-                        <span style={{ color: '#94a3b8', fontWeight: 300 }}>
-                          Sale: <span style={{ color: '#60a5fa', fontWeight: 500 }}>{formatCurrency(product.salePrice)}</span>
+                        <span className="product-stats-label">Sale:</span>
+                        <span className="product-stats-value" style={{ color: '#60a5fa', fontWeight: 500 }}>
+                          {formatCurrency(product.salePrice)}
                         </span>
-                        <span style={{ color: '#475569' }}>•</span>
-                        {(() => {
-                          const sales = getProductSales(product);
-                          return (
-                            <>
-                              <span style={{ color: '#94a3b8', fontWeight: 300 }}>
-                                Sold: <span style={{ color: '#a78bfa', fontWeight: 500 }}>{formatNumber(sales.quantity)}</span>
-                              </span>
-                              <span style={{ color: '#475569' }}>•</span>
-                              <span style={{ color: '#94a3b8', fontWeight: 300 }}>
-                                Revenue: <span style={{ color: '#fbbf24', fontWeight: 500 }}>{formatCurrency(sales.revenue)}</span>
-                              </span>
-                            </>
-                          );
-                        })()}
+                        <span className="product-stats-label">Sold:</span>
+                        <span className="product-stats-value" style={{ color: '#a78bfa', fontWeight: 500 }}>
+                          {formatNumber(sales.quantity)}
+                        </span>
+                        <span className="product-stats-label">Rev:</span>
+                        <span className="product-stats-value" style={{ color: '#fbbf24', fontWeight: 500 }}>
+                          {formatCurrency(sales.revenue)}
+                        </span>
                       </div>
                     </div>
                   </td>

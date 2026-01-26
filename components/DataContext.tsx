@@ -140,6 +140,66 @@ interface SalesRow {
   date: string;
 }
 
+type LocalEmailSettings = {
+  provider?: 'ses' | 'zoho';
+  fromEmail?: string;
+  fromName?: string;
+  sesRegion?: string;
+  sesAccessKeyId?: string;
+  sesSecretAccessKey?: string;
+};
+
+const getEmailStorageKey = (email?: string | null) => email?.toLowerCase().trim() || '';
+
+const readLocalEmailSettings = (email?: string | null): LocalEmailSettings | null => {
+  const storageKey = getEmailStorageKey(email);
+  if (!storageKey) return null;
+  const stored = getFromStorage<Record<string, LocalEmailSettings>>(STORAGE_KEYS.EMAIL_SETTINGS, {});
+  return stored[storageKey] || null;
+};
+
+const writeLocalEmailSettings = (email: string | null, emailSettings: LocalEmailSettings | undefined) => {
+  const storageKey = getEmailStorageKey(email);
+  if (!storageKey || !emailSettings) return;
+  const stored = getFromStorage<Record<string, LocalEmailSettings>>(STORAGE_KEYS.EMAIL_SETTINGS, {});
+  const provider = emailSettings.provider === 'zoho' ? 'zoho' : 'ses';
+  const existing = stored[storageKey] || {};
+  const next: LocalEmailSettings = {
+    ...existing,
+    provider,
+    fromName: emailSettings.fromName ?? existing.fromName ?? ''
+  };
+
+  if (provider === 'ses') {
+    next.fromEmail = emailSettings.fromEmail ?? '';
+    next.sesRegion = emailSettings.sesRegion ?? '';
+    next.sesAccessKeyId = emailSettings.sesAccessKeyId ?? '';
+    next.sesSecretAccessKey = emailSettings.sesSecretAccessKey ?? '';
+  }
+
+  stored[storageKey] = next;
+  setToStorage(STORAGE_KEYS.EMAIL_SETTINGS, stored);
+};
+
+const mergeEmailSettings = (baseEmail: LocalEmailSettings | undefined, localEmail: LocalEmailSettings | null) => {
+  const base = baseEmail || {};
+  const provider = base.provider || localEmail?.provider || 'ses';
+  const merged: LocalEmailSettings = { ...base, provider };
+
+  if (localEmail && typeof localEmail.fromName === 'string') {
+    merged.fromName = localEmail.fromName;
+  }
+
+  if (provider === 'ses' && localEmail) {
+    if (typeof localEmail.fromEmail === 'string') merged.fromEmail = localEmail.fromEmail;
+    if (typeof localEmail.sesRegion === 'string') merged.sesRegion = localEmail.sesRegion;
+    if (typeof localEmail.sesAccessKeyId === 'string') merged.sesAccessKeyId = localEmail.sesAccessKeyId;
+    if (typeof localEmail.sesSecretAccessKey === 'string') merged.sesSecretAccessKey = localEmail.sesSecretAccessKey;
+  }
+
+  return merged;
+};
+
 interface DataContextType {
   products: Product[];
   addProduct: (product: Omit<Product, 'id'>) => Promise<void>;
@@ -476,9 +536,16 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               date: row.date || row.created_at || new Date().toISOString()
             })));
             
-            if (settingsData) {
-              setSettings(settingsData);
-            }
+          const localEmailSettings = readLocalEmailSettings(effectiveUser?.email || null);
+          if (settingsData) {
+            const mergedEmail = mergeEmailSettings(settingsData.email, localEmailSettings);
+            setSettings({ ...settingsData, email: mergedEmail });
+          } else if (localEmailSettings) {
+            setSettings(prev => ({
+              ...prev,
+              email: mergeEmailSettings((prev as any).email, localEmailSettings)
+            }));
+          }
 
             // Try to set currentUser from loaded users if not already set
             if (!currentUser && usersData && usersData.length > 0) {
@@ -1313,23 +1380,60 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
+  const ensureDatabaseAvailable = async (): Promise<boolean> => {
+    if (useDatabase) return true;
+    const available = await db.checkDatabaseAvailable(false);
+    if (available) {
+      setUseDatabase(true);
+    }
+    return available;
+  };
+
+  const getUserEmailForStorage = (): string | null => {
+    if (currentUser?.email) return currentUser.email;
+    const token = getSession();
+    if (!token) return null;
+    try {
+      const decoded = atob(token);
+      const email = decoded.split(':')[0]?.trim();
+      return email || null;
+    } catch {
+      return null;
+    }
+  };
+
   // Settings Functions
   const updateSettings = async (newSettings: any) => {
-    setSettings(prevSettings => {
-      const updated = {
-        ...prevSettings,
-        ...newSettings,
-        general: { ...prevSettings.general, ...newSettings.general },
-        email: { ...prevSettings.email, ...newSettings.email },
-        woocommerce: { ...prevSettings.woocommerce, ...newSettings.woocommerce }
-      };
-      db.updateSettings(updated).catch(error => {
-        devError('Failed to save settings to database:', error);
-        toast.error('Failed to save settings', { description: error.message });
-      });
-      
-      return updated;
-    });
+    const userEmail = getUserEmailForStorage();
+    if (!userEmail) {
+      throw new Error('Please log in to save settings.');
+    }
+
+    const dbAvailable = await ensureDatabaseAvailable();
+    if (!dbAvailable) {
+      throw new Error('Database unavailable. Start the API server and verify your DATABASE_URL.');
+    }
+
+    const updated = {
+      ...settings,
+      ...newSettings,
+      general: { ...settings.general, ...newSettings.general },
+      email: { ...settings.email, ...newSettings.email },
+      woocommerce: { ...settings.woocommerce, ...newSettings.woocommerce }
+    };
+
+    try {
+      await db.updateSettings(updated);
+    } catch (error: any) {
+      devError('Failed to save settings to database:', error);
+      throw error;
+    }
+
+    setSettings(updated);
+
+    if (newSettings.email) {
+      writeLocalEmailSettings(userEmail, updated.email);
+    }
   };
 
   // Backend Status Check Function
@@ -1423,7 +1527,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
       // Import WooCommerce utilities
       devLog('📦 Importing WooCommerce utilities...');
-      const { fetchAllWooCommerceProducts } = await import('../utils/woocommerce');
+      const { fetchAllWooCommerceProducts, extractWooCommerceBrand } = await import('../utils/woocommerce');
       
       // Fetch products from WooCommerce
       devLog('🌐 Fetching products from WooCommerce...');
@@ -1500,6 +1604,9 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       // Collect all products to add/update
       const productsToAdd: Omit<Product, 'id'>[] = [];
       const productsToUpdate: Array<{ id: string; updates: Partial<Product> }> = [];
+      const knownVendorNames = vendors
+        .map(vendor => vendor.name)
+        .filter((name): name is string => Boolean(name && name.trim()));
       
       // Process all products - ensure we don't skip any
       wooProducts.forEach((wooProduct, index) => {
@@ -1515,6 +1622,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         }
 
         const existingProduct = products.find(p => p.sku === productSku);
+        const vendorFromWoo = extractWooCommerceBrand(wooProduct, knownVendorNames);
         
         if (existingProduct) {
           devLog(`🔄 Will update existing product: ${wooProduct.name}`);
@@ -1528,6 +1636,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           if (wooProduct.manage_stock && defaultWarehouseId) {
             warehouseUpdates[defaultWarehouseId] = stockQty;
           }
+
+          const shouldUpdateVendor = !!vendorFromWoo && vendorFromWoo !== existingProduct.vendor;
           
           productsToUpdate.push({
             id: existingProduct.id,
@@ -1542,7 +1652,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                   ...warehouseUpdates
                 }
               }),
-              trackInventory: wooProduct.manage_stock !== undefined ? wooProduct.manage_stock : existingProduct.trackInventory
+              trackInventory: wooProduct.manage_stock !== undefined ? wooProduct.manage_stock : existingProduct.trackInventory,
+              ...(shouldUpdateVendor && { vendor: vendorFromWoo })
             }
           });
           updatedCount++;
@@ -1566,12 +1677,14 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           const regularPrice = parseFloat(wooProduct.regular_price || '0');
           const salePrice = parseFloat(wooProduct.sale_price || wooProduct.regular_price || '0');
 
+          const resolvedVendor = vendorFromWoo || 'WooCommerce Import';
+
           productsToAdd.push({
             name: wooProduct.name,
             sku: productSku,
             buyPrice: regularPrice > 0 ? regularPrice * 0.6 : 0, // Assume 40% markup
             salePrice: salePrice,
-            vendor: 'WooCommerce Import',
+            vendor: resolvedVendor,
             reorderLevel: 5,
             lowStockThreshold: 3,
             warehouses: warehouseInventory,

@@ -30,6 +30,18 @@ function AppContent() {
   const { syncFromWooCommerce, lastSyncTime, checkBackendStatus, settings, setCurrentUser, users, addUser } = useData();
   const [hasInitialSync, setHasInitialSync] = useState(false);
   const [showTour, setShowTour] = useState(false);
+  const showToastOncePerSession = (key: string, show: () => void) => {
+    try {
+      if (typeof window !== 'undefined') {
+        const storageKey = `toast-once:${key}`;
+        if (sessionStorage.getItem(storageKey)) return;
+        sessionStorage.setItem(storageKey, 'true');
+      }
+    } catch {
+      // If sessionStorage is unavailable, fall through to show toast
+    }
+    show();
+  };
 
   // Re-check session on mount (handles hot reloads)
   useEffect(() => {
@@ -160,18 +172,6 @@ function AppContent() {
         // Check if WooCommerce is configured
         if (!wooConfig.storeUrl || !wooConfig.consumerKey || !wooConfig.consumerSecret) {
           devLog('WooCommerce not configured, skipping auto-sync');
-          
-          // Check if this is first login (no products or vendors yet)
-          const hasData = localStorage.getItem('inventory_products') || localStorage.getItem('inventory_vendors');
-          if (!hasData) {
-            // Show welcome message for first-time users
-            import('sonner').then(({ toast }) => {
-              toast.info('Welcome to Woo Inventory', {
-                description: 'Start by adding products or configure WooCommerce in Settings to sync your store.',
-                duration: 8000
-              });
-            });
-          }
           return;
         }
         
@@ -188,10 +188,12 @@ function AppContent() {
         devLog('✅ Backend is running, starting auto-sync on login/page load...');
         try {
           await syncFromWooCommerce();
-          import('sonner').then(({ toast }) => {
-            toast.success('WooCommerce Synced', {
-              description: 'Products updated from your store',
-              duration: 3000
+          showToastOncePerSession('auto-sync', () => {
+            import('sonner').then(({ toast }) => {
+              toast.success('WooCommerce Synced', {
+                description: 'Products updated from your store',
+                duration: 3000
+              });
             });
           });
         } catch (err: any) {

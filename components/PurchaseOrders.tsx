@@ -34,6 +34,24 @@ export default function PurchaseOrders() {
   const [emailTo, setEmailTo] = useState('');
   const [emailSubject, setEmailSubject] = useState('');
   const [emailMessage, setEmailMessage] = useState('');
+
+  const getEmailAuthHeader = () => {
+    if (currentUser?.email) {
+      return currentUser.email;
+    }
+    try {
+      const session = localStorage.getItem('authToken') || localStorage.getItem('session_token');
+      if (session) {
+        const decoded = atob(session);
+        const email = decoded.split(':')[0]?.trim();
+        if (email) return email;
+      }
+    } catch {
+      // ignore decode errors
+    }
+    devWarn('No user email found for email API authentication');
+    return '';
+  };
   
   // Form State
   const [poForm, setPoForm] = useState({
@@ -285,19 +303,21 @@ export default function PurchaseOrders() {
         if (envUrl && envUrl.includes('/api/woocommerce-proxy')) {
           apiUrl = envUrl.replace('/api/woocommerce-proxy', '/api/send-email');
         } else {
-          apiUrl = 'http://localhost:3002/api/send-email';
+          apiUrl = 'http://localhost:3001/api/send-email';
         }
       }
       
       // Try Vercel API endpoint if backend proxy doesn't work
       const fallbackApiUrl = '/api/send-email';
 
+      const userEmail = getEmailAuthHeader();
       let response;
       try {
         response = await fetch(apiUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            'X-User-Email': userEmail
           },
           body: JSON.stringify({
             config: {
@@ -333,6 +353,7 @@ export default function PurchaseOrders() {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            'X-User-Email': userEmail
           },
           body: JSON.stringify({
             config: {

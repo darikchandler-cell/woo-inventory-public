@@ -64,8 +64,24 @@ function getUserEmail(suppressWarning: boolean = false): string {
     }
     
     // Try to get from session token - FIX: Use correct key 'authToken' (not 'session_token')
-    const sessionToken = getFromStorage<string | null>(STORAGE_KEYS.AUTH_TOKEN, null) || localStorage.getItem('authToken');
-    const sessionTokenOld = localStorage.getItem('session_token'); // Backwards compatibility
+    const rawAuthToken = localStorage.getItem('authToken');
+    let sessionToken = getFromStorage<string | null>(STORAGE_KEYS.AUTH_TOKEN, null) || rawAuthToken;
+    if (rawAuthToken && rawAuthToken.trim().startsWith('"')) {
+      try {
+        sessionToken = JSON.parse(rawAuthToken);
+      } catch {
+        // Ignore parse errors
+      }
+    }
+    const rawSessionTokenOld = localStorage.getItem('session_token'); // Backwards compatibility
+    let sessionTokenOld = rawSessionTokenOld;
+    if (rawSessionTokenOld && rawSessionTokenOld.trim().startsWith('"')) {
+      try {
+        sessionTokenOld = JSON.parse(rawSessionTokenOld);
+      } catch {
+        // Ignore parse errors
+      }
+    }
     const session = sessionToken || sessionTokenOld;
     if (session) {
       try {

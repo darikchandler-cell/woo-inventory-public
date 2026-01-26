@@ -4,9 +4,10 @@ interface LogoProps {
   size?: number;
   variant?: 'full' | 'icon';
   websiteUrl?: string;
+  onClick?: () => void;
 }
 
-export default function Logo({ size = 40, variant = 'icon', websiteUrl }: LogoProps) {
+export default function Logo({ size = 40, variant = 'icon', websiteUrl, onClick }: LogoProps) {
   const logoContent = (
     <div className="logo-pinch-animation" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
       <svg
@@ -58,6 +59,35 @@ export default function Logo({ size = 40, variant = 'icon', websiteUrl }: LogoPr
     </div>
   );
 
+  // If onClick is provided, use it for navigation (e.g., to home page)
+  if (onClick) {
+    return (
+      <div
+        onClick={onClick}
+        style={{
+          display: 'inline-flex',
+          cursor: 'pointer',
+          transition: 'opacity 0.2s'
+        }}
+        onMouseEnter={(e) => e.currentTarget.style.opacity = '0.8'}
+        onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
+        title="Go to home page"
+        aria-label="Go to home page"
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onClick();
+          }
+        }}
+      >
+        {logoContent}
+      </div>
+    );
+  }
+
+  // If websiteUrl is provided, link to external website
   if (websiteUrl) {
     return (
       <a

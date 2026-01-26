@@ -845,7 +845,7 @@ body {
   border-bottom: 1px solid #94a3b833;
   justify-content: space-between;
   align-items: center;
-  min-height: 70px;
+  min-height: 80px;
   padding: 12px 32px;
   display: flex;
   position: sticky;
@@ -2820,7 +2820,7 @@ body {
   .topbar {
     justify-content: center;
     align-items: center;
-    min-height: 140px;
+    min-height: 80px;
     padding: 20px 16px;
     display: flex;
     position: relative;
@@ -6643,7 +6643,7 @@ body {
     align-items: center;
     justify-content: center;
     position: relative;
-    min-height: 140px;
+    min-height: 80px;
   }
   .desktop-menu-toggle {
     display: none !important;

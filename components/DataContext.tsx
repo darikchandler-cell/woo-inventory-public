@@ -1,8 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { toast } from 'sonner';
-import { getFromStorage, setToStorage, STORAGE_KEYS } from '../utils/storage';
+import { getFromStorage, setToStorage, STORAGE_KEYS, getSession } from '../utils/storage';
 import * as db from '../utils/database';
-import { migrateLocalStorageToDatabase } from '../utils/migrateToDatabase';
 import { devLog, devWarn, devError, importantLog } from '../utils/logger';
 
 export interface BundleComponent {
@@ -133,6 +132,14 @@ export interface SalesData {
   }>;
 }
 
+interface SalesRow {
+  sku: string;
+  productName: string;
+  quantity: number;
+  amount: number;
+  date: string;
+}
+
 interface DataContextType {
   products: Product[];
   addProduct: (product: Omit<Product, 'id'>) => Promise<void>;
@@ -226,31 +233,13 @@ export const useData = () => {
 export const DataProvider = ({ children }: { children: ReactNode }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSyncing, setIsSyncing] = useState(false);
-  const [_isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [useDatabase, setUseDatabase] = useState(false);
-  const [lastSyncTime, setLastSyncTime] = useState<Date | null>(() => {
-    const stored = localStorage.getItem('lastWooCommerceSync');
-    return stored ? new Date(stored) : null;
-  });
-  const [lastSalesSyncTime, setLastSalesSyncTime] = useState<Date | null>(() => {
-    const stored = localStorage.getItem('lastWooCommerceSalesSync');
-    return stored ? new Date(stored) : null;
-  });
-  const [deletedProducts, setDeletedProducts] = useState<Product[]>(() => 
-    getFromStorage<Product[]>(STORAGE_KEYS.DELETED_PRODUCTS, [])
-  );
-  const [salesData, setSalesData] = useState<SalesData[]>(() => {
-    const stored = localStorage.getItem('woocommerce_sales');
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored);
-        return parsed.length > 0 ? parsed : [];
-      } catch (e) {
-        return [];
-      }
-    }
-    return [];
-  });
+  const [lastSyncTime, setLastSyncTime] = useState<Date | null>(null);
+  const [lastSalesSyncTime, setLastSalesSyncTime] = useState<Date | null>(null);
+  const [deletedProducts, setDeletedProducts] = useState<Product[]>([]);
+  const [salesData, setSalesData] = useState<SalesData[]>([]);
+  const [salesRows, setSalesRows] = useState<SalesRow[]>([]);
   const [backendStatus, setBackendStatus] = useState<'connected' | 'disconnected' | 'checking' | 'unknown'>('unknown');
   const [lastBackendCheck, setLastBackendCheck] = useState<number>(0);
   const BACKEND_CHECK_INTERVAL = 60000; // Only check every 60 seconds (reduced from 30)
@@ -258,6 +247,11 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   // Use refs to store latest values for useCallback without dependencies
   const backendStatusRef = useRef(backendStatus);
   const lastBackendCheckRef = useRef(lastBackendCheck);
+  const isSyncingRef = useRef(isSyncing);
+  const autoSyncInProgressRef = useRef(false);
+  const sessionSyncTriggeredRef = useRef(false);
+  const syncFromWooCommerceRef = useRef<null | (() => Promise<{ success: boolean; syncedCount: number; updatedCount: number; newCount: number; }>)>(null);
+  const syncSalesFromWooCommerceRef = useRef<null | ((daysBack?: number, customStartDate?: Date) => Promise<void>)>(null);
   
   // Keep refs in sync with state
   useEffect(() => {
@@ -267,50 +261,41 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     lastBackendCheckRef.current = lastBackendCheck;
   }, [lastBackendCheck]);
+
+  useEffect(() => {
+    isSyncingRef.current = isSyncing;
+  }, [isSyncing]);
   
   // Historical data for dashboard trends (reserved for future use)
-  const [_historicalData, _setHistoricalData] = useState(() => {
-    const stored = localStorage.getItem('historicalInventoryData');
-    return stored ? JSON.parse(stored) : {
-      inventoryValue: [] as { date: string; value: number }[],
-      poCount: [] as { date: string; count: number }[],
-      spending: [] as { date: string; amount: number }[]
-    };
-  });
+  const [_historicalData, _setHistoricalData] = useState(() => ({
+    inventoryValue: [] as { date: string; value: number }[],
+    poCount: [] as { date: string; count: number }[],
+    spending: [] as { date: string; amount: number }[]
+  }));
 
   // Settings state with localStorage persistence
-  const [settings, setSettings] = useState(() => {
-    const stored = localStorage.getItem('inventory_settings');
-    if (stored) {
-      try {
-        return JSON.parse(stored);
-      } catch (e) {
-        devError('Failed to parse settings:', e);
-      }
+  const [settings, setSettings] = useState(() => ({
+    general: {
+      companyName: 'WOO INVENTORY',
+      companyLogo: '',
+      websiteUrl: 'https://wooinventory.com'
+    },
+    email: {
+      provider: 'ses',
+      fromEmail: 'noreply@wooinventory.com',
+      fromName: 'WOO INVENTORY',
+      sesRegion: 'us-east-1',
+      sesAccessKeyId: '',
+      sesSecretAccessKey: ''
+    },
+    woocommerce: {
+      storeUrl: '',
+      consumerKey: '',
+      consumerSecret: '',
+      autoSync: true,
+      syncInterval: 'daily'
     }
-    return {
-      general: {
-        companyName: 'WOO INVENTORY',
-        companyLogo: '',
-        websiteUrl: 'https://wooinventory.com'
-      },
-      email: {
-        provider: 'ses',
-        fromEmail: 'noreply@wooinventory.com',
-        fromName: 'WOO INVENTORY',
-        sesRegion: 'us-east-1',
-        sesAccessKeyId: '',
-        sesSecretAccessKey: ''
-      },
-      woocommerce: {
-        storeUrl: '',
-        consumerKey: '',
-        consumerSecret: '',
-        autoSync: true,
-        syncInterval: 'daily'
-      }
-    };
-  });
+  }));
   
   // Initialize Products - Start with empty array, load from database
   const [products, setProducts] = useState<Product[]>([]);
@@ -346,6 +331,29 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
+  // Recovery: if session exists but currentUser is missing, reconstruct it
+  useEffect(() => {
+    if (currentUser) return;
+    const token = getSession();
+    if (!token) return;
+
+    try {
+      const decoded = atob(token);
+      const email = decoded.split(':')[0]?.trim();
+      if (!email) return;
+
+      const recoveredUser = {
+        id: 'session',
+        name: email.split('@')[0] || 'User',
+        email,
+        role: 'user'
+      };
+      setCurrentUser(recoveredUser);
+    } catch {
+      // Ignore decode errors
+    }
+  }, [currentUser]);
+
   // Load all data from database on mount (only if user is logged in)
   useEffect(() => {
     let mounted = true;
@@ -354,23 +362,42 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       try {
         setIsLoading(true);
         
-        // If user is not logged in, skip database check and use localStorage
+        let sessionUser: User | null = null;
         if (!currentUser) {
+          const token = getSession();
+          if (token) {
+            try {
+              const decoded = atob(token);
+              const email = decoded.split(':')[0]?.trim();
+              if (email) {
+                sessionUser = {
+                  id: 'session',
+                  name: email.split('@')[0] || 'User',
+                  email,
+                  role: 'user',
+                  status: 'active'
+                };
+                setCurrentUser(sessionUser);
+              }
+            } catch {
+              // Ignore decode errors
+            }
+          }
+        }
+
+        const effectiveUser = currentUser || sessionUser;
+
+        // If user is not logged in, skip database check and use localStorage
+        if (!effectiveUser) {
           devLog('User not logged in, skipping database check');
           setUseDatabase(false);
           setIsLoading(false);
           
-          // Load from localStorage for demo/preview
           if (mounted) {
-            const storedProducts = getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []);
-            const storedPOs = getFromStorage<PurchaseOrder[]>(STORAGE_KEYS.PURCHASE_ORDERS, []);
-            const storedVendors = getFromStorage<Vendor[]>(STORAGE_KEYS.VENDORS, []);
-            const storedWarehouses = getFromStorage<Warehouse[]>(STORAGE_KEYS.WAREHOUSES, []);
-            
-            setProducts(storedProducts);
-            setPurchaseOrders(storedPOs);
-            setVendors(storedVendors);
-            setWarehouses(storedWarehouses);
+            setProducts([]);
+            setPurchaseOrders([]);
+            setVendors([]);
+            setWarehouses([]);
           }
           return;
         }
@@ -419,7 +446,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
         // Load all data from database
         if (mounted) {
-          const [productsData, posData, vendorsData, warehousesData, usersData, adjustmentsData, settingsData] = await Promise.all([
+          const [productsData, posData, vendorsData, warehousesData, usersData, adjustmentsData, settingsData, salesRowsData] = await Promise.all([
             db.fetchProducts().catch(() => []),
             db.fetchPurchaseOrders().catch(() => []),
             db.fetchVendors().catch(() => []),
@@ -427,6 +454,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             db.fetchUsers().catch(() => []),
             db.fetchAdjustments().catch(() => []),
             db.fetchSettings().catch(() => null),
+            db.fetchSales().catch(() => []),
           ]);
 
           if (mounted) {
@@ -440,6 +468,13 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               user: adj.user || adj.userEmail || adj.user_email || 'System'
             }));
             setInventoryAdjustments(normalizedAdjustments);
+            setSalesRows((salesRowsData || []).map((row: any) => ({
+              sku: row.sku || 'NO-SKU',
+              productName: row.productName || row.product_name || 'Unknown Product',
+              quantity: Number(row.quantity || 0),
+              amount: Number(row.amount || 0),
+              date: row.date || row.created_at || new Date().toISOString()
+            })));
             
             if (settingsData) {
               setSettings(settingsData);
@@ -455,44 +490,6 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                 if (matchedUser) {
                   setCurrentUser(matchedUser);
                 }
-              }
-            }
-
-            // Migrate users from localStorage if they exist
-            const localUsers = getFromStorage<User[]>(STORAGE_KEYS.USERS, []);
-            if (localUsers.length > 0 && usersData.length === 0) {
-              devLog('🔄 Migrating users from localStorage to database...');
-              for (const user of localUsers) {
-                try {
-                  await db.createUser(user);
-                } catch (err) {
-                  devWarn('Failed to migrate user:', user.email, err);
-                }
-              }
-              // Reload users after migration
-              const reloadedUsers = await db.fetchUsers().catch(() => []);
-              if (mounted) {
-                setUsers(reloadedUsers || []);
-              }
-            }
-
-            // If database is empty, try migrating from localStorage
-            if (productsData.length === 0) {
-              const localProducts = getFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, []);
-              if (localProducts.length > 0) {
-                devLog('🔄 Migrating localStorage data to database...');
-                await migrateLocalStorageToDatabase();
-                // Reload from database
-                setTimeout(async () => {
-                  if (mounted) {
-                    const [reloadedProducts, reloadedUsers] = await Promise.all([
-                      db.fetchProducts().catch(() => []),
-                      db.fetchUsers().catch(() => [])
-                    ]);
-                    setProducts(reloadedProducts || []);
-                    setUsers(reloadedUsers || []);
-                  }
-                }, 500);
               }
             }
 
@@ -1326,8 +1323,6 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         email: { ...prevSettings.email, ...newSettings.email },
         woocommerce: { ...prevSettings.woocommerce, ...newSettings.woocommerce }
       };
-      
-      // Always use database - no fallback
       db.updateSettings(updated).catch(error => {
         devError('Failed to save settings to database:', error);
         toast.error('Failed to save settings', { description: error.message });
@@ -1609,23 +1604,48 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         });
         
         devLog(`📦 After filtering duplicates: ${uniqueProductsToAdd.length} products to add`);
-        
-        // Add all products at once using functional update
-        setProducts(prevProducts => {
-          const newProducts = uniqueProductsToAdd.map(product => ({
-            productType: 'simple' as const,
-            ...product,
-            id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
-          }));
-          
-          devLog(`✅ Batch adding ${newProducts.length} products. Previous count: ${prevProducts.length}, new count: ${prevProducts.length + newProducts.length}`);
-          return [...prevProducts, ...newProducts];
-        });
+
+        if (uniqueProductsToAdd.length > 0) {
+          if (useDatabase) {
+            devLog(`🗄️ Saving ${uniqueProductsToAdd.length} new products to database...`);
+            const createdProducts: Product[] = [];
+
+            for (const product of uniqueProductsToAdd) {
+              try {
+                const created = await db.createProduct({
+                  productType: 'simple' as const,
+                  ...product
+                });
+                createdProducts.push(created);
+              } catch (error: any) {
+                devWarn(`⚠️ Failed to create product ${product.sku}:`, error);
+              }
+            }
+
+            if (createdProducts.length > 0) {
+              setProducts(prevProducts => {
+                devLog(`✅ Added ${createdProducts.length} products from database. Previous count: ${prevProducts.length}, new count: ${prevProducts.length + createdProducts.length}`);
+                return [...prevProducts, ...createdProducts];
+              });
+            }
+          } else {
+            // Add all products at once using functional update (local only)
+            setProducts(prevProducts => {
+              const newProducts = uniqueProductsToAdd.map(product => ({
+                productType: 'simple' as const,
+                ...product,
+                id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+              }));
+              
+              devLog(`✅ Batch adding ${newProducts.length} products. Previous count: ${prevProducts.length}, new count: ${prevProducts.length + newProducts.length}`);
+              return [...prevProducts, ...newProducts];
+            });
+          }
+        }
       }
 
       const now = new Date();
       setLastSyncTime(now);
-      localStorage.setItem('lastWooCommerceSync', now.toISOString());
 
       devLog(`✅ Sync complete:`);
       devLog(`   - Total products from WooCommerce: ${wooProducts.length}`);
@@ -1654,6 +1674,108 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       setIsSyncing(false);
     }
   };
+
+  const getSyncIntervalMs = (interval?: string) => {
+    switch (interval) {
+      case 'hourly':
+        return 60 * 60 * 1000;
+      case 'weekly':
+        return 7 * 24 * 60 * 60 * 1000;
+      case 'daily':
+      default:
+        return 24 * 60 * 60 * 1000;
+    }
+  };
+
+  useEffect(() => {
+    if (isLoading) {
+      return;
+    }
+
+    const wooConfig = settings?.woocommerce;
+    if (!wooConfig?.autoSync) {
+      return;
+    }
+
+    if (!currentUser) {
+      return;
+    }
+
+    if (!wooConfig?.storeUrl || !wooConfig?.consumerKey || !wooConfig?.consumerSecret) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const syncIntervalMs = getSyncIntervalMs(wooConfig?.syncInterval);
+    const checkIntervalMs = Math.min(syncIntervalMs, 60 * 60 * 1000);
+
+    const attemptSync = async (reason: 'session' | 'interval', force: boolean) => {
+      if (cancelled) {
+        return false;
+      }
+
+      if (autoSyncInProgressRef.current || isSyncingRef.current) {
+        return false;
+      }
+
+      if (!force && lastSyncTime) {
+        const elapsedMs = Date.now() - lastSyncTime.getTime();
+        if (elapsedMs < syncIntervalMs) {
+          return false;
+        }
+      }
+
+      const syncFn = syncFromWooCommerceRef.current;
+      const salesSyncFn = syncSalesFromWooCommerceRef.current;
+      if (!syncFn) {
+        return false;
+      }
+
+      autoSyncInProgressRef.current = true;
+      try {
+        await syncFn();
+        const shouldSyncSales = !!salesSyncFn && (force || !lastSalesSyncTime || (Date.now() - lastSalesSyncTime.getTime()) >= syncIntervalMs);
+        if (shouldSyncSales) {
+          try {
+            await salesSyncFn?.();
+          } catch (error) {
+            devWarn(`Auto sales sync failed (${reason})`, error);
+          }
+        }
+        return true;
+      } catch (error) {
+        devWarn(`Auto-sync failed (${reason})`, error);
+        return false;
+      } finally {
+        autoSyncInProgressRef.current = false;
+      }
+    };
+
+    if (!sessionSyncTriggeredRef.current) {
+      sessionSyncTriggeredRef.current = true;
+      void attemptSync('session', true);
+    }
+
+    const intervalId = window.setInterval(() => {
+      void attemptSync('interval', false);
+    }, checkIntervalMs);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [
+    isLoading,
+    currentUser,
+    lastSyncTime,
+    lastSalesSyncTime,
+    settings?.woocommerce?.autoSync,
+    settings?.woocommerce?.syncInterval,
+    settings?.woocommerce?.storeUrl,
+    settings?.woocommerce?.consumerKey,
+    settings?.woocommerce?.consumerSecret
+  ]);
 
   // Sync sales data from WooCommerce
   // daysBack: number of days to go back (default: 60, use 365+ for full backfill)
@@ -2091,6 +2213,14 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
+  useEffect(() => {
+    syncFromWooCommerceRef.current = syncFromWooCommerce;
+  }, [syncFromWooCommerce]);
+
+  useEffect(() => {
+    syncSalesFromWooCommerceRef.current = syncSalesFromWooCommerce;
+  }, [syncSalesFromWooCommerce]);
+
   // Helper function to get actual inventory for a product (considering linked/bundle types)
   const getProductInventory = (product: Product, warehouseId?: string): number | { [warehouseId: string]: number } => {
     if (!product) return warehouseId ? 0 : {};
@@ -2147,6 +2277,16 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   const getSalesBySku = (sku: string): { quantity: number; revenue: number } => {
     let quantity = 0;
     let revenue = 0;
+
+    if (salesRows.length > 0) {
+      salesRows.forEach(row => {
+        if (row.sku && row.sku.toLowerCase() === sku.toLowerCase()) {
+          quantity += row.quantity || 0;
+          revenue += row.amount || 0;
+        }
+      });
+      return { quantity, revenue };
+    }
 
     salesData.forEach(sale => {
       sale.items.forEach(item => {

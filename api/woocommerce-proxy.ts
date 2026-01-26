@@ -8,7 +8,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import axios from 'axios';
 import { z } from 'zod';
-import { authenticateRequest, checkRateLimit, getRateLimitId } from './auth';
+import { authenticateRequest, checkRateLimit, getRateLimitId } from './auth.js';
 
 // Inline CORS headers function to avoid module resolution issues
 function setCorsHeaders(
@@ -37,13 +37,48 @@ function setCorsHeaders(
 
 // Request validation schema
 const WooCommerceProxySchema = z.object({
-  storeUrl: z.string().url('Invalid store URL format'),
+  storeUrl: z.string().min(1, 'Store URL is required'),
   consumerKey: z.string().min(10, 'Consumer key too short').max(200, 'Consumer key too long'),
   consumerSecret: z.string().min(10, 'Consumer secret too short').max(200, 'Consumer secret too long'),
-  endpoint: z.string().regex(/^\/[a-z0-9\/\-_]*$/i, 'Invalid endpoint format').max(500, 'Endpoint too long'),
+  endpoint: z.string()
+    .min(1, 'Endpoint is required')
+    .max(500, 'Endpoint too long')
+    .refine(
+      (value) =>
+        value.startsWith('/') &&
+        !value.startsWith('//') &&
+        !value.includes('://') &&
+        !/\s/.test(value),
+      'Invalid endpoint format'
+    ),
   method: z.enum(['GET', 'POST', 'PUT', 'DELETE', 'PATCH']).optional().default('GET'),
   data: z.any().optional()
 });
+
+function normalizeStoreUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+
+  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+
+  try {
+    const url = new URL(withProtocol);
+    let path = url.pathname || '';
+    const stripMarkers = ['/wp-json', '/wp-admin', '/wp-login.php'];
+
+    stripMarkers.forEach(marker => {
+      if (path.includes(marker)) {
+        path = path.split(marker)[0];
+      }
+    });
+
+    path = path.replace(/\/+$/, '');
+
+    return path && path !== '/' ? `${url.origin}${path}` : url.origin;
+  } catch {
+    return trimmed.replace(/\/+$/, '');
+  }
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Set CORS headers dynamically based on origin
@@ -91,24 +126,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const { storeUrl, consumerKey, consumerSecret, endpoint, method = 'GET', data } = validation.data;
+    const normalizedStoreUrl = normalizeStoreUrl(storeUrl);
+    if (!normalizedStoreUrl) {
+      return res.status(400).json({
+        error: 'Invalid store URL',
+        message: 'Store URL must be a valid http(s) URL'
+      });
+    }
     
     // Validate required parameters
-    if (!storeUrl || !consumerKey || !consumerSecret || !endpoint) {
+    if (!normalizedStoreUrl || !consumerKey || !consumerSecret || !endpoint) {
       return res.status(400).json({ 
         error: 'Missing required parameters',
         required: ['storeUrl', 'consumerKey', 'consumerSecret', 'endpoint']
       });
     }
     
-    console.log(`📡 Proxying ${method} request to: ${storeUrl}${endpoint}`);
+    console.log(`📡 Proxying ${method} request to: ${normalizedStoreUrl}${endpoint}`);
     
     // Create Basic Authentication header
     const basicAuth = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
     
-    // Make request to WooCommerce API
-    const response = await axios({
+    // Make request to WooCommerce API (Basic Auth first)
+    let response = await axios({
       method: method.toUpperCase(),
-      url: `${storeUrl}/wp-json/wc/v3${endpoint}`,
+      url: `${normalizedStoreUrl}/wp-json/wc/v3${endpoint}`,
       headers: {
         'Authorization': `Basic ${basicAuth}`,
         'Content-Type': 'application/json',
@@ -118,6 +160,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       timeout: 30000, // 30 second timeout
       validateStatus: () => true // Don't throw on any status code
     });
+
+    // Fallback: if Authorization header is stripped by host, try query params
+    if (response.status === 401 || response.status === 403) {
+      const fallbackUrl = new URL(`${normalizedStoreUrl}/wp-json/wc/v3${endpoint}`);
+      if (!fallbackUrl.searchParams.has('consumer_key')) {
+        fallbackUrl.searchParams.set('consumer_key', consumerKey);
+      }
+      if (!fallbackUrl.searchParams.has('consumer_secret')) {
+        fallbackUrl.searchParams.set('consumer_secret', consumerSecret);
+      }
+
+      response = await axios({
+        method: method.toUpperCase(),
+        url: fallbackUrl.toString(),
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'Woo-Inventory-Proxy/1.0'
+        },
+        data,
+        timeout: 30000,
+        validateStatus: () => true
+      });
+    }
     
     // Extract pagination info from headers
     const totalPages = parseInt(response.headers['x-wp-totalpages'] || '1', 10);

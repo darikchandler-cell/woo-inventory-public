@@ -7,7 +7,7 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { authenticateRequest, checkRateLimit, getRateLimitId } from './auth';
+import { authenticateRequest, checkRateLimit, getRateLimitId } from './auth.js';
 
 // Inline CORS headers function to avoid module resolution issues
 function setCorsHeaders(

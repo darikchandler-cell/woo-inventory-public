@@ -36,10 +36,13 @@ export default function Products() {
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [vendorFilter, setVendorFilter] = useState<string>('all');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileSearchQuery, setMobileSearchQuery] = useState('');
   const csvImportRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const rowMenuRef = useRef<HTMLDivElement>(null);
+  const rowMenuButtonRef = useRef<HTMLButtonElement>(null);
   const _menuButtonRef = useRef<HTMLButtonElement>(null);
   
   // Add Product Form State
@@ -114,6 +117,25 @@ export default function Products() {
       return () => document.removeEventListener('mousedown', handleClickOutside);
     }
   }, [openMenuId]);
+
+  // Close row actions menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (rowMenuRef.current && rowMenuRef.current.contains(target)) {
+        return;
+      }
+      if (rowMenuButtonRef.current && rowMenuButtonRef.current.contains(target)) {
+        return;
+      }
+      setOpenRowMenuId(null);
+    };
+
+    if (openRowMenuId) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [openRowMenuId]);
 
   // Debug: Log current state on mount
   useEffect(() => {
@@ -703,16 +725,52 @@ export default function Products() {
       const result = await syncFromWooCommerce();
       
       if (result && typeof result === 'object' && 'syncedCount' in result) {
-        toast.success('WooCommerce sync complete!', { 
+        toast.success('WooCommerce product sync complete!', { 
           description: `${result.newCount} new, ${result.updatedCount} updated` 
         });
       } else {
-        toast.success('WooCommerce sync complete!');
+        toast.success('WooCommerce product sync complete!');
+      }
+
+      try {
+        toast.info('Syncing WooCommerce sales...', { description: 'Fetching latest orders' });
+        await _syncSalesFromWooCommerce();
+        toast.success('WooCommerce sales sync complete!');
+      } catch (error: any) {
+        devError('Sales sync error:', error);
+        toast.error('Sales sync failed', {
+          description: error?.message || 'Please check your WooCommerce connection in Settings'
+        });
       }
     } catch (error: any) {
       devError('Sync error:', error);
       toast.error('Sync failed', { 
         description: error?.message || 'Please check your WooCommerce connection in Settings' 
+      });
+    }
+  };
+
+  const handleFullSync = async () => {
+    try {
+      const fullBackfillStart = new Date(2000, 0, 1);
+      toast.info('Running full sync...', { description: 'Products, prices, and all sales history' });
+
+      const result = await syncFromWooCommerce();
+      if (result && typeof result === 'object' && 'syncedCount' in result) {
+        toast.success('WooCommerce product sync complete!', {
+          description: `${result.newCount} new, ${result.updatedCount} updated`
+        });
+      } else {
+        toast.success('WooCommerce product sync complete!');
+      }
+
+      toast.info('Syncing WooCommerce sales...', { description: 'Backfilling all historical orders' });
+      await _syncSalesFromWooCommerce(undefined, fullBackfillStart);
+      toast.success('WooCommerce sales sync complete!');
+    } catch (error: any) {
+      devError('Full sync error:', error);
+      toast.error('Full sync failed', {
+        description: error?.message || 'Please check your WooCommerce connection in Settings'
       });
     }
   };
@@ -770,6 +828,17 @@ export default function Products() {
           >
             <RefreshIcon size={16} style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }} />
             Sync
+          </button>
+
+          <button
+            className="btn btn-secondary"
+            style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+            onClick={handleFullSync}
+            disabled={isSyncing}
+            title="Full sync (products, prices, and all sales)"
+          >
+            <RefreshIcon size={16} style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }} />
+            Full Sync
           </button>
           
           <button 
@@ -969,7 +1038,6 @@ export default function Products() {
                   <td>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxWidth: '300px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <ProductIcon size={16} color="#3b82f6" style={{ flexShrink: 0 }} />
                         <span style={{ 
                           fontWeight: 500, 
                           color: '#f1f5f9',
@@ -1111,23 +1179,20 @@ export default function Products() {
                   <td>
                     {status === 'out-of-stock' ? (
                       <span className="badge badge-danger" style={{ display: 'flex', alignItems: 'center', gap: '4px', width: 'fit-content' }}>
-                        <WarningIcon size={14} />
                         No Stock
                       </span>
                     ) : status === 'low-stock' ? (
                       <span className="badge badge-warning" style={{ display: 'flex', alignItems: 'center', gap: '4px', width: 'fit-content' }}>
-                        <WarningIcon size={14} />
                         Low Stock
                       </span>
                     ) : (
                       <span className="badge badge-success" style={{ display: 'flex', alignItems: 'center', gap: '4px', width: 'fit-content' }}>
-                        <CheckIcon size={14} />
                         In Stock
                       </span>
                     )}
                   </td>
                   <td>
-                    <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                    <div className="products-table-actions">
                       <button
                         className="btn-icon"
                         onClick={() => openAdjustModal(product)}
@@ -1149,6 +1214,62 @@ export default function Products() {
                       >
                         <TrashIcon size={16} />
                       </button>
+                    </div>
+                    <div className="products-action-menu">
+                      <button
+                        className="btn-icon"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          const isOpen = openRowMenuId === product.id;
+                          rowMenuButtonRef.current = isOpen ? null : event.currentTarget;
+                          setOpenRowMenuId(isOpen ? null : product.id);
+                        }}
+                        aria-haspopup="menu"
+                        aria-label={`Open actions for ${product.name}`}
+                        title="Actions"
+                      >
+                        <MoreVerticalIcon size={16} />
+                      </button>
+                      {openRowMenuId === product.id && (
+                        <div ref={rowMenuRef} className="products-action-menu-dropdown" role="menu">
+                          <button
+                            className="products-action-menu-item"
+                            onClick={() => {
+                              setOpenRowMenuId(null);
+                              rowMenuButtonRef.current = null;
+                              openAdjustModal(product);
+                            }}
+                            role="menuitem"
+                          >
+                            <SettingsIcon size={14} color="#10b981" />
+                            <span>Adjust Inventory</span>
+                          </button>
+                          <button
+                            className="products-action-menu-item"
+                            onClick={() => {
+                              setOpenRowMenuId(null);
+                              rowMenuButtonRef.current = null;
+                              openEditModal(product);
+                            }}
+                            role="menuitem"
+                          >
+                            <EditIcon size={14} color="#f59e0b" />
+                            <span>Edit Product</span>
+                          </button>
+                          <button
+                            className="products-action-menu-item products-action-menu-item-danger"
+                            onClick={() => {
+                              setOpenRowMenuId(null);
+                              rowMenuButtonRef.current = null;
+                              handleDeleteProduct(product);
+                            }}
+                            role="menuitem"
+                          >
+                            <TrashIcon size={14} color="#ef4444" />
+                            <span>Delete Product</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </td>
                 </tr>

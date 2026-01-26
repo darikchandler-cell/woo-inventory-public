@@ -4,7 +4,7 @@
  */
 
 import { devLog, devWarn, devError } from './logger';
-import { getCurrentUser } from './storage';
+import { getCurrentUser, getFromStorage, STORAGE_KEYS } from './storage';
 import type { User } from '../components/DataContext';
 
 // Cache for database availability check to prevent duplicate requests
@@ -43,34 +43,19 @@ function getApiBase(): string {
 
 // Get current user email for API authentication
 function getUserEmail(suppressWarning: boolean = false): string {
-  // #region agent log
-  fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:45',message:'getUserEmail called',data:{suppressWarning},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
-  // #endregion
   try {
     // First try to get from getCurrentUser (most reliable)
     const currentUser = getCurrentUser();
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:50',message:'getCurrentUser result',data:{hasCurrentUser:!!currentUser,email:currentUser?.email},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'B'})}).catch(()=>{});
-    // #endregion
     if (currentUser?.email) {
-      // #region agent log
-      fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:52',message:'Returning email from currentUser',data:{email:currentUser.email},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'B'})}).catch(()=>{});
-      // #endregion
       return currentUser.email;
     }
     
     // Fallback: try to get from localStorage directly (for backwards compatibility)
     const storedUser = localStorage.getItem('currentUser');
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:56',message:'Checking localStorage currentUser',data:{hasStoredUser:!!storedUser},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'B'})}).catch(()=>{});
-    // #endregion
     if (storedUser) {
       try {
         const parsed = JSON.parse(storedUser);
         if (parsed?.email) {
-          // #region agent log
-          fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:60',message:'Returning email from storedUser',data:{email:parsed.email},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'B'})}).catch(()=>{});
-          // #endregion
           return parsed.email;
         }
       } catch {
@@ -79,43 +64,28 @@ function getUserEmail(suppressWarning: boolean = false): string {
     }
     
     // Try to get from session token - FIX: Use correct key 'authToken' (not 'session_token')
-    const sessionToken = localStorage.getItem('authToken');
+    const sessionToken = getFromStorage<string | null>(STORAGE_KEYS.AUTH_TOKEN, null) || localStorage.getItem('authToken');
     const sessionTokenOld = localStorage.getItem('session_token'); // Backwards compatibility
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:69',message:'Checking session tokens',data:{hasAuthToken:!!sessionToken,hasSessionTokenOld:!!sessionTokenOld},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
-    // #endregion
     const session = sessionToken || sessionTokenOld;
     if (session) {
       try {
         const decoded = atob(session);
         const email = decoded.split(':')[0];
-        // #region agent log
-        fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:74',message:'Decoded session token',data:{decoded,email:email?.trim(),hasEmail:!!email?.trim()},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
-        // #endregion
         if (email && email.trim()) {
           return email.trim();
         }
       } catch (error) {
-        // #region agent log
-        fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:77',message:'Session token decode failed',data:{error:String(error)},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
-        // #endregion
         // Ignore decode errors
       }
     }
     
     // Last resort: return empty string to force error rather than wrong user
     // Only log warning if not suppressed (e.g., during availability checks)
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:85',message:'No email found - returning empty',data:{suppressWarning},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
-    // #endregion
     if (!suppressWarning) {
       devWarn('No user email found in localStorage or session');
     }
     return '';
   } catch (error) {
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:88',message:'getUserEmail error',data:{error:String(error)},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
-    // #endregion
     if (!suppressWarning) {
       devWarn('Failed to get user email from localStorage:', error);
     }
@@ -150,7 +120,6 @@ async function apiFetch(
     }
   }
   
-  // #region agent log
   console.log('[DEBUG] apiFetch preparing request', { 
     endpoint, 
     url, 
@@ -164,8 +133,6 @@ async function apiFetch(
       session_token: localStorage.getItem('session_token')
     }
   });
-  fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:104',message:'apiFetch preparing request',data:{endpoint,url,userEmail,hasEmail:!!userEmail,overrideEmail,method:options.method},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'D'})}).catch(e=>console.error('Debug log failed:',e));
-  // #endregion
 
   // Create AbortController for timeout
   const controller = new AbortController();
@@ -199,15 +166,12 @@ async function apiFetch(
       requestHeaders['X-User-Email'] = userEmail;
     }
     
-    // #region agent log
     console.log('[DEBUG] Request headers prepared', { 
       headers: requestHeaders, 
       hasXUserEmail: !!requestHeaders['X-User-Email'],
       xUserEmailValue: requestHeaders['X-User-Email'],
       allHeaderKeys: Object.keys(requestHeaders)
     });
-    fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:150',message:'Request headers prepared',data:{headers:requestHeaders,hasXUserEmail:!!requestHeaders['X-User-Email'],xUserEmailValue:requestHeaders['X-User-Email'],allHeaderKeys:Object.keys(requestHeaders)},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'D'})}).catch(e=>console.error('Debug log failed:',e));
-    // #endregion
     
     // CRITICAL: Verify body is being sent correctly
     const bodyToSend = options.body;
@@ -258,9 +222,6 @@ async function apiFetch(
     });
 
     clearTimeout(timeoutId);
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:123',message:'API response received',data:{status:response.status,statusText:response.statusText,ok:response.ok,url},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'E'})}).catch(()=>{});
-    // #endregion
 
     if (!response.ok) {
       const isDev = typeof window !== 'undefined' && 
@@ -511,7 +472,6 @@ export async function createUser(user: any): Promise<User> {
                 (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
   
   devLog('📡 Creating user via API:', user.email);
-  // #region agent log
   console.log('[DEBUG] createUser called', { 
     email: user.email, 
     isDev,
@@ -522,8 +482,6 @@ export async function createUser(user: any): Promise<User> {
       allKeys: Object.keys(localStorage).filter(k => k.includes('user') || k.includes('auth') || k.includes('session'))
     }
   });
-  fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:354',message:'createUser called',data:{email:user.email,isDev,userObject:user},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(e=>console.error('Debug log failed:',e));
-  // #endregion
   try {
     // CRITICAL: Verify user object has email before proceeding
     if (!user || !user.email) {
@@ -559,10 +517,7 @@ export async function createUser(user: any): Promise<User> {
     }, false, isDev, user.email); // Pass user.email as overrideEmail to ensure header is set
     
     devLog('✅ User API response:', result);
-    // #region agent log
     console.log('[DEBUG] createUser success', { result });
-    fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:365',message:'createUser success',data:{result},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(e=>console.error('Debug log failed:',e));
-    // #endregion
     
     // Validate response has required fields
     if (!result || !result.id || !result.email) {
@@ -571,10 +526,7 @@ export async function createUser(user: any): Promise<User> {
     
     return result as User;
   } catch (error: any) {
-    // #region agent log
     console.error('[DEBUG] createUser error', { error: error.message, name: error.name });
-    fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'utils/database.ts:375',message:'createUser error',data:{error:error.message,name:error.name,stack:error.stack},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(e=>console.error('Debug log failed:',e));
-    // #endregion
     // Only log if it's not a ConnectionError (those are expected when server isn't running)
     if (error.name !== 'ConnectionError') {
       devError('❌ User creation API error:', error);

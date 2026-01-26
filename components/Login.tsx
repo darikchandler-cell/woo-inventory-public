@@ -93,7 +93,7 @@ export default function Login({ onLogin }: LoginProps) {
       const token = btoa(email + ':' + Date.now());
       setSession(token, _keepSignedIn);
       
-      // Play welcome sounds (ding + voice) - toast removed to avoid duplicate with App.tsx welcome
+      // Play welcome ding - toast removed to avoid duplicate with App.tsx welcome
       playWelcomeSounds();
     }
   };

@@ -61,15 +61,22 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showAppLogo, setShowAppLogo] = useState(false);
   const [showTechStack, setShowTechStack] = useState(false);
+  const generalSettings = getGeneralSettings(settings);
+  const hasCompanyLogo = Boolean(generalSettings.companyLogo);
 
   // Mobile logo rotation effect - every 30 seconds
   useEffect(() => {
+    if (!hasCompanyLogo) {
+      setShowAppLogo(true);
+      return;
+    }
+
     const interval = setInterval(() => {
       setShowAppLogo(prev => !prev);
     }, 30000); // 30 seconds
 
     return () => clearInterval(interval);
-  }, []);
+  }, [hasCompanyLogo]);
 
   // Check backend status on mount and periodically
   useEffect(() => {
@@ -117,15 +124,19 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
           justifyContent: 'center', 
           gap: '12px', 
           width: '100%', 
-          height: '70px',
-          minHeight: '70px',
-          maxHeight: '70px',
+          height: '79px',
+          minHeight: '79px',
+          maxHeight: '79px',
           padding: '0 12px',
           paddingTop: 0,
-          marginTop: '-20px',
+          marginTop: '-19px',
           marginBottom: 0
         }}>
-          <Logo size={32} variant="icon" websiteUrl={getGeneralSettings(settings).websiteUrl} />
+          <Logo 
+            size={32} 
+            variant="icon" 
+            onClick={() => handleMenuItemClick('dashboard')}
+          />
           <span className="mobile-brand-name">WOO INVENTORY</span>
         </div>
 
@@ -170,32 +181,24 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
       </aside>
       
       <div className="main-content">
-        <div className="topbar" style={{ height: '70px', maxHeight: '70px', minHeight: '70px', overflow: 'hidden', padding: '0 16px' }}>
-          {/* Mobile User Icon - Left Side */}
-          <div 
-            className="mobile-user-icon mobile-user-left"
-            onClick={() => setShowUserMenu(!showUserMenu)}
-            style={{ cursor: 'pointer' }}
-          >
-            <div className="user-avatar" style={{ width: '32px', height: '32px', fontSize: '14px' }}>
-              {currentUser ? (currentUser.name?.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2) || currentUser.email[0].toUpperCase()) : 'U'}
-            </div>
-          </div>
-
+        <div className="topbar">
           <div className="topbar-left">
-            <button
-              className="menu-toggle desktop-menu-toggle"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-label="Toggle menu"
+            {/* Mobile User Icon - Left Side */}
+            <div 
+              className="mobile-user-icon mobile-user-left"
+              onClick={() => setShowUserMenu(!showUserMenu)}
+              style={{ cursor: 'pointer' }}
             >
-              <MenuIcon size={20} color="#cbd5e1" />
-            </button>
+              <div className="user-avatar" style={{ width: '32px', height: '32px', fontSize: '14px' }}>
+                {currentUser ? (currentUser.name?.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2) || currentUser.email[0].toUpperCase()) : 'U'}
+              </div>
+            </div>
 
             {/* Logo Section */}
             <div className="mobile-header-logo">
               <div className="mobile-only-header" style={{ 
                 alignItems: 'center', 
-                justifyContent: 'center', 
+                justifyContent: 'flex-start', 
                 position: 'relative', 
                 minWidth: '200px', 
                 height: '40px' 
@@ -210,9 +213,9 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                   transition: 'opacity 1s ease-in-out',
                   pointerEvents: showAppLogo ? 'none' : 'auto'
                 }}>
-                  {getGeneralSettings(settings).companyLogo ? (
+                  {hasCompanyLogo ? (
                     <a 
-                      href={getGeneralSettings(settings).websiteUrl || 'https://backyardlandscapesupply.com'} 
+                      href={generalSettings.websiteUrl || 'https://backyardlandscapesupply.com'} 
                       target="_blank" 
                       rel="noopener noreferrer"
                       style={{ 
@@ -228,7 +231,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                       aria-label="Visit company website"
                     >
                       <img 
-                        src={getGeneralSettings(settings).companyLogo} 
+                        src={generalSettings.companyLogo} 
                         alt="Company Logo" 
                         className="logo-pinch-animation"
                         style={{ 
@@ -268,11 +271,11 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
             {/* Brand Header - Desktop Only */}
             <div className="brand-header-desktop">
               <span className="brand-name" style={{ color: 'white', WebkitTextFillColor: 'white', background: 'none' }}>WOO INVENTORY</span>
-              {getGeneralSettings(settings).companyLogo && (
+              {hasCompanyLogo && (
                 <>
                   <span className="brand-separator">|</span>
                   <a 
-                    href={getGeneralSettings(settings).websiteUrl || 'https://backyardlandscapesupply.com'} 
+                    href={generalSettings.websiteUrl || 'https://backyardlandscapesupply.com'} 
                     target="_blank" 
                     rel="noopener noreferrer"
                     style={{ 
@@ -288,7 +291,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                     aria-label="Visit company website"
                   >
                     <img 
-                      src={getGeneralSettings(settings).companyLogo} 
+                      src={generalSettings.companyLogo} 
                       alt="Company Logo" 
                       className="brand-logo logo-pinch-animation"
                       style={{

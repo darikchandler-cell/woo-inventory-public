@@ -11,14 +11,27 @@ const packageJson = JSON.parse(readFileSync('./package.json', 'utf-8'));
 // Get git version (commit hash or tag)
 let gitVersion = 'unknown';
 try {
-  // Try to get git describe (tag + commits) or short commit hash
-  gitVersion = execSync('git describe --tags --always 2>/dev/null || git rev-parse --short HEAD 2>/dev/null', { 
-    encoding: 'utf-8',
-    stdio: ['ignore', 'pipe', 'ignore']
-  }).trim();
+  // Try to get git describe (tag + commits) first
+  try {
+    gitVersion = execSync('git describe --tags --always', { 
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).trim();
+  } catch {
+    // If git describe fails, try to get short commit hash
+    try {
+      gitVersion = execSync('git rev-parse --short HEAD', { 
+        encoding: 'utf-8',
+        stdio: ['ignore', 'pipe', 'ignore']
+      }).trim();
+    } catch {
+      // If both fail, keep as 'unknown'
+      gitVersion = 'unknown';
+    }
+  }
 } catch {
-  // Fallback to package.json version if git is not available
-  gitVersion = packageJson.version;
+  // Final fallback - keep as 'unknown' so version.ts can use package.json version
+  gitVersion = 'unknown';
 }
 
 // Vite plugin to exclude /api routes from Vite handling

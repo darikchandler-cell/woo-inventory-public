@@ -331,17 +331,11 @@ function AppContent() {
       const normalizedEmail = trimmedEmail; // Always use normalized (lowercase) email
       
       // Set session for the user - WAIT for it to complete before making API calls
-      // #region agent log
       console.log('[DEBUG] Setting session token', { email: normalizedEmail });
-      fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'App.tsx:334',message:'Setting session token',data:{email:normalizedEmail,keepSignedIn},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(e=>console.error('Debug log failed:',e));
-      // #endregion
       const { setSession, setCurrentUser: setCurrentUserStorage } = await import('./utils/storage');
       const token = btoa(normalizedEmail + ':' + Date.now()); // Simple demo token
       setSession(token, keepSignedIn); // Save session to localStorage
-      // #region agent log
       console.log('[DEBUG] Session token saved', { email: normalizedEmail, tokenLength: token.length });
-      fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'App.tsx:339',message:'Session token saved',data:{email:normalizedEmail,tokenLength:token.length},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(e=>console.error('Debug log failed:',e));
-      // #endregion
       // Also set currentUser immediately so getUserEmail() can find it
       const tempUser = {
         id: 'temp',
@@ -350,10 +344,7 @@ function AppContent() {
         role: isAdminLogin ? 'Administrator' : 'user'
       };
       setCurrentUserStorage(tempUser);
-      // #region agent log
       console.log('[DEBUG] CurrentUser set temporarily', { email: normalizedEmail });
-      fetch('http://127.0.0.1:7243/ingest/0e9d8f0b-d4ab-48a1-97df-6ba81eae0374',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'App.tsx:350',message:'CurrentUser set temporarily',data:{email:normalizedEmail},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'B'})}).catch(e=>console.error('Debug log failed:',e));
-      // #endregion
       
       // CRITICAL: Verify email is actually in localStorage before proceeding
       const verifyEmail = getCurrentUser()?.email || localStorage.getItem('currentUser') ? JSON.parse(localStorage.getItem('currentUser') || '{}')?.email : null;

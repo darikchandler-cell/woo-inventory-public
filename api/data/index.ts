@@ -963,7 +963,7 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
   
   const { id, ...updates } = req.body;
 
-  if (!id) {
+  if (!id && type !== 'settings') {
     return res.status(400).json({ error: 'ID required for update' });
   }
 

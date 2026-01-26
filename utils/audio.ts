@@ -98,16 +98,10 @@ export function speakWelcome(userName?: string): void {
 }
 
 /**
- * Play welcome sounds (ding + voice)
+ * Play welcome sound (ding only)
  */
-export function playWelcomeSounds(userName?: string): void {
-  // Play ding first
+export function playWelcomeSounds(): void {
   playDing();
-  
-  // Then speak after a short delay
-  setTimeout(() => {
-    speakWelcome(userName);
-  }, 200);
 }
 
 /**

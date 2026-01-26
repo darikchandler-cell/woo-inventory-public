@@ -6,7 +6,7 @@
  * This uses a backend proxy server to bypass CORS restrictions.
  */
 
-import { getCurrentUser } from './storage';
+import { getCurrentUser, getFromStorage, STORAGE_KEYS } from './storage';
 
 /**
  * Get current user email for API authentication
@@ -23,6 +23,21 @@ function getUserEmail(): string {
       const parsed = JSON.parse(stored);
       if (parsed?.email) {
         return parsed.email;
+      }
+    }
+    // Try session token fallback (authToken or legacy session_token)
+    const sessionToken = getFromStorage<string | null>(STORAGE_KEYS.AUTH_TOKEN, null) ||
+      localStorage.getItem('authToken') ||
+      localStorage.getItem('session_token');
+    if (sessionToken) {
+      try {
+        const decoded = atob(sessionToken);
+        const email = decoded.split(':')[0]?.trim();
+        if (email) {
+          return email;
+        }
+      } catch {
+        // Ignore decode errors
       }
     }
     console.warn('No user email found for WooCommerce API authentication');
@@ -113,6 +128,37 @@ function debugLog(...args: any[]) {
   }
 }
 
+/**
+ * Normalize a WooCommerce store URL to the site root.
+ * - Adds https:// if missing
+ * - Removes /wp-json/*, /wp-admin, /wp-login.php
+ * - Trims trailing slashes
+ */
+export function normalizeStoreUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+
+  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+
+  try {
+    const url = new URL(withProtocol);
+    let path = url.pathname || '';
+    const stripMarkers = ['/wp-json', '/wp-admin', '/wp-login.php'];
+
+    stripMarkers.forEach(marker => {
+      if (path.includes(marker)) {
+        path = path.split(marker)[0];
+      }
+    });
+
+    path = path.replace(/\/+$/, '');
+
+    return path && path !== '/' ? `${url.origin}${path}` : url.origin;
+  } catch {
+    return trimmed.replace(/\/+$/, '');
+  }
+}
+
 export interface WooCommerceConfig {
   storeUrl: string;
   consumerKey: string;
@@ -157,7 +203,8 @@ export interface WooCommerceOrder {
  * Validate WooCommerce configuration
  */
 export function validateWooConfig(config: WooCommerceConfig): { valid: boolean; error?: string } {
-  if (!config.storeUrl) {
+  const normalizedStoreUrl = normalizeStoreUrl(config.storeUrl);
+  if (!normalizedStoreUrl) {
     return { valid: false, error: 'Store URL is required' };
   }
   
@@ -169,9 +216,9 @@ export function validateWooConfig(config: WooCommerceConfig): { valid: boolean; 
     return { valid: false, error: 'Consumer Secret is required' };
   }
   
-  // Validate URL format
+  // Validate URL format (allow missing protocol by normalizing first)
   try {
-    const url = new URL(config.storeUrl);
+    const url = new URL(normalizedStoreUrl);
     if (!url.protocol.startsWith('http')) {
       return { valid: false, error: 'Store URL must start with http:// or https://' };
     }
@@ -202,7 +249,7 @@ export async function fetchWooCommerceProducts(
       
       const endpoint = `/products?per_page=${perPage}&page=${page}`;
       const requestBody = {
-        storeUrl: config.storeUrl.replace(/\/$/, ''),
+        storeUrl: normalizeStoreUrl(config.storeUrl),
         consumerKey: config.consumerKey,
         consumerSecret: config.consumerSecret,
         endpoint: endpoint,
@@ -282,7 +329,7 @@ export async function fetchWooCommerceProducts(
       };
     } else {
       // Direct call (will fail with CORS - only use for backend/server environments)
-      const storeUrl = config.storeUrl.replace(/\/$/, '');
+      const storeUrl = normalizeStoreUrl(config.storeUrl);
       const apiUrl = `${storeUrl}/wp-json/wc/v3/products`;
       const auth = btoa(`${config.consumerKey}:${config.consumerSecret}`);
       
@@ -441,7 +488,10 @@ export async function testWooCommerceConnection(
       }
     }
     
-    const result = await fetchWooCommerceProducts(config, 1, 10);
+    const result = await fetchWooCommerceProducts({
+      ...config,
+      storeUrl: normalizeStoreUrl(config.storeUrl)
+    }, 1, 10);
     
     if (result.success && result.products) {
       return {
@@ -500,7 +550,7 @@ export async function updateWooCommerceStock(
           'X-User-Email': userEmail, // Required for API authentication
         },
         body: JSON.stringify({
-          storeUrl: config.storeUrl.replace(/\/$/, ''),
+          storeUrl: normalizeStoreUrl(config.storeUrl),
           consumerKey: config.consumerKey,
           consumerSecret: config.consumerSecret,
           endpoint: endpoint,
@@ -542,7 +592,7 @@ export async function updateWooCommerceStock(
       };
     } else {
       // Direct call (will fail with CORS - only use for backend/server environments)
-      const storeUrl = config.storeUrl.replace(/\/$/, '');
+      const storeUrl = normalizeStoreUrl(config.storeUrl);
       const apiUrl = `${storeUrl}/wp-json/wc/v3/products/${productId}`;
       const auth = btoa(`${config.consumerKey}:${config.consumerSecret}`);
       
@@ -675,7 +725,7 @@ export async function fetchWooCommerceOrders(
       console.log('🛒 Fetching WooCommerce orders via proxy:', PROXY_URL);
       
       const requestBody = {
-        storeUrl: config.storeUrl.replace(/\/$/, ''),
+        storeUrl: normalizeStoreUrl(config.storeUrl),
         consumerKey: config.consumerKey,
         consumerSecret: config.consumerSecret,
         endpoint: endpoint,
@@ -744,7 +794,7 @@ export async function fetchWooCommerceOrders(
       };
     } else {
       // Direct call (will fail with CORS)
-      const storeUrl = config.storeUrl.replace(/\/$/, '');
+      const storeUrl = normalizeStoreUrl(config.storeUrl);
       let apiUrl = `${storeUrl}/wp-json/wc/v3/orders?per_page=${perPage}&page=${page}&status=completed,processing,on-hold,pending,cancelled,refunded,failed`;
       
       if (startDate) {

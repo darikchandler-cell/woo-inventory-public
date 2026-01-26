@@ -32,6 +32,31 @@ function setCorsHeaders(
   res.setHeader('Access-Control-Allow-Credentials', 'true');
 }
 
+function normalizeStoreUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+
+  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+
+  try {
+    const url = new URL(withProtocol);
+    let path = url.pathname || '';
+    const stripMarkers = ['/wp-json', '/wp-admin', '/wp-login.php'];
+
+    stripMarkers.forEach(marker => {
+      if (path.includes(marker)) {
+        path = path.split(marker)[0];
+      }
+    });
+
+    path = path.replace(/\/+$/, '');
+
+    return path && path !== '/' ? `${url.origin}${path}` : url.origin;
+  } catch {
+    return trimmed.replace(/\/+$/, '');
+  }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Set CORS headers dynamically based on origin
   setCorsHeaders(req, res);
@@ -50,8 +75,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const { storeUrl, consumerKey, consumerSecret } = req.body;
+    const normalizedStoreUrl = normalizeStoreUrl(storeUrl || '');
     
-    if (!storeUrl || !consumerKey || !consumerSecret) {
+    if (!normalizedStoreUrl || !consumerKey || !consumerSecret) {
       return res.status(400).json({ 
         error: 'Missing required parameters',
         required: ['storeUrl', 'consumerKey', 'consumerSecret']
@@ -60,10 +86,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     
     const auth = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
     
-    // Test with a simple system status call
-    const response = await axios({
+    // Test with a simple system status call (Basic Auth first)
+    let response = await axios({
       method: 'GET',
-      url: `${storeUrl}/wp-json/wc/v3/system_status`,
+      url: `${normalizedStoreUrl}/wp-json/wc/v3/system_status`,
       headers: {
         'Authorization': `Basic ${auth}`,
         'Content-Type': 'application/json'
@@ -71,6 +97,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       timeout: 10000,
       validateStatus: () => true // Don't throw on any status code, we'll check it manually
     });
+
+    // Fallback: if Authorization header is stripped, try query params
+    if (response.status === 401 || response.status === 403) {
+      const fallbackUrl = new URL(`${normalizedStoreUrl}/wp-json/wc/v3/system_status`);
+      if (!fallbackUrl.searchParams.has('consumer_key')) {
+        fallbackUrl.searchParams.set('consumer_key', consumerKey);
+      }
+      if (!fallbackUrl.searchParams.has('consumer_secret')) {
+        fallbackUrl.searchParams.set('consumer_secret', consumerSecret);
+      }
+
+      response = await axios({
+        method: 'GET',
+        url: fallbackUrl.toString(),
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        timeout: 10000,
+        validateStatus: () => true
+      });
+    }
     
     // Only mark as successful if status is 200-299
     if (response.status >= 200 && response.status < 300) {

@@ -18,6 +18,7 @@ const HelpIcon = ({ size = 20, color = 'currentColor' }: { size?: number; color?
 export default function Settings() {
   const { settings, updateSettings, warehouses, addWarehouse, updateWarehouse, deleteWarehouse, users, addUser, updateUser, deleteUser, deletedProducts = [], restoreProduct, inventoryAdjustments = [] } = useData();
   const [activeTab, setActiveTab] = useState('general');
+  const [showMobileTabs, setShowMobileTabs] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const generalSettingsObj = getGeneralSettings(settings);
   const wooSettingsObj = getWooCommerceSettings(settings);
@@ -106,6 +107,24 @@ export default function Settings() {
   // User editing state
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [editingUserData, setEditingUserData] = useState({ name: '', email: '' });
+
+  const settingsTabs = [
+    { id: 'general', label: 'General', Icon: SettingsIcon },
+    { id: 'email', label: 'Email', Icon: EmailIcon },
+    { id: 'woocommerce', label: 'WooCommerce', Icon: GlobeIcon },
+    { id: 'warehouses', label: 'Warehouses', Icon: BuildingIcon },
+    { id: 'users', label: 'Users', Icon: UserIcon },
+    { id: 'inventory', label: 'Inventory', Icon: ClipboardIcon },
+    { id: 'trash', label: `Trash (${deletedProducts?.length || 0})`, Icon: TrashIcon },
+    { id: 'help', label: 'Help', Icon: HelpIcon }
+  ];
+
+  const activeTabLabel = settingsTabs.find(tab => tab.id === activeTab)?.label || 'Settings';
+
+  const handleTabSelect = (tabId: string) => {
+    setActiveTab(tabId);
+    setShowMobileTabs(false);
+  };
 
   // Close warehouse menu when clicking outside
   useEffect(() => {
@@ -489,96 +508,72 @@ export default function Settings() {
       <div className="settings-tabs">
         {/* Desktop: Buttons - Hidden on mobile */}
         <div className="settings-tabs-desktop">
-          <button
-            className={`settings-tab ${activeTab === 'general' ? 'active' : ''}`}
-            onClick={() => setActiveTab('general')}
-          >
-            <SettingsIcon size={18} />
-            General
-          </button>
-          <button
-            className={`settings-tab ${activeTab === 'email' ? 'active' : ''}`}
-            onClick={() => setActiveTab('email')}
-          >
-            <EmailIcon size={18} />
-            Email
-          </button>
-          <button
-            className={`settings-tab ${activeTab === 'woocommerce' ? 'active' : ''}`}
-            onClick={() => setActiveTab('woocommerce')}
-          >
-            <GlobeIcon size={18} />
-            WooCommerce
-          </button>
-          <button
-            className={`settings-tab ${activeTab === 'warehouses' ? 'active' : ''}`}
-            onClick={() => setActiveTab('warehouses')}
-          >
-            <BuildingIcon size={18} />
-            Warehouses
-          </button>
-          <button
-            className={`settings-tab ${activeTab === 'users' ? 'active' : ''}`}
-            onClick={() => setActiveTab('users')}
-          >
-            <UserIcon size={18} />
-            Users
-          </button>
-          <button
-            className={`settings-tab ${activeTab === 'inventory' ? 'active' : ''}`}
-            onClick={() => setActiveTab('inventory')}
-          >
-            <ClipboardIcon size={18} />
-            Inventory
-          </button>
-          <button
-            className={`settings-tab ${activeTab === 'trash' ? 'active' : ''}`}
-            onClick={() => setActiveTab('trash')}
-          >
-            <TrashIcon size={18} />
-            Trash ({deletedProducts?.length || 0})
-          </button>
-          <button
-            className={`settings-tab ${activeTab === 'help' ? 'active' : ''}`}
-            onClick={() => setActiveTab('help')}
-          >
-            <HelpIcon size={18} />
-            Help
-          </button>
+          {settingsTabs.map(tab => (
+            <button
+              key={tab.id}
+              className={`settings-tab ${activeTab === tab.id ? 'active' : ''}`}
+              onClick={() => handleTabSelect(tab.id)}
+            >
+              <tab.Icon size={18} />
+              {tab.label}
+            </button>
+          ))}
         </div>
 
         {/* Mobile: Dropdown - Hidden on desktop */}
-        <div className="settings-tabs-mobile" style={{ display: 'none' }}>
-          <select
-            value={activeTab}
-            onChange={(e) => setActiveTab(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '12px 16px',
-              background: 'rgba(15, 23, 42, 0.6)',
-              border: '1px solid rgba(148, 163, 184, 0.2)',
-              borderRadius: '8px',
-              color: '#cbd5e1',
-              fontSize: '14px',
-              cursor: 'pointer',
-              appearance: 'none',
-              backgroundImage: `url("data:image/svg+xml,%3Csvg width='12' height='8' viewBox='0 0 12 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L6 6L11 1' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`,
-              backgroundRepeat: 'no-repeat',
-              backgroundPosition: 'right 16px center',
-              paddingRight: '40px'
-            }}
+        <div className="settings-tabs-mobile">
+          <button
+            className="btn btn-secondary settings-tabs-trigger"
+            onClick={() => setShowMobileTabs(true)}
+            type="button"
           >
-            <option value="general">General</option>
-            <option value="email">Email</option>
-            <option value="woocommerce">WooCommerce</option>
-            <option value="warehouses">Warehouses</option>
-            <option value="users">Users</option>
-            <option value="inventory">Inventory</option>
-            <option value="trash">Trash ({deletedProducts?.length || 0})</option>
-            <option value="help">Help</option>
-          </select>
+            <span className="settings-tabs-trigger-content">
+              <SettingsIcon size={16} />
+              {activeTabLabel}
+            </span>
+            <MoreVerticalIcon size={16} />
+          </button>
         </div>
       </div>
+
+      {showMobileTabs && (
+        <div
+          className="modal-overlay"
+          onClick={() => setShowMobileTabs(false)}
+        >
+          <div
+            className="modal mobile-tabs-modal"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2>Settings Sections</h2>
+              <button
+                className="modal-close"
+                onClick={() => setShowMobileTabs(false)}
+                aria-label="Close settings sections"
+                type="button"
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <div className="mobile-tabs-list">
+                {settingsTabs.map(tab => (
+                  <button
+                    key={tab.id}
+                    className={`mobile-tab-item ${activeTab === tab.id ? 'active' : ''}`}
+                    onClick={() => handleTabSelect(tab.id)}
+                    type="button"
+                  >
+                    <tab.Icon size={18} />
+                    <span>{tab.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* General Settings */}
       {activeTab === 'general' && (
@@ -1001,13 +996,7 @@ export default function Settings() {
               )}
 
               {/* Action Buttons */}
-              <div style={{ 
-                paddingTop: '24px', 
-                borderTop: '1px solid rgba(148, 163, 184, 0.2)',
-                display: 'flex',
-                gap: '12px',
-                flexWrap: 'wrap'
-              }}>
+              <div className="settings-action-buttons">
                 <button
                   className="btn btn-primary"
                   onClick={handleSaveEmailSettings}
@@ -1038,12 +1027,9 @@ export default function Settings() {
                 padding: '16px',
                 background: 'rgba(59, 130, 246, 0.05)',
                 border: '1px solid rgba(59, 130, 246, 0.2)',
-                borderRadius: '8px'
-              }}>
-                <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0, lineHeight: 1.6 }}>
-                  <strong style={{ color: '#3b82f6' }}>Testing:</strong> Click "Test Email Configuration" to send a test email to your From Email address. This verifies your settings are correct.
-                </p>
-              </div>
+                borderRadius: '8px',
+                height: '100px'
+              }} />
             </div>
           </div>
         </div>
@@ -1112,14 +1098,7 @@ export default function Settings() {
                 </select>
               </div>
 
-              <div style={{ 
-                marginTop: '24px', 
-                paddingTop: '24px', 
-                borderTop: '1px solid rgba(148, 163, 184, 0.2)',
-                display: 'flex',
-                gap: '12px',
-                flexWrap: 'wrap'
-              }}>
+              <div className="settings-action-buttons" style={{ marginTop: '24px' }}>
                 <button
                   className="btn btn-primary"
                   onClick={handleSaveWooSettings}

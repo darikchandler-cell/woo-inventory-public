@@ -114,6 +114,7 @@ export interface InventoryAdjustment {
   reason: string;
   date: string;
   user: string;
+  userEmail?: string;
 }
 
 export interface SalesData {
@@ -434,7 +435,11 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             setVendors(vendorsData || []);
             setWarehouses(warehousesData || []);
             setUsers(usersData || []);
-            setInventoryAdjustments(adjustmentsData || []);
+            const normalizedAdjustments = (adjustmentsData || []).map((adj: any) => ({
+              ...adj,
+              user: adj.user || adj.userEmail || adj.user_email || 'System'
+            }));
+            setInventoryAdjustments(normalizedAdjustments);
             
             if (settingsData) {
               setSettings(settingsData);
@@ -710,7 +715,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             adjustment,
             reason: `${reason} (Linked from ${product.sku})`,
             date: new Date().toISOString(),
-            user: currentUser?.name || 'System'
+            user: currentUser?.name || currentUser?.email || 'System',
+            userEmail: currentUser?.email || currentUser?.name || 'System'
           };
           
           setInventoryAdjustments([adjustmentLog, ...inventoryAdjustments]);
@@ -751,13 +757,14 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               adjustment: componentAdjustment,
               reason: `${reason} (Bundle component: ${component.quantity}x per bundle)`,
               date: new Date().toISOString(),
-              user: currentUser?.name || 'System'
+              user: currentUser?.name || currentUser?.email || 'System',
+              userEmail: currentUser?.email || currentUser?.name || 'System'
             });
           }
         });
         
         if (adjustmentLogs.length > 0) {
-          setInventoryAdjustments([...adjustmentLogs, ...inventoryAdjustments]);
+              setInventoryAdjustments([...adjustmentLogs, ...inventoryAdjustments]);
           
           // Save adjustments to database - always use database
           adjustmentLogs.forEach(log => {
@@ -787,10 +794,16 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           adjustment,
           reason,
           date: new Date().toISOString(),
-          user: currentUser?.name || currentUser?.email || 'System'
+          user: currentUser?.name || currentUser?.email || 'System',
+          userEmail: currentUser?.email || currentUser?.name || 'System'
         };
         
         setInventoryAdjustments([adjustmentLog, ...inventoryAdjustments]);
+        
+        // Save adjustment to database - always use database
+        db.createAdjustment(adjustmentLog).catch(err => {
+          devError('Failed to save adjustment to database:', err);
+        });
       }
     }
   };
@@ -956,7 +969,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                   adjustment: item.qty,
                   reason: `PO ${po.poNumber} received (Linked from ${product.sku})`,
                   date: now,
-                  user: userName
+                  user: userName,
+                  userEmail: currentUser?.email || userName
                 };
                 
                 setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
@@ -998,7 +1012,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                     adjustment: componentQtyToAdd,
                     reason: `PO ${po.poNumber} received (Bundle component: ${component.quantity}x per bundle, ${item.qty} bundles)`,
                     date: now,
-                    user: userName
+                    user: userName,
+                    userEmail: currentUser?.email || userName
                   };
                   
                   setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
@@ -1037,7 +1052,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                 adjustment: item.qty,
                 reason: `PO ${po.poNumber} received`,
                 date: now,
-                user: userName
+                user: userName,
+                userEmail: currentUser?.email || userName
               };
               
               setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
@@ -1463,7 +1479,6 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       if (warehouses.length === 0) {
         devWarn('⚠️ No warehouses found. Creating default warehouse for sync.');
         const defaultWarehouse = {
-          id: 'default-warehouse',
           name: 'Default Warehouse',
           address: 'Main Location',
           city: 'Main City',
@@ -1471,8 +1486,20 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           zip: '90210',
           country: 'USA'
         };
-        setWarehouses([defaultWarehouse]);
-        defaultWarehouseId = defaultWarehouse.id;
+        
+        if (useDatabase) {
+          try {
+            const createdWarehouse = await db.createWarehouse(defaultWarehouse);
+            setWarehouses([createdWarehouse]);
+            defaultWarehouseId = createdWarehouse.id;
+          } catch (error) {
+            devError('Failed to create default warehouse in database:', error);
+          }
+        } else {
+          const localWarehouse = { id: 'default-warehouse', ...defaultWarehouse };
+          setWarehouses([localWarehouse]);
+          defaultWarehouseId = localWarehouse.id;
+        }
       }
 
       // Collect all products to add/update
@@ -1909,7 +1936,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                   adjustment: componentAdjustment,
                   reason: `${reason} (Bundle: ${component.quantity}x per bundle)`,
                   date: new Date().toISOString(),
-                  user: 'WooCommerce Sync'
+                  user: 'WooCommerce Sync',
+                  userEmail: currentUser?.email || 'woocommerce-sync'
                 });
                 
                 devLog(`   ✅ ${componentProduct.name} (${componentProduct.sku}): ${componentCurrentQty} → ${componentNewQty} (${componentAdjustment > 0 ? '+' : ''}${componentAdjustment})`);
@@ -1943,7 +1971,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               adjustment: qtyAdjustment,
               reason,
               date: new Date().toISOString(),
-              user: 'WooCommerce Sync'
+              user: 'WooCommerce Sync',
+              userEmail: currentUser?.email || 'woocommerce-sync'
             });
             
             devLog(`   ✅ ${targetProduct.name} (${targetProduct.sku}): ${targetCurrentQty} → ${targetNewQty} (${qtyAdjustment > 0 ? '+' : ''}${qtyAdjustment})`);

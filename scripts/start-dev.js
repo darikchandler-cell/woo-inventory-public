@@ -5,8 +5,7 @@
  * This script manages both servers and provides a unified output
  */
 
-const { spawn } = require('child_process');
-const path = require('path');
+import { spawn } from 'child_process';
 
 console.log('🚀 Starting development servers...\n');
 console.log('📦 Frontend (Vite): http://localhost:4010');
@@ -44,7 +43,7 @@ process.on('exit', cleanup);
 
 // Start Vercel dev server
 console.log('🔌 Starting Vercel dev server (port 3001)...');
-vercelProcess = spawn('vercel', ['dev', '--listen', '3001'], {
+vercelProcess = spawn('vercel', ['dev', '--listen', '3001', '--local-config', 'vercel.dev.json'], {
   stdio: 'pipe',
   shell: true,
   cwd: process.cwd()

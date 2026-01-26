@@ -13,8 +13,8 @@ function getUserEmail(): string {
     if (currentUser?.email) {
       return currentUser.email;
     }
-    // Try to get from session
-    const session = localStorage.getItem('session_token');
+    // Try to get from session token (current key) or legacy key
+    const session = localStorage.getItem('authToken') || localStorage.getItem('session_token');
     if (session) {
       try {
         const decoded = atob(session);
@@ -66,7 +66,7 @@ export async function sendEmail(config: EmailConfig, emailData: EmailData): Prom
     
     const apiUrl = isProduction 
       ? '/api/send-email'
-      : (import.meta.env.VITE_PROXY_URL?.replace('/api/woocommerce-proxy', '/api/send-email') || 'http://localhost:3000/api/send-email');
+      : (import.meta.env.VITE_PROXY_URL?.replace('/api/woocommerce-proxy', '/api/send-email') || 'http://localhost:3001/api/send-email');
     
     console.log('Sending email via API:', apiUrl);
     
@@ -292,7 +292,7 @@ export async function testEmailConfig(config: EmailConfig): Promise<{ success: b
       if (envUrl && envUrl.includes('/api/woocommerce-proxy')) {
         apiUrl = envUrl.replace('/api/woocommerce-proxy', '/api/send-email');
       } else {
-        apiUrl = 'http://localhost:3002/api/send-email';
+        apiUrl = 'http://localhost:3001/api/send-email';
       }
     }
     
@@ -401,7 +401,7 @@ export async function testEmailConfig(config: EmailConfig): Promise<{ success: b
         console.error('Vercel API also failed:', fallbackErr);
         return {
           success: false,
-          message: 'Failed to connect to email API. Make sure backend server is running on port 3002.',
+          message: 'Failed to connect to email API. Make sure Vercel dev is running on port 3001.',
           error: `Connection error: ${fallbackErr instanceof Error ? fallbackErr.message : 'Unknown error'}`
         };
       }

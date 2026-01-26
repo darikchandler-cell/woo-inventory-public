@@ -137,14 +137,14 @@ async function testDatabase() {
 
 // Test 2: Vercel Dev Server
 async function testVercelDev() {
-  logSection('TEST 2: Vercel Dev Server (Port 3000)');
+  logSection('TEST 2: Vercel Dev Server (Port 3001)');
   
   try {
-    logInfo('Testing http://localhost:3000/api/health...');
+    logInfo('Testing http://localhost:3001/api/health...');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
     
-    const response = await fetch('http://localhost:3000/api/health', {
+    const response = await fetch('http://localhost:3001/api/health', {
       signal: controller.signal,
       headers: {
         'Accept': 'application/json',
@@ -194,7 +194,7 @@ async function testVercelDev() {
       logError('Request timed out (server not responding)');
     } else if (error.code === 'ECONNREFUSED') {
       logError('Connection refused - Vercel dev server is not running');
-      logWarning('Start it with: vercel dev --listen 3000');
+      logWarning('Start it with: vercel dev --listen 3001');
     } else {
       logError(`Request failed: ${error.message}`);
     }
@@ -331,10 +331,10 @@ function testPorts() {
   logSection('TEST 6: Port Availability');
   
   // This is a simple check - in a real scenario you'd use net module
-  logInfo('Port 3000: Should be used by Vercel dev');
+  logInfo('Port 3001: Should be used by Vercel dev');
   logInfo('Port 4010: Should be used by Vite dev');
   logWarning('Note: This test doesn\'t actually check if ports are in use');
-  logInfo('Use: lsof -ti:3000 and lsof -ti:4010 to check');
+  logInfo('Use: lsof -ti:3001 and lsof -ti:4010 to check');
   
   return true;
 }
@@ -391,7 +391,7 @@ async function runAllTests() {
   
   if (!results.vercelDev) {
     log('\n🔧 Vercel Dev Fix:', 'yellow');
-    log('  1. Start: vercel dev --listen 3000', 'yellow');
+    log('  1. Start: vercel dev --listen 3001', 'yellow');
     log('  2. Check vercel.json has devCommand: null', 'yellow');
     log('  3. Verify /api routes are configured', 'yellow');
   }
@@ -406,7 +406,7 @@ async function runAllTests() {
     log('\n🔧 Vite Proxy Fix:', 'yellow');
     log('  1. Ensure both Vite and Vercel dev are running', 'yellow');
     log('  2. Check vite.config.ts proxy configuration', 'yellow');
-    log('  3. Verify Vercel dev is on port 3000', 'yellow');
+    log('  3. Verify Vercel dev is on port 3001', 'yellow');
   }
   
   process.exit(passed === total ? 0 : 1);

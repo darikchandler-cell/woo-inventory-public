@@ -42,8 +42,8 @@ function getApiUrl(): string {
     return '/api/woocommerce-proxy';
   }
   
-  // Development - use localhost backend (default port 3002)
-  return 'http://localhost:3002/api/woocommerce-proxy';
+  // Development - use Vercel dev server (port 3001)
+  return 'http://localhost:3001/api/woocommerce-proxy';
 }
 
 /**
@@ -53,7 +53,7 @@ function getProxyErrorMessage(): string {
   if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
     return 'Make sure the Vercel serverless function is deployed and accessible.';
   }
-  return 'Make sure backend is running: cd backend && npm start';
+  return 'Make sure Vercel dev is running: vercel dev --listen 3001';
 }
 
 /**
@@ -66,15 +66,15 @@ function getHealthUrl(proxyUrl: string): string {
     return '/api/health';
   }
   
-  // For development, replace /api/woocommerce-proxy with /health
+  // For development, replace /api/woocommerce-proxy with /api/health
   // This works for both relative and absolute URLs
   if (proxyUrl.includes('/api/woocommerce-proxy')) {
-    return proxyUrl.replace('/api/woocommerce-proxy', '/health');
+    return proxyUrl.replace('/api/woocommerce-proxy', '/api/health');
   }
   
   // Fallback: if proxyUrl doesn't contain the expected pattern, construct it
   // For absolute URLs like http://localhost:3002/api/woocommerce-proxy
-  return proxyUrl.replace('/api/woocommerce-proxy', '/health');
+  return proxyUrl.replace('/api/woocommerce-proxy', '/api/health');
 }
 
 /**
@@ -336,7 +336,7 @@ export async function fetchWooCommerceProducts(
     
     if (error.message?.includes('Failed to fetch') || error.name === 'TypeError') {
       if (USE_PROXY) {
-        errorMessage = `Cannot connect to proxy server at ${PROXY_URL}. Make sure backend is running: cd backend && npm install && npm start`;
+        errorMessage = `Cannot connect to proxy server at ${PROXY_URL}. Make sure Vercel dev is running: vercel dev --listen 3001`;
       } else {
         errorMessage = 'CORS Error: Direct browser access blocked. Enable USE_PROXY in woocommerce.ts';
       }
@@ -429,14 +429,14 @@ export async function testWooCommerceConnection(
           return {
             success: false,
             message: 'Proxy server not reachable',
-            error: `Backend proxy at ${PROXY_URL} is not responding. Start it with: cd backend && npm start`
+            error: `Backend proxy at ${PROXY_URL} is not responding. Start it with: vercel dev --listen 3001`
           };
         }
       } catch (err) {
         return {
           success: false,
           message: 'Cannot connect to proxy server',
-          error: `Backend proxy at ${PROXY_URL} is not running. Start it with: cd backend && npm install && npm start`
+          error: `Backend proxy at ${PROXY_URL} is not running. Start it with: vercel dev --listen 3001`
         };
       }
     }
@@ -578,7 +578,7 @@ export async function updateWooCommerceStock(
     
     if (error.message?.includes('Failed to fetch') || error.name === 'TypeError') {
       if (USE_PROXY) {
-        errorMessage = `Cannot connect to proxy server at ${PROXY_URL}. Make sure backend is running: cd backend && npm install && npm start`;
+        errorMessage = `Cannot connect to proxy server at ${PROXY_URL}. Make sure Vercel dev is running: vercel dev --listen 3001`;
       } else {
         errorMessage = 'CORS Error: Direct browser access blocked. Enable USE_PROXY in woocommerce.ts';
       }
@@ -710,7 +710,7 @@ export async function fetchWooCommerceOrders(
         if (response.status === 0 || !response.status) {
           return {
             success: false,
-            error: 'Cannot connect to proxy server. Make sure backend is running on ' + PROXY_URL
+        error: 'Cannot connect to proxy server. Make sure Vercel dev is running on ' + PROXY_URL
           };
         }
         
@@ -793,7 +793,7 @@ export async function fetchWooCommerceOrders(
     
     if (error.message?.includes('Failed to fetch') || error.name === 'TypeError') {
       if (USE_PROXY) {
-        errorMessage = `Cannot connect to proxy server at ${PROXY_URL}. Make sure backend is running: cd backend && npm install && npm start`;
+        errorMessage = `Cannot connect to proxy server at ${PROXY_URL}. Make sure Vercel dev is running: vercel dev --listen 3001`;
       } else {
         errorMessage = 'CORS Error: Direct browser access blocked. Enable USE_PROXY in woocommerce.ts';
       }

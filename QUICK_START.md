@@ -9,7 +9,7 @@ npm run dev:all
 ```
 
 This will:
-- ✅ Start Vercel dev server on port 3000 (API)
+- ✅ Start Vercel dev server on port 3001 (API)
 - ✅ Start Vite dev server on port 4010 (Frontend)
 - ✅ Show unified output from both servers
 - ✅ Stop both servers when you press Ctrl+C
@@ -26,14 +26,14 @@ Runs on: `http://localhost:4010`
 ```bash
 npm run dev:vercel
 ```
-Runs on: `http://localhost:3000`
+Runs on: `http://localhost:3001`
 
 ## ✅ Verify Everything is Working
 
 1. **Check Frontend**: Open `http://localhost:4010` in your browser
 2. **Check API Health**: 
    ```bash
-   curl http://localhost:3000/api/health
+   curl http://localhost:3001/api/health
    ```
    Should return JSON with database status
 
@@ -60,15 +60,15 @@ npm run dev:all
 
 ### Issue: Connection Refused
 
-**Problem**: Port 3000 is already in use
+**Problem**: Port 3001 is already in use
 
 **Solution**:
 ```bash
-# Find what's using port 3000
-lsof -ti:3000
+# Find what's using port 3001
+lsof -ti:3001
 
 # Kill the process if needed
-kill -9 $(lsof -ti:3000)
+kill -9 $(lsof -ti:3001)
 ```
 
 ### Issue: Database Connection Fails
@@ -93,7 +93,7 @@ Make sure `.env.local` contains:
 DATABASE_URL=postgresql://user:password@host/database?sslmode=requireser:password@host/database?sslmode=requires
 
 - **Vite (port 4010)**: Frontend React app, serves static files, proxies `/api/*` to Vercel
-- **Vercel Dev (port 3000)**: API server, handles all `/api/*` routes, connects to Neon database
+- **Vercel Dev (port 3001)**: API server, handles all `/api/*` routes, connects to Neon database
 
 ## ⚠️ Important Notes
 

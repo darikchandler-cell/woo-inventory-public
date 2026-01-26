@@ -5,14 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:vercel": "vercel dev --listen 3001",
-    "dev:api": "vercel dev --listen 3000",
+    "dev:vercel": "vercel dev --listen 3001 --local-config vercel.dev.json",
+    "dev:api": "vercel dev --listen 3000 --local-config vercel.dev.json",
     "dev:all": "node scripts/start-dev.js",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "type-check": "tsc --noEmit",
-    "test:auth": "node test-login-logout-automated.mjs"
+    "test:auth": "node test-login-logout-automated.mjs",
+    "audit:app": "node scripts/audit-app.mjs",
+    "db:apply-schema": "node scripts/apply-schema.mjs",
+    "db:apply-migrations": "node scripts/apply-migrations.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-ses": "^3.914.0",

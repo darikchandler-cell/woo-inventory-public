@@ -746,6 +746,7 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
         adjustment: Number(a.adjustment),
         reason: a.reason,
         date: a.date,
+        user: a.userEmail,
         userEmail: a.userEmail
       })));
     }

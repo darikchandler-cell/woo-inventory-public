@@ -1,6 +1,7 @@
 {
   "version": 2,
   "devCommand": null,
+  "framework": "other",
   "installCommand": "npm install",
   "builds": [
     {
@@ -8,21 +9,11 @@
       "use": "@vercel/node"
     }
   ],
-  "rewrites": [
-    {
-      "source": "/api/(.*)",
-      "destination": "/api/$1"
-    }
-  ],
-  "headers": [
-    {
-      "source": "/api/(.*)",
-      "headers": [
-        { "key": "Access-Control-Allow-Credentials", "value": "true" },
-        { "key": "Access-Control-Allow-Methods", "value": "GET,POST,PUT,DELETE,OPTIONS" },
-        { "key": "Access-Control-Allow-Headers", "value": "X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, X-User-Email, Authorization" }
-      ]
-    }
+  "routes": [
+    { "src": "/api/data", "dest": "/api/data/index.ts" },
+    { "src": "/api/(.*)", "dest": "/api/$1.ts" },
+    { "handle": "filesystem" },
+    { "src": "/(.*)", "dest": "/" }
   ]
 }
 

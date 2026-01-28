@@ -173,23 +173,7 @@ export default function Products() {
     return 'in-stock';
   };
 
-  // Send out of stock email notification
-  const sendOutOfStockEmail = (product: any) => {
-    // In production, this would trigger an actual email via SES/Zoho
-        devLog(`OUT OF STOCK EMAIL: ${product.name} (SKU: ${product.sku}) is now out of stock!`);
-    
-    toast.error(`Out of Stock Alert!`, {
-      description: `${product.name} has run out of inventory`,
-      duration: 5000
-    });
-    
-    // Mock email sending
-    setTimeout(() => {
-      toast.info('Email notification sent', {
-        description: 'Out of stock alert has been sent to inventory managers'
-      });
-    }, 1000);
-  };
+  // Out-of-stock notifications are handled in DataContext
 
   // Get unique vendors for filter
   const uniqueVendors = useMemo(() => {
@@ -689,21 +673,6 @@ export default function Products() {
     toast.success('Inventory adjusted successfully!', {
       description: `${selectedProduct.name} updated in ${warehouse?.name}`
     });
-
-    // Check if product is now out of stock
-    if (selectedProduct.trackInventory) {
-      // Calculate new total after adjustment
-      const newTotal = Object.entries(selectedProduct.warehouses).reduce((sum, [id, qty]: [string, any]) => {
-        return sum + (id === adjustForm.warehouse ? newQty : qty);
-      }, 0);
-
-      // If went from in-stock to out-of-stock, send email
-      if (oldQty > 0 && newQty <= 0 && newTotal <= 0) {
-        setTimeout(() => {
-          sendOutOfStockEmail(selectedProduct);
-        }, 500);
-      }
-    }
 
     setShowAdjustModal(false);
     setSelectedProduct(null);

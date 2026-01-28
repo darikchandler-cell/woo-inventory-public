@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { toast } from 'sonner';
 import { getFromStorage, setToStorage, STORAGE_KEYS, getSession } from '../utils/storage';
+import { buildLowStockEmail, parseNotificationRecipients, sendEmail, type StockAlertItem } from '../utils/email';
+import { getEmailSettings } from '../utils/settingsHelpers';
 import * as db from '../utils/database';
 import { devLog, devWarn, devError, importantLog } from '../utils/logger';
 
@@ -152,6 +154,9 @@ type UserDataCache = {
   cachedAt: string;
 };
 
+type StockStatus = 'ok' | 'low' | 'out';
+type StockUpdate = { product: Product; warehouses?: Record<string, number> };
+
 const readUserDataCache = (email?: string | null): UserDataCache | null => {
   const storageKey = getEmailStorageKey(email);
   if (!storageKey) return null;
@@ -283,6 +288,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   const lastUserEmailRef = useRef<string | null>(null);
   const syncFromWooCommerceRef = useRef<null | (() => Promise<{ success: boolean; syncedCount: number; updatedCount: number; newCount: number; }>)>(null);
   const syncSalesFromWooCommerceRef = useRef<null | ((daysBack?: number, customStartDate?: Date) => Promise<void>)>(null);
+  const stockStatusCacheRef = useRef<Record<string, Record<string, StockStatus>>>({});
+  const stockAlertInFlightRef = useRef(false);
   
   // Keep refs in sync with state
   useEffect(() => {
@@ -664,6 +671,20 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         // Product update already includes warehouses, but ensure it's saved
         await db.updateProduct(id, { warehouses: updatedProduct.warehouses });
       }
+
+      if (updatedProduct.warehouses) {
+        const existing = products.find(p => p.id === id);
+        if (existing) {
+          const mergedWarehouses = {
+            ...existing.warehouses,
+            ...updatedProduct.warehouses
+          };
+          void triggerLowStockNotifications([{
+            product: { ...existing, ...updatedProduct, warehouses: mergedWarehouses },
+            warehouses: mergedWarehouses
+          }], 'product-update');
+        }
+      }
     } catch (error: any) {
       devError('Failed to update product:', error);
       toast.error('Failed to update product', { description: error.message });
@@ -750,6 +771,23 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     const warehouse = warehouses.find(w => w.id === warehouseId);
     
     if (product && warehouse) {
+      const isProduction = typeof window !== 'undefined' && 
+        window.location.hostname !== 'localhost' && 
+        window.location.hostname !== '127.0.0.1';
+      const shouldPersistInventory = useDatabase || isProduction;
+      const stockUpdates: StockUpdate[] = [];
+      
+      const persistInventory = (targetProduct: Product, updatedWarehouses: Record<string, number>) => {
+        if (!shouldPersistInventory) return;
+        db.updateProduct(targetProduct.id, { warehouses: updatedWarehouses })
+          .catch(err => {
+            devError(`Failed to persist inventory update for ${targetProduct.sku}:`, err);
+            toast.error('Inventory not saved', {
+              description: `Failed to save inventory for ${targetProduct.sku}. Please try again.`
+            });
+          });
+      };
+      
       const oldQty = product.warehouses[warehouseId] || 0;
       const adjustment = newQty - oldQty;
       
@@ -801,13 +839,21 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             userEmail: currentUser?.email || currentUser?.name || 'System'
           };
           
-          setInventoryAdjustments([adjustmentLog, ...inventoryAdjustments]);
+          setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
           
           // Save adjustment to database
           // Always use database - no fallback
           db.createAdjustment(adjustmentLog).catch(err => {
             devError('Failed to save adjustment to database:', err);
           });
+
+          // Persist master product inventory to database
+          const updatedMasterWarehouses = {
+            ...masterProduct.warehouses,
+            [warehouseId]: masterNewQty
+          };
+          persistInventory(masterProduct, updatedMasterWarehouses);
+          stockUpdates.push({ product: masterProduct, warehouses: updatedMasterWarehouses });
         }
       } else if (product.productType === 'bundle' && product.bundleComponents && product.bundleComponents.length > 0) {
         // For bundle products, adjust all component products
@@ -842,11 +888,19 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               user: currentUser?.name || currentUser?.email || 'System',
               userEmail: currentUser?.email || currentUser?.name || 'System'
             });
+
+            // Persist component product inventory to database
+            const updatedComponentWarehouses = {
+              ...componentProduct.warehouses,
+              [warehouseId]: Math.max(0, componentNewQty)
+            };
+            persistInventory(componentProduct, updatedComponentWarehouses);
+            stockUpdates.push({ product: componentProduct, warehouses: updatedComponentWarehouses });
           }
         });
         
         if (adjustmentLogs.length > 0) {
-              setInventoryAdjustments([...adjustmentLogs, ...inventoryAdjustments]);
+          setInventoryAdjustments(prev => [...adjustmentLogs, ...prev]);
           
           // Save adjustments to database - always use database
           adjustmentLogs.forEach(log => {
@@ -857,6 +911,10 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         }
       } else {
         // Simple product - update normally (use functional update to avoid race conditions)
+        const updatedWarehouses = {
+          ...product.warehouses,
+          [warehouseId]: newQty
+        };
         setProducts(prevProducts => prevProducts.map(p => 
           p.id === productId 
             ? { ...p, warehouses: { ...p.warehouses, [warehouseId]: newQty } }
@@ -880,12 +938,20 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           userEmail: currentUser?.email || currentUser?.name || 'System'
         };
         
-        setInventoryAdjustments([adjustmentLog, ...inventoryAdjustments]);
+        setInventoryAdjustments(prev => [adjustmentLog, ...prev]);
         
         // Save adjustment to database - always use database
         db.createAdjustment(adjustmentLog).catch(err => {
           devError('Failed to save adjustment to database:', err);
         });
+
+        // Persist product inventory to database
+        persistInventory(product, updatedWarehouses);
+        stockUpdates.push({ product, warehouses: updatedWarehouses });
+      }
+
+      if (stockUpdates.length > 0) {
+        void triggerLowStockNotifications(stockUpdates, 'manual-adjustment');
       }
     }
   };
@@ -980,6 +1046,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     
     const now = new Date().toISOString();
     const userName = currentUser?.name || 'System';
+    const stockUpdates: StockUpdate[] = [];
     
     // Validate warehouse exists
     const warehouse = warehouses.find(w => w.id === po.warehouse);
@@ -1062,6 +1129,11 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                   devError('Failed to save adjustment to database:', err);
                 });
               }
+
+              stockUpdates.push({
+                product: masterProduct,
+                warehouses: { ...masterProduct.warehouses, [po.warehouse]: masterNewQty }
+              });
             }
           } 
           // For bundle products, update each component
@@ -1105,6 +1177,11 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                     devError('Failed to save adjustment to database:', err);
                   });
                 }
+
+                stockUpdates.push({
+                  product: componentProduct,
+                  warehouses: { ...componentProduct.warehouses, [po.warehouse]: componentNewQty }
+                });
               }
             });
           }
@@ -1145,9 +1222,18 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                 devError('Failed to save adjustment to database:', err);
               });
             }
+
+            stockUpdates.push({
+              product,
+              warehouses: { ...product.warehouses, [po.warehouse]: newQty }
+            });
           }
         }
       });
+    
+    if (stockUpdates.length > 0) {
+      void triggerLowStockNotifications(stockUpdates, 'po-received');
+    }
       
     // Update vendor stats - persist to database
     const vendor = vendors.find(v => v.name === po.vendor);
@@ -1419,6 +1505,134 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       return null;
     }
   };
+
+  const getStockStatusCache = (email: string): Record<string, StockStatus> => {
+    const allCaches = getFromStorage<Record<string, Record<string, StockStatus>>>(STORAGE_KEYS.STOCK_STATUS_CACHE, {});
+    return allCaches[email] || {};
+  };
+
+  const setStockStatusCache = (email: string, cache: Record<string, StockStatus>) => {
+    const allCaches = getFromStorage<Record<string, Record<string, StockStatus>>>(STORAGE_KEYS.STOCK_STATUS_CACHE, {});
+    allCaches[email] = cache;
+    setToStorage(STORAGE_KEYS.STOCK_STATUS_CACHE, allCaches);
+  };
+
+  const getTotalFromWarehouses = (warehousesData?: Record<string, number>) => {
+    if (!warehousesData) return 0;
+    return Object.values(warehousesData).reduce((sum, qty) => sum + (Number(qty) || 0), 0);
+  };
+
+  const resolveLowStockThreshold = (product: Product) => {
+    const productThreshold = Number(product.lowStockThreshold || 0);
+    if (productThreshold > 0) return productThreshold;
+    const reorderLevel = Number(product.reorderLevel || 0);
+    if (reorderLevel > 0) return reorderLevel;
+    const defaultLow = Number(settings?.general?.defaultLowStockThreshold || 0);
+    if (defaultLow > 0) return defaultLow;
+    return 5;
+  };
+
+  const getStockStatusForProduct = (product: Product, warehousesOverride?: Record<string, number>) => {
+    const total = warehousesOverride
+      ? getTotalFromWarehouses(warehousesOverride)
+      : (() => {
+          const inventory = getProductInventory(product);
+          return typeof inventory === 'number' ? inventory : getTotalFromWarehouses(inventory);
+        })();
+    const threshold = resolveLowStockThreshold(product);
+    if (total <= 0) return { status: 'out' as StockStatus, total, threshold };
+    if (total <= threshold) return { status: 'low' as StockStatus, total, threshold };
+    return { status: 'ok' as StockStatus, total, threshold };
+  };
+
+  const triggerLowStockNotifications = async (updates: StockUpdate[], reason: string) => {
+    if (updates.length === 0) return;
+    if (stockAlertInFlightRef.current) return;
+
+    const userEmail = getUserEmailForStorage();
+    if (!userEmail) return;
+
+    const recipients = parseNotificationRecipients(String(settings?.general?.notificationRecipients || ''));
+    if (recipients.length === 0) return;
+
+    const emailConfig = getEmailSettings(settings);
+    if (!emailConfig?.provider || !emailConfig.fromEmail || !emailConfig.fromName) return;
+
+    const cachedStatuses = stockStatusCacheRef.current[userEmail] || getStockStatusCache(userEmail);
+    const lowStockItems: StockAlertItem[] = [];
+    const outOfStockItems: StockAlertItem[] = [];
+    const nextCache = { ...cachedStatuses };
+
+    updates.forEach(({ product, warehouses }) => {
+      if (!product.trackInventory) return;
+      const { status, total, threshold } = getStockStatusForProduct(product, warehouses);
+      const previous = cachedStatuses[product.id] || 'ok';
+      nextCache[product.id] = status;
+
+      if (status === 'out' && previous !== 'out') {
+        outOfStockItems.push({
+          name: product.name,
+          sku: product.sku,
+          quantity: total,
+          threshold
+        });
+      }
+
+      if (status === 'low' && previous === 'ok') {
+        lowStockItems.push({
+          name: product.name,
+          sku: product.sku,
+          quantity: total,
+          threshold
+        });
+      }
+    });
+
+    stockStatusCacheRef.current[userEmail] = nextCache;
+    setStockStatusCache(userEmail, nextCache);
+
+    if (lowStockItems.length === 0 && outOfStockItems.length === 0) return;
+
+    stockAlertInFlightRef.current = true;
+    try {
+      const companyName = settings?.general?.companyName || 'Woo Inventory';
+      const { subject, html, text } = buildLowStockEmail({
+        companyName,
+        lowStockItems,
+        outOfStockItems
+      });
+
+      const result = await sendEmail(emailConfig as any, {
+        to: recipients,
+        subject,
+        htmlBody: html,
+        textBody: text
+      } as any);
+
+      if (!result.success) {
+        devWarn(`Low stock email failed (${reason})`, result.error || result.message);
+      }
+    } catch (error) {
+      devWarn(`Low stock email error (${reason})`, error);
+    } finally {
+      stockAlertInFlightRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    const email = getUserEmailForStorage();
+    if (!email || products.length === 0) return;
+
+    const cached = stockStatusCacheRef.current[email] || getStockStatusCache(email);
+    const nextCache = { ...cached };
+    products.forEach(product => {
+      if (nextCache[product.id]) return;
+      const { status } = getStockStatusForProduct(product);
+      nextCache[product.id] = status;
+    });
+    stockStatusCacheRef.current[email] = nextCache;
+    setStockStatusCache(email, nextCache);
+  }, [products, currentUser]);
 
   // Settings Functions
   const updateSettings = async (newSettings: any) => {
@@ -2266,6 +2480,18 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             db.updateProduct(productId, { warehouses: update.warehouses })
               .catch(err => devError(`Failed to persist product ${productId} update:`, err));
           });
+
+          const stockUpdates = Array.from(productUpdates.entries())
+            .map(([productId, update]) => {
+              const product = products.find(p => p.id === productId);
+              if (!product) return null;
+              return { product, warehouses: update.warehouses } as StockUpdate;
+            })
+            .filter(Boolean) as StockUpdate[];
+
+          if (stockUpdates.length > 0) {
+            void triggerLowStockNotifications(stockUpdates, 'woocommerce-order');
+          }
         }
         
         // Add all adjustment logs

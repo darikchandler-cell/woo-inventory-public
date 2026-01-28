@@ -48,10 +48,124 @@ export interface EmailConfig {
 }
 
 export interface EmailData {
-  to: string;
+  to: string | string[];
+  cc?: string | string[];
+  bcc?: string | string[];
   subject: string;
   htmlBody: string;
   textBody?: string;
+}
+
+export interface StockAlertItem {
+  name: string;
+  sku: string;
+  quantity: number;
+  threshold: number;
+}
+
+export function parseNotificationRecipients(raw: string): string[] {
+  if (!raw) return [];
+  const tokens = raw
+    .split(/[,;\n]/)
+    .map(part => part.trim())
+    .filter(Boolean);
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const unique = new Set<string>();
+  tokens.forEach(token => {
+    if (emailRegex.test(token)) {
+      unique.add(token.toLowerCase());
+    }
+  });
+  return Array.from(unique);
+}
+
+export function buildLowStockEmail(params: {
+  companyName: string;
+  lowStockItems: StockAlertItem[];
+  outOfStockItems: StockAlertItem[];
+  generatedAt?: string;
+}): { subject: string; html: string; text: string } {
+  const { companyName, lowStockItems, outOfStockItems } = params;
+  const timestamp = params.generatedAt || new Date().toLocaleString();
+  const hasOut = outOfStockItems.length > 0;
+  const hasLow = lowStockItems.length > 0;
+
+  const subject = hasOut
+    ? `Out of Stock Alert (${outOfStockItems.length}) - ${companyName}`
+    : `Low Stock Alert (${lowStockItems.length}) - ${companyName}`;
+
+  const renderTable = (items: StockAlertItem[], accent: string) => {
+    const rows = items.map(item => `
+      <tr>
+        <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">${item.name}</td>
+        <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">${item.sku}</td>
+        <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;">${item.quantity}</td>
+        <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;">${item.threshold}</td>
+      </tr>
+    `).join('');
+
+    return `
+      <table style="width:100%;border-collapse:collapse;border:1px solid #e5e7eb;">
+        <thead>
+          <tr style="background:${accent};color:#111827;">
+            <th style="text-align:left;padding:8px 10px;">Product</th>
+            <th style="text-align:left;padding:8px 10px;">SKU</th>
+            <th style="text-align:right;padding:8px 10px;">On Hand</th>
+            <th style="text-align:right;padding:8px 10px;">Threshold</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
+  };
+
+  const html = `
+    <div style="font-family:Arial, sans-serif;background:#f9fafb;padding:24px;">
+      <div style="max-width:720px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:24px;">
+        <h2 style="margin:0 0 8px 0;color:#111827;">Inventory Alert</h2>
+        <p style="margin:0 0 16px 0;color:#4b5563;">${companyName}</p>
+        <p style="margin:0 0 20px 0;color:#374151;">
+          The following items need attention based on current inventory levels.
+        </p>
+
+        ${hasOut ? `
+          <h3 style="margin:24px 0 8px 0;color:#b91c1c;">Out of Stock</h3>
+          ${renderTable(outOfStockItems, '#fee2e2')}
+        ` : ''}
+
+        ${hasLow ? `
+          <h3 style="margin:24px 0 8px 0;color:#b45309;">Low Stock</h3>
+          ${renderTable(lowStockItems, '#fef3c7')}
+        ` : ''}
+
+        <p style="margin:24px 0 0 0;color:#6b7280;font-size:12px;">
+          Generated ${timestamp}
+        </p>
+      </div>
+    </div>
+  `;
+
+  const lines = [];
+  lines.push(`Inventory Alert - ${companyName}`);
+  lines.push(`Generated ${timestamp}`);
+  lines.push('');
+  if (hasOut) {
+    lines.push('Out of Stock:');
+    outOfStockItems.forEach(item => {
+      lines.push(`- ${item.name} (${item.sku}) - On hand: ${item.quantity}`);
+    });
+    lines.push('');
+  }
+  if (hasLow) {
+    lines.push('Low Stock:');
+    lowStockItems.forEach(item => {
+      lines.push(`- ${item.name} (${item.sku}) - On hand: ${item.quantity}, Threshold: ${item.threshold}`);
+    });
+    lines.push('');
+  }
+
+  return { subject, html, text: lines.join('\n') };
 }
 
 /**

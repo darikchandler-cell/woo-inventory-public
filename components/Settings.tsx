@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { useData } from './DataContext';
 import { getGeneralSettings, getWooCommerceSettings, getEmailSettings } from '../utils/settingsHelpers';
 import { SettingsIcon, GlobeIcon, EmailIcon, SaveIcon, UploadIcon, TrashIcon, PlusIcon, UserIcon, BuildingIcon, RefreshIcon, ClipboardIcon, CheckIcon, CloseIcon, EditIcon, MoreVerticalIcon } from './Icons';
-import { testEmailConfig } from '../utils/email';
+import { buildLowStockEmail, parseNotificationRecipients, sendEmail, testEmailConfig } from '../utils/email';
 import { testWooCommerceConnection, diagnoseWooCommerceSetup, getWooCommerceConfig } from '../utils/woocommerce';
 import { SortableHeader } from './ui/SortableHeader';
 import { sortRows, type SortDirection } from '../utils/sort';
@@ -87,6 +87,9 @@ export default function Settings() {
     companyCountry: generalSettingsObj.companyCountry || '',
     companyTaxId: generalSettingsObj.companyTaxId || '',
     companyEmail: generalSettingsObj.companyEmail || emailSettingsObj.fromEmail || '',
+    notificationRecipients: generalSettingsObj.notificationRecipients || '',
+    defaultLowStockThreshold: generalSettingsObj.defaultLowStockThreshold || '',
+    defaultReorderLevel: generalSettingsObj.defaultReorderLevel || '',
     // Deliver To fields removed - now uses warehouse information from PO instead
     // Keeping in state for backward compatibility but not displayed in UI
     deliverToName: generalSettingsObj.deliverToName || '',
@@ -116,6 +119,8 @@ export default function Settings() {
   const [showTestEmailModal, setShowTestEmailModal] = useState(false);
   const [testEmailRecipient, setTestEmailRecipient] = useState('');
   const [emailTestStatus, setEmailTestStatus] = useState<SettingsTestStatus>({ state: 'idle' });
+  const [testingStockEmail, setTestingStockEmail] = useState(false);
+  const [stockEmailStatus, setStockEmailStatus] = useState<SettingsTestStatus>({ state: 'idle' });
 
   const [warehouseForm, setWarehouseForm] = useState({
     name: '',
@@ -243,7 +248,8 @@ export default function Settings() {
   const handleSaveEmailSettings = async () => {
     try {
       await updateSettings({
-        email: emailSettings
+        email: emailSettings,
+        general: generalSettings
       });
       toast.success('Email settings saved!', {
         description: 'Email configuration has been updated'
@@ -353,6 +359,85 @@ export default function Settings() {
     }
 
     return true;
+  };
+
+  const handleTestStockEmail = async () => {
+    const recipients = parseNotificationRecipients(String(generalSettings.notificationRecipients || ''));
+    if (recipients.length === 0) {
+      toast.error('Missing notification recipients', {
+        description: 'Add at least one email address for low stock notifications.'
+      });
+      setStockEmailStatus({
+        state: 'error',
+        error: 'Notification recipients are required.'
+      });
+      return;
+    }
+
+    if (!emailSettings.fromEmail || !emailSettings.fromName || !emailSettings.provider) {
+      toast.error('Email settings not configured', {
+        description: 'Please configure your email provider settings first.'
+      });
+      setStockEmailStatus({
+        state: 'error',
+        error: 'Email provider settings are required.'
+      });
+      return;
+    }
+
+    setTestingStockEmail(true);
+    try {
+      const { subject, html, text } = buildLowStockEmail({
+        companyName: generalSettings.companyName || 'Woo Inventory',
+        outOfStockItems: [{
+          name: 'Sample Product (Out of Stock)',
+          sku: 'SAMPLE-OUT',
+          quantity: 0,
+          threshold: 5
+        }],
+        lowStockItems: [{
+          name: 'Sample Product (Low Stock)',
+          sku: 'SAMPLE-LOW',
+          quantity: 2,
+          threshold: 5
+        }]
+      });
+
+      const result = await sendEmail(emailSettings as any, {
+        to: recipients,
+        subject: `TEST: ${subject}`,
+        htmlBody: html,
+        textBody: text
+      } as any);
+
+      if (result.success) {
+        setStockEmailStatus({
+          state: 'success',
+          message: result.message
+        });
+        toast.success('Test notification sent', {
+          description: result.message
+        });
+      } else {
+        setStockEmailStatus({
+          state: 'error',
+          error: result.error || result.message
+        });
+        toast.error('Test notification failed', {
+          description: result.error || result.message
+        });
+      }
+    } catch (error) {
+      setStockEmailStatus({
+        state: 'error',
+        error: error instanceof Error ? error.message : 'Unknown error occurred'
+      });
+      toast.error('Test notification error', {
+        description: error instanceof Error ? error.message : 'Unknown error occurred'
+      });
+    } finally {
+      setTestingStockEmail(false);
+    }
   };
 
   const handleSubmitTestEmail = async () => {
@@ -1278,6 +1363,99 @@ export default function Settings() {
                   )}
                   {testingEmail ? 'Testing...' : 'Test Email Configuration'}
                 </button>
+              </div>
+
+              {/* Low Stock Notifications */}
+              <div style={{ marginTop: '28px', paddingTop: '24px', borderTop: '1px solid rgba(var(--color-border-rgb), 0.2)' }}>
+                <div className="settings-card-header" style={{ marginBottom: '16px' }}>
+                  <div className="settings-card-header-left">
+                    <h3>Low Stock Notifications</h3>
+                    <p className="settings-description-mobile" style={{ fontSize: '13px', color: 'var(--color-text-muted)', marginTop: '6px', fontWeight: 400 }}>
+                      Notifications use product low stock thresholds. Provide one or more recipients.
+                    </p>
+                  </div>
+                  <div className="settings-status">
+                    <span
+                      className={`badge ${
+                        testingStockEmail
+                          ? 'badge-info'
+                          : stockEmailStatus.state === 'success'
+                          ? 'badge-success'
+                          : stockEmailStatus.state === 'error'
+                          ? 'badge-danger'
+                          : 'badge-warning'
+                      }`}
+                    >
+                      {testingStockEmail
+                        ? 'Testing...'
+                        : stockEmailStatus.state === 'success'
+                        ? 'Ready'
+                        : stockEmailStatus.state === 'error'
+                        ? 'Error'
+                        : 'Not tested'}
+                    </span>
+                    {!testingStockEmail && stockEmailStatus.state === 'error' && (
+                      <span className="settings-status-error">
+                        {stockEmailStatus.error || stockEmailStatus.message}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: '16px' }}>
+                  <label className="form-label">Notification Recipients</label>
+                  <InputWithClear
+                    type="text"
+                    value={generalSettings.notificationRecipients || ''}
+                    onChange={(e) => setGeneralSettings({ ...generalSettings, notificationRecipients: e.target.value })}
+                    onClear={() => setGeneralSettings({ ...generalSettings, notificationRecipients: '' })}
+                    clearLabel="Clear notification recipients"
+                  />
+                  <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '6px' }}>
+                    Use commas or semicolons to add multiple emails.
+                  </p>
+                </div>
+
+                <div className="form-row" style={{ marginBottom: '16px' }}>
+                  <div className="form-group">
+                    <label className="form-label">Default Low Stock Threshold</label>
+                    <InputWithClear
+                      type="number"
+                      value={String(generalSettings.defaultLowStockThreshold || '')}
+                      onChange={(e) => setGeneralSettings({ ...generalSettings, defaultLowStockThreshold: e.target.value })}
+                      onClear={() => setGeneralSettings({ ...generalSettings, defaultLowStockThreshold: '' })}
+                      clearLabel="Clear default low stock threshold"
+                      min="0"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Default Reorder Level</label>
+                    <InputWithClear
+                      type="number"
+                      value={String(generalSettings.defaultReorderLevel || '')}
+                      onChange={(e) => setGeneralSettings({ ...generalSettings, defaultReorderLevel: e.target.value })}
+                      onClear={() => setGeneralSettings({ ...generalSettings, defaultReorderLevel: '' })}
+                      clearLabel="Clear default reorder level"
+                      min="0"
+                    />
+                  </div>
+                </div>
+
+                <div className="settings-action-buttons">
+                  <button
+                    className="btn btn-secondary"
+                    onClick={handleTestStockEmail}
+                    disabled={testingStockEmail}
+                    style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                  >
+                    {testingStockEmail ? (
+                      <RefreshIcon size={16} style={{ animation: 'spin 1s linear infinite' }} />
+                    ) : (
+                      <CheckIcon size={16} />
+                    )}
+                    {testingStockEmail ? 'Sending...' : 'Send Test Alert'}
+                  </button>
+                </div>
               </div>
 
             </div>

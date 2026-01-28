@@ -14,6 +14,7 @@ export const STORAGE_KEYS = {
   HISTORICAL_DATA: 'historicalInventoryData',
   USER_DATA_CACHE: 'inventory_user_data_cache',
   LAST_SYNC: 'lastWooCommerceSync',
+  STOCK_STATUS_CACHE: 'inventory_stock_status_cache',
   AUTH_TOKEN: 'authToken',
   SESSION_EXPIRY: 'sessionExpiry',
   KEEP_SIGNED_IN: 'keepSignedIn',

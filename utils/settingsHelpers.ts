@@ -15,6 +15,9 @@ export interface Settings {
     companyCountry?: string;
     companyTaxId?: string;
     companyEmail?: string;
+    notificationRecipients?: string;
+    defaultLowStockThreshold?: number | string;
+    defaultReorderLevel?: number | string;
     deliverToName?: string;
     deliverToAddress?: string;
     deliverToCity?: string;

@@ -696,6 +696,16 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
         return res.json(null);
       }
       const s = settings[0];
+      let generalSettings: any = {};
+      try {
+        const rawGeneral = (s as any).general_settings;
+        if (rawGeneral) {
+          generalSettings = typeof rawGeneral === 'string' ? JSON.parse(rawGeneral) : rawGeneral;
+        }
+      } catch (error) {
+        devError('Failed to parse general settings JSON:', error);
+        generalSettings = {};
+      }
 
       let decryptedWooKey = '';
       let decryptedWooSecret = '';
@@ -723,9 +733,27 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
       
       return res.json({
         general: {
-          companyName: '',
-          companyLogo: '',
-          websiteUrl: ''
+          companyName: generalSettings.companyName || '',
+          companyLogo: generalSettings.companyLogo || '',
+          websiteUrl: generalSettings.websiteUrl || '',
+          companyAddress: generalSettings.companyAddress || '',
+          companyCity: generalSettings.companyCity || '',
+          companyState: generalSettings.companyState || '',
+          companyZip: generalSettings.companyZip || '',
+          companyCountry: generalSettings.companyCountry || '',
+          companyTaxId: generalSettings.companyTaxId || '',
+          companyEmail: generalSettings.companyEmail || s.from_email || '',
+          notificationRecipients: generalSettings.notificationRecipients || '',
+          defaultLowStockThreshold: generalSettings.defaultLowStockThreshold || '',
+          defaultReorderLevel: generalSettings.defaultReorderLevel || '',
+          deliverToName: generalSettings.deliverToName || '',
+          deliverToAddress: generalSettings.deliverToAddress || '',
+          deliverToCity: generalSettings.deliverToCity || '',
+          deliverToState: generalSettings.deliverToState || '',
+          deliverToZip: generalSettings.deliverToZip || '',
+          deliverToCountry: generalSettings.deliverToCountry || '',
+          deliverToTaxId: generalSettings.deliverToTaxId || '',
+          deliverToCompany: generalSettings.deliverToCompany || ''
         },
         woocommerce: {
           storeUrl: s.woocommerce_url || '',
@@ -1080,6 +1108,7 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
           });
         }
 
+        const generalSettings = JSON.stringify(updates.general || {});
         const emailProvider = updates.email?.provider || null;
         const fromEmail = updates.email?.fromEmail || null;
         const fromName = updates.email?.fromName || null;
@@ -1090,7 +1119,7 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
 
         await sqlClient`
           INSERT INTO user_settings (
-            user_id, woocommerce_url, woocommerce_key, woocommerce_secret,
+            user_id, general_settings, woocommerce_url, woocommerce_key, woocommerce_secret,
             email_provider, from_email, from_name,
             ses_region, ses_access_key_id, ses_secret_access_key,
             smtp_host, smtp_port, smtp_user, smtp_password,
@@ -1098,6 +1127,7 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
           )
           VALUES (
             ${userId},
+            ${generalSettings}::jsonb,
             ${updates.woocommerce?.storeUrl || null},
             ${encryptedWooKey},
             ${encryptedWooSecret},
@@ -1115,6 +1145,7 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
             true
           )
           ON CONFLICT (user_id) DO UPDATE SET
+            general_settings = EXCLUDED.general_settings,
             woocommerce_url = EXCLUDED.woocommerce_url,
             woocommerce_key = EXCLUDED.woocommerce_key,
             woocommerce_secret = EXCLUDED.woocommerce_secret,

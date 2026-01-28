@@ -117,6 +117,7 @@ CREATE TABLE IF NOT EXISTS sales_data (
 CREATE TABLE IF NOT EXISTS user_settings (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  general_settings JSONB NOT NULL DEFAULT '{}'::jsonb,
   woocommerce_url TEXT,
   woocommerce_key TEXT,
   woocommerce_secret TEXT,

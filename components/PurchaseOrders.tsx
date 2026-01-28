@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { toast } from 'sonner';
 import { useData } from './DataContext';
 import { getEmailSettings } from '../utils/settingsHelpers';
@@ -7,6 +7,10 @@ import { UploadIcon, PlusIcon, EmailIcon, DocumentIcon, CheckIcon, EditIcon, Tra
 import { speakPOEmailSuccess, speakPOEmailFailure } from '../utils/audio';
 import { formatCurrency } from '../utils/formatting';
 import { devError, devWarn, devLog } from '../utils/logger';
+import { SortableHeader } from './ui/SortableHeader';
+import { sortRows, type SortDirection } from '../utils/sort';
+
+type POSortField = 'poNumber' | 'vendor' | 'date' | 'total' | 'status' | 'paid';
 
 export default function PurchaseOrders() {
   const { 
@@ -34,6 +38,8 @@ export default function PurchaseOrders() {
   const [emailTo, setEmailTo] = useState('');
   const [emailSubject, setEmailSubject] = useState('');
   const [emailMessage, setEmailMessage] = useState('');
+  const [sortField, setSortField] = useState<POSortField>('date');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
 
   const getEmailAuthHeader = () => {
     if (currentUser?.email) {
@@ -78,6 +84,36 @@ export default function PurchaseOrders() {
       po.status.toLowerCase().includes(search)
     );
   });
+
+  const handleSort = (field: POSortField) => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
+  const sortedPOs = useMemo(() => {
+    return sortRows(filteredPOs, (po) => {
+      switch (sortField) {
+        case 'poNumber':
+          return po.poNumber;
+        case 'vendor':
+          return po.vendor;
+        case 'date':
+          return new Date(po.date);
+        case 'total':
+          return po.total;
+        case 'status':
+          return po.status;
+        case 'paid':
+          return po.paid;
+        default:
+          return po.poNumber;
+      }
+    }, sortDirection);
+  }, [filteredPOs, sortField, sortDirection]);
 
   const handleProductSelect = (itemId: string, productId: string) => {
     const product = products.find(p => p.id === productId);
@@ -462,7 +498,7 @@ export default function PurchaseOrders() {
       <div className="page-header">
         <div>
           <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }}>
-            <ClipboardIcon size={24} color="#3b82f6" />
+            <ClipboardIcon size={24} color="var(--color-primary)" />
             Purchase Orders
             <button
               className="mobile-search-icon-btn"
@@ -470,8 +506,8 @@ export default function PurchaseOrders() {
               aria-label="Search purchase orders"
               style={{
                 display: 'none',
-                background: 'rgba(59, 130, 246, 0.15)',
-                border: '1px solid rgba(59, 130, 246, 0.3)',
+                background: 'rgba(var(--color-primary-rgb), 0.15)',
+                border: '1px solid rgba(var(--color-primary-rgb), 0.3)',
                 borderRadius: '8px',
                 padding: '6px 8px',
                 cursor: 'pointer',
@@ -479,7 +515,7 @@ export default function PurchaseOrders() {
                 marginLeft: 'auto'
               }}
             >
-              <SearchIcon size={18} color="#60a5fa" />
+              <SearchIcon size={18} color="var(--color-primary-light)" />
             </button>
           </h1>
           <p>Create and manage purchase orders to vendors</p>
@@ -513,9 +549,9 @@ export default function PurchaseOrders() {
             display: 'none',
             margin: '0 0 16px 0',
             padding: '12px',
-            background: 'rgba(30, 41, 59, 0.6)',
+            background: 'rgba(var(--color-surface-rgb), 0.6)',
             backdropFilter: 'blur(20px)',
-            border: '1px solid rgba(148, 163, 184, 0.2)',
+            border: '1px solid rgba(var(--color-border-rgb), 0.2)',
             borderRadius: '12px',
             position: 'relative'
           }}
@@ -565,10 +601,10 @@ export default function PurchaseOrders() {
           <div style={{ 
             marginTop: '8px', 
             fontSize: '12px', 
-            color: '#94a3b8',
+            color: 'var(--color-text-muted)',
             textAlign: 'center'
           }}>
-            {mobileSearchQuery && `Found ${filteredPOs.length} purchase orders`}
+            {mobileSearchQuery && `Found ${sortedPOs.length} purchase orders`}
           </div>
         </div>
       )}
@@ -577,17 +613,53 @@ export default function PurchaseOrders() {
         <table className="data-table">
           <thead>
             <tr>
-              <th>PO Number</th>
-              <th>Vendor</th>
-              <th>Date</th>
-              <th>Amount</th>
-              <th>Status</th>
-              <th>Payment</th>
-              <th style={{ textAlign: 'right' }}>Actions</th>
+              <SortableHeader
+                label="PO Number"
+                sortKey="poNumber"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <SortableHeader
+                label="Vendor"
+                sortKey="vendor"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <SortableHeader
+                label="Date"
+                sortKey="date"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <SortableHeader
+                label="Amount"
+                sortKey="total"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <SortableHeader
+                label="Status"
+                sortKey="status"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <SortableHeader
+                label="Payment"
+                sortKey="paid"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <th className="table-header table-header--align-right table-header--actions">Actions</th>
             </tr>
           </thead>
           <tbody>
-            {filteredPOs.map((po) => (
+            {sortedPOs.map((po) => (
               <tr key={po.id}>
                 <td>
                   <strong 
@@ -711,12 +783,12 @@ export default function PurchaseOrders() {
 
       {/* Mobile Card View - Purchase Orders */}
       <div className="mobile-card-view">
-        {filteredPOs.map((po) => (
+        {sortedPOs.map((po) => (
           <div key={po.id} className="mobile-card">
             <div className="mobile-card-header">
               <div>
                 <div className="mobile-card-title">
-                  <ClipboardIcon size={14} color="#3b82f6" style={{ display: 'inline', marginRight: '6px', verticalAlign: 'middle' }} />
+                  <ClipboardIcon size={14} color="var(--color-primary)" style={{ display: 'inline', marginRight: '6px', verticalAlign: 'middle' }} />
                   {po.poNumber}
                 </div>
                 <div className="mobile-card-subtitle">{po.vendor}</div>
@@ -897,16 +969,16 @@ export default function PurchaseOrders() {
                 </label>
                 
                 <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '12px' }}>
+                  <table className="data-table line-items-table">
                     <thead>
-                      <tr style={{ borderBottom: '1px solid rgba(148, 163, 184, 0.2)' }}>
-                        <th style={{ padding: '8px', textAlign: 'left', fontSize: '13px', color: '#94a3b8' }}>Product</th>
-                        <th style={{ padding: '8px', textAlign: 'left', fontSize: '13px', color: '#94a3b8' }}>SKU</th>
-                        <th style={{ padding: '8px', textAlign: 'left', fontSize: '13px', color: '#94a3b8', width: '80px' }}>Qty</th>
-                        <th style={{ padding: '8px', textAlign: 'left', fontSize: '13px', color: '#94a3b8', width: '100px' }}>Rate</th>
-                        <th style={{ padding: '8px', textAlign: 'left', fontSize: '13px', color: '#94a3b8', width: '80px' }}>Tax</th>
-                        <th style={{ padding: '8px', textAlign: 'right', fontSize: '13px', color: '#94a3b8', width: '100px' }}>Amount</th>
-                        <th style={{ padding: '8px', width: '40px' }}></th>
+                      <tr>
+                        <th>Product</th>
+                        <th>SKU</th>
+                        <th className="table-header--align-center">Qty</th>
+                        <th className="table-header--align-center">Rate</th>
+                        <th className="table-header--align-center">Tax</th>
+                        <th className="table-header--align-right">Amount</th>
+                        <th className="table-header--align-right"></th>
                       </tr>
                     </thead>
                     <tbody>
@@ -928,7 +1000,7 @@ export default function PurchaseOrders() {
                               ))}
                             </select>
                           </td>
-                          <td style={{ padding: '8px', fontSize: '13px', color: '#94a3b8' }}>
+                          <td style={{ padding: '8px', fontSize: '13px', color: 'var(--color-text-muted)' }}>
                             {item.sku}
                           </td>
                           <td style={{ padding: '8px' }}>
@@ -993,20 +1065,20 @@ export default function PurchaseOrders() {
                 <div style={{ marginTop: '16px', padding: '16px', background: 'rgba(15, 23, 42, 0.5)', borderRadius: '8px' }}>
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '40px' }}>
                     <div>
-                      <div style={{ fontSize: '13px', color: '#94a3b8' }}>Subtotal:</div>
+                      <div style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>Subtotal:</div>
                       <div style={{ fontSize: '18px', fontWeight: 600, marginTop: '4px' }}>
                         {formatCurrency(calculateSubtotal())}
                       </div>
                     </div>
                     <div>
-                      <div style={{ fontSize: '13px', color: '#94a3b8' }}>Tax:</div>
+                      <div style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>Tax:</div>
                       <div style={{ fontSize: '18px', fontWeight: 600, marginTop: '4px' }}>
                         {formatCurrency(poItems.reduce((sum, item) => sum + item.tax, 0))}
                       </div>
                     </div>
                     <div>
-                      <div style={{ fontSize: '13px', color: '#94a3b8' }}>Total:</div>
-                      <div style={{ fontSize: '20px', fontWeight: 700, marginTop: '4px', color: '#3b82f6' }}>
+                      <div style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>Total:</div>
+                      <div style={{ fontSize: '20px', fontWeight: 700, marginTop: '4px', color: 'var(--color-primary)' }}>
                         {formatCurrency(calculateTotal())}
                       </div>
                     </div>

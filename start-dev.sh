@@ -18,16 +18,24 @@ fi
 if [ ! -f .env.local ]; then
     echo "⚠️  .env.local not found!"
     echo ""
-    echo "Creating .env.local template..."
-    cat > .env.local << 'EOF'
+    echo "Attempting to pull env from Vercel (development env)..."
+    if vercel env pull .env.local > /tmp/vercel-env-pull.log 2>&1; then
+        echo "✅ Pulled .env.local from Vercel"
+    else
+        echo "⚠️  Failed to pull from Vercel. See /tmp/vercel-env-pull.log"
+        echo "Creating .env.local template..."
+        cat > .env.local << 'EOF'
 # Neon PostgreSQL Database Connection
 # Get this from: https://console.neon.tech -> Your Project -> Connection Details
 DATABASE_URL=postgresql://user:password@host/database?sslmode=requireser:password@host/database?sslmode=requiresername:password@host.neon.tech/dbname?sslmode=require
 EOF
-    echo ""
-    echo "📝 Please edit .env.local and add your DATABASE_URL"
-    echo "   Then run this script again."
-    exit 1
+        echo ""
+        echo "📝 Please edit .env.local and add your DATABASE_URL"
+        echo "   To keep local + prod on the same DB, run:"
+        echo "   vercel env pull .env.local"
+        echo "   (ensure DATABASE_URL is set in Vercel for all environments)"
+        exit 1
+    fi
 fi
 
 # Check if DATABASE_URL is set
@@ -38,7 +46,16 @@ if ! grep -q "DATABASE_URL=postgresql://" .env.local 2>/dev/null; then
     exit 1
 fi
 
+if ! grep -q "SETTINGS_ENCRYPTION_KEY=" .env.local 2>/dev/null; then
+    echo "⚠️  SETTINGS_ENCRYPTION_KEY not configured in .env.local"
+    echo "   Required to securely store WooCommerce + email credentials"
+    echo "   Generate one with: openssl rand -base64 32"
+    echo "   If local + prod use the same DB, use the same key in both."
+    exit 1
+fi
+
 echo "✅ .env.local found with DATABASE_URL"
+echo "   (To keep local + prod on the same DB, ensure Vercel dev env matches prod.)"
 echo ""
 
 # Function to cleanup on exit

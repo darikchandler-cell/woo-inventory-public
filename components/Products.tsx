@@ -4,9 +4,10 @@ import { useData } from './DataContext';
 import { PlusIcon, WarningIcon, ProductIcon, CheckIcon, SettingsIcon, EditIcon, TrashIcon, RefreshIcon, UploadIcon, DownloadIcon, MoreVerticalIcon, BarChartIcon, SearchIcon, CloseIcon, CopyIcon } from './Icons';
 import { formatCurrency, formatNumber } from '../utils/formatting';
 import { devLog, devError } from '../utils/logger';
+import { SortableHeader } from './ui/SortableHeader';
+import type { SortDirection } from '../utils/sort';
 
 type SortField = 'name' | 'sku' | 'vendor' | 'totalOnHand' | 'reorderLevel' | 'warehouse-1' | 'warehouse-2' | 'status' | 'salesQuantity' | 'salesRevenue';
-type SortDirection = 'asc' | 'desc';
 
 export default function Products() {
   const { 
@@ -325,12 +326,6 @@ export default function Products() {
       setSortField(field);
       setSortDirection('asc');
     }
-  };
-
-  // Sort indicator
-  const SortIndicator = ({ field, sortField: currentSortField, sortOrder: currentSortOrder }: { field: SortField; sortField: SortField; sortOrder: 'asc' | 'desc' }) => {
-    if (currentSortField !== field) return null;
-    return <span style={{ marginLeft: '4px' }}>{currentSortOrder === 'asc' ? '↑' : '↓'}</span>;
   };
 
   // CSV Export
@@ -822,7 +817,7 @@ export default function Products() {
         <div>
           <div className="page-header-title-row">
             <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }}>
-              <ProductIcon size={24} color="#3b82f6" />
+              <ProductIcon size={24} color="var(--color-primary)" />
               Products
               <button
                 className="mobile-search-icon-btn"
@@ -830,8 +825,8 @@ export default function Products() {
                 aria-label="Search products"
                 style={{
                   display: 'none',
-                  background: 'rgba(59, 130, 246, 0.15)',
-                  border: '1px solid rgba(59, 130, 246, 0.3)',
+                  background: 'rgba(var(--color-primary-rgb), 0.15)',
+                  border: '1px solid rgba(var(--color-primary-rgb), 0.3)',
                   borderRadius: '8px',
                   padding: '6px 8px',
                   cursor: 'pointer',
@@ -839,7 +834,7 @@ export default function Products() {
                   marginLeft: 'auto'
                 }}
               >
-                <SearchIcon size={18} color="#60a5fa" />
+                <SearchIcon size={18} color="var(--color-primary-light)" />
               </button>
             </h1>
             <div className="page-header-count">
@@ -848,7 +843,7 @@ export default function Products() {
           </div>
           <p>Manage your product inventory across all warehouses</p>
           {lastSyncTime && (
-            <p style={{ fontSize: '12px', color: '#94a3b8', marginTop: '8px' }}>
+            <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '8px' }}>
               Last sync: {lastSyncTime.toLocaleString()}
             </p>
           )}
@@ -969,7 +964,7 @@ export default function Products() {
                   right: '12px',
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  background: 'rgba(51, 65, 85, 0.6)',
+                  background: 'rgba(var(--color-surface-muted-rgb), 0.6)',
                   border: 'none',
                   cursor: 'pointer',
                   padding: '4px',
@@ -981,14 +976,14 @@ export default function Products() {
                 }}
                 aria-label="Clear search"
               >
-                <CloseIcon size={14} color="#cbd5e1" />
+                <CloseIcon size={14} color="var(--color-text-secondary)" />
               </button>
             )}
           </div>
           <div style={{ 
             marginTop: '8px', 
             fontSize: '12px', 
-            color: '#94a3b8',
+            color: 'var(--color-text-muted)',
             textAlign: 'center'
           }}>
             {mobileSearchQuery && `Found ${filteredAndSortedProducts.length} products`}
@@ -999,7 +994,7 @@ export default function Products() {
       {/* Filter Bar */}
       <div className="filter-bar">
         <div className="filter-bar-content">
-          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#cbd5e1' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-text-secondary)' }}>
             <span style={{ fontWeight: 300, fontSize: '14px' }}>Filter by Vendor:</span>
             <select 
               value={vendorFilter}
@@ -1014,7 +1009,7 @@ export default function Products() {
             </select>
           </label>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#cbd5e1' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-text-secondary)' }}>
             <span style={{ fontWeight: 300, fontSize: '14px' }}>Sort by:</span>
             <select
               value={sortField}
@@ -1066,41 +1061,46 @@ export default function Products() {
         <table className="data-table products-table">
           <thead>
             <tr>
-              <th 
-                onClick={() => handleSort('name')}
-                style={{ cursor: 'pointer', userSelect: 'none', fontWeight: 400 }}
-              >
-                Product Info <SortIndicator field="name" sortField={sortField} sortOrder={sortDirection} />
-              </th>
+              <SortableHeader
+                label="Product Info"
+                sortKey="name"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
               {warehouses.slice(0, 2).map((warehouse) => (
-                <th 
-                  key={warehouse.id} 
-                  onClick={() => handleSort(`warehouse-${warehouse.id}` as SortField)}
-                  style={{ cursor: 'pointer', userSelect: 'none', fontWeight: 400 }}
+                <SortableHeader
+                  key={warehouse.id}
+                  label={warehouse.name.length > 4 ? `${warehouse.name.substring(0, 4)}...` : warehouse.name}
+                  sortKey={`warehouse-${warehouse.id}` as SortField}
+                  activeSortKey={sortField}
+                  sortDirection={sortDirection}
+                  onSort={handleSort}
                   title={warehouse.name}
-                >
-                  {warehouse.name.length > 4 ? warehouse.name.substring(0, 4) + '...' : warehouse.name} <SortIndicator field={`warehouse-${warehouse.id}` as SortField} sortField={sortField} sortOrder={sortDirection} />
-                </th>
+                />
               ))}
-              <th 
-                onClick={() => handleSort('totalOnHand')}
-                style={{ cursor: 'pointer', userSelect: 'none', fontWeight: 400 }}
-              >
-                Total <SortIndicator field="totalOnHand" sortField={sortField} sortOrder={sortDirection} />
-              </th>
-              <th 
-                onClick={() => handleSort('reorderLevel')}
-                style={{ cursor: 'pointer', userSelect: 'none', fontWeight: 400 }}
-              >
-                Reorder <SortIndicator field="reorderLevel" sortField={sortField} sortOrder={sortDirection} />
-              </th>
-              <th 
-                onClick={() => handleSort('status')}
-                style={{ cursor: 'pointer', userSelect: 'none', fontWeight: 400 }}
-              >
-                Status <SortIndicator field="status" sortField={sortField} sortOrder={sortDirection} />
-              </th>
-              <th style={{ fontWeight: 400, textAlign: 'right' }}>Actions</th>
+              <SortableHeader
+                label="Total"
+                sortKey="totalOnHand"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <SortableHeader
+                label="Reorder"
+                sortKey="reorderLevel"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <SortableHeader
+                label="Status"
+                sortKey="status"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <th className="table-header table-header--align-right products-table-actions-header">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -1128,7 +1128,7 @@ export default function Products() {
                             aria-label="Copy product name"
                             title="Copy product name"
                           >
-                            <CopyIcon size={12} color="#94a3b8" />
+                            <CopyIcon size={12} color="var(--color-text-muted)" />
                           </button>
                         </span>
                         {product.productType === 'linked' && (
@@ -1136,8 +1136,8 @@ export default function Products() {
                             fontSize: '9px',
                             padding: '2px 6px',
                             borderRadius: '4px',
-                            background: 'rgba(59, 130, 246, 0.2)',
-                            color: '#60a5fa',
+                            background: 'rgba(var(--color-primary-rgb), 0.2)',
+                            color: 'var(--color-primary-light)',
                             fontWeight: 500,
                             whiteSpace: 'nowrap'
                           }} title={`Linked to ${product.linkedToSku}`}>
@@ -1162,10 +1162,10 @@ export default function Products() {
                         <span className="sku-copy-wrapper">
                           <code 
                             style={{ 
-                              background: 'rgba(59, 130, 246, 0.1)', 
+                              background: 'rgba(var(--color-primary-rgb), 0.1)', 
                               padding: '2px 6px', 
                               borderRadius: '4px', 
-                              color: '#60a5fa',
+                              color: 'var(--color-primary-light)',
                               fontSize: '11px',
                               fontWeight: 400,
                               cursor: 'pointer',
@@ -1190,14 +1190,14 @@ export default function Products() {
                             aria-label="Copy SKU"
                             title="Copy SKU"
                           >
-                            <CopyIcon size={12} color="#94a3b8" />
+                            <CopyIcon size={12} color="var(--color-text-muted)" />
                           </button>
                         </span>
                       </div>
                       <div 
                         style={{ 
                           fontSize: '12px', 
-                          color: '#94a3b8', 
+                          color: 'var(--color-text-muted)', 
                           paddingLeft: '0', 
                           fontWeight: 300,
                           overflow: 'visible',
@@ -1226,7 +1226,7 @@ export default function Products() {
                           {formatCurrency(product.buyPrice)}
                         </span>
                         <span className="product-stats-label">Sale:</span>
-                        <span className="product-stats-value" style={{ color: '#60a5fa', fontWeight: 500 }}>
+                        <span className="product-stats-value" style={{ color: 'var(--color-primary-light)', fontWeight: 500 }}>
                           {formatCurrency(product.salePrice)}
                         </span>
                         <span className="product-stats-label">Sold:</span>
@@ -1250,7 +1250,7 @@ export default function Products() {
                           color: qty === 0 ? '#ef4444' : qty <= (product.lowStockThreshold || 10) ? '#f59e0b' : 'inherit'
                         }}>
                           {qty}
-                          {product.productType === 'linked' && <span style={{ fontSize: '10px', color: '#60a5fa', marginLeft: '4px' }} title="Linked to master SKU">🔗</span>}
+                          {product.productType === 'linked' && <span style={{ fontSize: '10px', color: 'var(--color-primary-light)', marginLeft: '4px' }} title="Linked to master SKU">🔗</span>}
                           {product.productType === 'bundle' && <span style={{ fontSize: '10px', color: '#10b981', marginLeft: '4px' }} title="Bundle product">📦</span>}
                         </span>
                       </td>
@@ -1368,11 +1368,7 @@ export default function Products() {
         </table>
 
         {filteredAndSortedProducts.length === 0 && (
-          <div style={{ 
-            textAlign: 'center', 
-            padding: '48px 24px', 
-            color: '#94a3b8' 
-          }}>
+          <div className="empty-state">
             <ProductIcon size={48} color="#475569" />
             <p style={{ marginTop: '16px', fontSize: '16px' }}>
               {searchQuery || vendorFilter !== 'all' 
@@ -1394,7 +1390,7 @@ export default function Products() {
               <div className="mobile-card-header">
                 <div>
                   <div className="mobile-card-title">
-                    <ProductIcon size={14} color="#3b82f6" style={{ display: 'inline', marginRight: '6px', verticalAlign: 'middle' }} />
+                    <ProductIcon size={14} color="var(--color-primary)" style={{ display: 'inline', marginRight: '6px', verticalAlign: 'middle' }} />
                     {product.name}
                   </div>
                   <div className="mobile-card-subtitle">
@@ -1426,11 +1422,11 @@ export default function Products() {
                     <div key={warehouse.id} className="mobile-card-row">
                       <span className="mobile-card-label">
                         {warehouse.name}
-                        {product.productType === 'linked' && <span style={{ fontSize: '10px', color: '#60a5fa', marginLeft: '4px' }} title="Linked to master SKU">🔗</span>}
+                        {product.productType === 'linked' && <span style={{ fontSize: '10px', color: 'var(--color-primary-light)', marginLeft: '4px' }} title="Linked to master SKU">🔗</span>}
                         {product.productType === 'bundle' && <span style={{ fontSize: '10px', color: '#10b981', marginLeft: '4px' }} title="Bundle product">📦</span>}
                       </span>
                       <span className="mobile-card-value" style={{
-                        color: qty === 0 ? '#ef4444' : qty <= (product.lowStockThreshold || 10) ? '#f59e0b' : '#e2e8f0'
+                        color: qty === 0 ? '#ef4444' : qty <= (product.lowStockThreshold || 10) ? '#f59e0b' : 'var(--color-text-primary)'
                       }}>
                         {qty}
                       </span>
@@ -1461,7 +1457,7 @@ export default function Products() {
                   }}
                   aria-label={`Open menu for ${product.name}`}
                 >
-                  <MoreVerticalIcon size={18} color="#94a3b8" />
+                  <MoreVerticalIcon size={18} color="var(--color-text-muted)" />
                 </button>
               </div>
             </div>
@@ -1469,7 +1465,7 @@ export default function Products() {
         })}
         
         {filteredAndSortedProducts.length === 0 && (
-          <div className="mobile-empty-state">
+          <div className="empty-state" style={{ padding: '32px 16px' }}>
             <ProductIcon size={48} color="#475569" />
             <p>No products found</p>
           </div>
@@ -1495,7 +1491,7 @@ export default function Products() {
                   className="mobile-menu-close"
                   aria-label="Close menu"
                 >
-                  <CloseIcon size={20} color="#94a3b8" />
+                  <CloseIcon size={20} color="var(--color-text-muted)" />
                 </button>
               </div>
               <button
@@ -1506,7 +1502,7 @@ export default function Products() {
                   setShowStatsModal(true);
                 }}
               >
-                <BarChartIcon size={16} color="#3b82f6" />
+                <BarChartIcon size={16} color="var(--color-primary)" />
                 <span>Stats</span>
               </button>
               <button
@@ -1701,7 +1697,7 @@ export default function Products() {
                   <option value="linked">Linked SKU (shares inventory with another SKU)</option>
                   <option value="bundle">Bundle Product (deducts from multiple SKUs)</option>
                 </select>
-                <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
                   {addForm.productType === 'simple' && 'Standard product with independent inventory'}
                   {addForm.productType === 'linked' && 'Multiple SKUs that track the same inventory pool'}
                   {addForm.productType === 'bundle' && 'Product that deducts inventory from component products when sold'}
@@ -1711,10 +1707,10 @@ export default function Products() {
               {/* Linked Product Configuration */}
               {addForm.productType === 'linked' && (
                 <div className="form-group" style={{ 
-                  background: 'rgba(59, 130, 246, 0.05)', 
+                  background: 'rgba(var(--color-primary-rgb), 0.05)', 
                   padding: '16px', 
                   borderRadius: '8px',
-                  border: '1px solid rgba(59, 130, 246, 0.2)'
+                  border: '1px solid rgba(var(--color-primary-rgb), 0.2)'
                 }}>
                   <label className="form-label">Master Product SKU *</label>
                   <input
@@ -1730,7 +1726,7 @@ export default function Products() {
                       <option key={p.id} value={p.sku} />
                     ))}
                   </datalist>
-                  <div style={{ fontSize: '12px', color: '#60a5fa', marginTop: '8px' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--color-primary-light)', marginTop: '8px' }}>
                     This SKU will share inventory with the master SKU. Example: "8ZULWC-PRO-BLI" and "8ZULWC-PRO" can both track the same inventory.
                   </div>
                 </div>
@@ -1809,7 +1805,7 @@ export default function Products() {
                         bundleComponents: [...addForm.bundleComponents, { sku: '', quantity: 1 }] 
                       });
                     }}
-                    style={{ width: '100%', marginTop: '8px' }}
+                    style={{ marginTop: '8px' }}
                   >
                     <PlusIcon size={16} /> Add Component
                   </button>
@@ -1950,7 +1946,7 @@ export default function Products() {
                   <option value="linked">Linked SKU (shares inventory with another SKU)</option>
                   <option value="bundle">Bundle Product (deducts from multiple SKUs)</option>
                 </select>
-                <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
                   {editForm.productType === 'simple' && 'Standard product with independent inventory'}
                   {editForm.productType === 'linked' && 'Multiple SKUs that track the same inventory pool'}
                   {editForm.productType === 'bundle' && 'Product that deducts inventory from component products when sold'}
@@ -1960,10 +1956,10 @@ export default function Products() {
               {/* Linked Product Configuration */}
               {editForm.productType === 'linked' && (
                 <div className="form-group" style={{ 
-                  background: 'rgba(59, 130, 246, 0.05)', 
+                  background: 'rgba(var(--color-primary-rgb), 0.05)', 
                   padding: '16px', 
                   borderRadius: '8px',
-                  border: '1px solid rgba(59, 130, 246, 0.2)'
+                  border: '1px solid rgba(var(--color-primary-rgb), 0.2)'
                 }}>
                   <label className="form-label">Master Product SKU *</label>
                   <input
@@ -1979,7 +1975,7 @@ export default function Products() {
                       <option key={p.id} value={p.sku} />
                     ))}
                   </datalist>
-                  <div style={{ fontSize: '12px', color: '#60a5fa', marginTop: '8px' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--color-primary-light)', marginTop: '8px' }}>
                     This SKU will share inventory with the master SKU. Example: "8ZULWC-PRO-BLI" and "8ZULWC-PRO" can both track the same inventory.
                   </div>
                 </div>
@@ -2058,7 +2054,7 @@ export default function Products() {
                         bundleComponents: [...editForm.bundleComponents, { sku: '', quantity: 1 }] 
                       });
                     }}
-                    style={{ width: '100%', marginTop: '8px' }}
+                    style={{ marginTop: '8px' }}
                   >
                     <PlusIcon size={16} /> Add Component
                   </button>
@@ -2098,13 +2094,13 @@ export default function Products() {
               {selectedProduct.productType === 'linked' && selectedProduct.linkedToSku && (
                 <div className="alert" style={{ 
                   marginBottom: '16px',
-                  background: 'rgba(59, 130, 246, 0.1)',
-                  border: '1px solid rgba(59, 130, 246, 0.3)',
-                  color: '#60a5fa'
+                  background: 'rgba(var(--color-primary-rgb), 0.1)',
+                  border: '1px solid rgba(var(--color-primary-rgb), 0.3)',
+                  color: 'var(--color-primary-light)'
                 }}>
                   <p style={{ margin: 0, fontSize: '13px' }}>
                     <strong>Linked Product:</strong> This adjustment will update the master SKU <code style={{ 
-                      background: 'rgba(59, 130, 246, 0.2)', 
+                      background: 'rgba(var(--color-primary-rgb), 0.2)', 
                       padding: '2px 6px', 
                       borderRadius: '4px' 
                     }}>{selectedProduct.linkedToSku}</code> inventory.
@@ -2214,14 +2210,14 @@ export default function Products() {
             </div>
             <div className="modal-body">
               <div style={{ 
-                background: 'rgba(59, 130, 246, 0.1)', 
-                border: '1px solid rgba(59, 130, 246, 0.3)',
+                background: 'rgba(var(--color-primary-rgb), 0.1)', 
+                border: '1px solid rgba(var(--color-primary-rgb), 0.3)',
                 borderRadius: '12px',
                 padding: '16px',
                 marginBottom: '20px'
               }}>
                 <h3 style={{ 
-                  color: '#60a5fa', 
+                  color: 'var(--color-primary-light)', 
                   fontSize: '14px', 
                   marginBottom: '12px',
                   textTransform: 'uppercase',
@@ -2230,7 +2226,7 @@ export default function Products() {
                   {selectedProduct.name}
                 </h3>
                 <p style={{ 
-                  color: '#94a3b8', 
+                  color: 'var(--color-text-muted)', 
                   fontSize: '12px',
                   margin: 0
                 }}>
@@ -2245,13 +2241,13 @@ export default function Products() {
                 marginBottom: '20px'
               }}>
                 <div style={{
-                  background: 'rgba(30, 41, 59, 0.6)',
-                  border: '1px solid rgba(148, 163, 184, 0.2)',
+                  background: 'rgba(var(--color-surface-rgb), 0.6)',
+                  border: '1px solid rgba(var(--color-border-rgb), 0.2)',
                   borderRadius: '10px',
                   padding: '16px'
                 }}>
                   <div style={{ 
-                    color: '#94a3b8', 
+                    color: 'var(--color-text-muted)', 
                     fontSize: '12px',
                     marginBottom: '8px',
                     textTransform: 'uppercase',
@@ -2269,13 +2265,13 @@ export default function Products() {
                 </div>
 
                 <div style={{
-                  background: 'rgba(30, 41, 59, 0.6)',
-                  border: '1px solid rgba(148, 163, 184, 0.2)',
+                  background: 'rgba(var(--color-surface-rgb), 0.6)',
+                  border: '1px solid rgba(var(--color-border-rgb), 0.2)',
                   borderRadius: '10px',
                   padding: '16px'
                 }}>
                   <div style={{ 
-                    color: '#94a3b8', 
+                    color: 'var(--color-text-muted)', 
                     fontSize: '12px',
                     marginBottom: '8px',
                     textTransform: 'uppercase',
@@ -2299,13 +2295,13 @@ export default function Products() {
                 gap: '16px'
               }}>
                 <div style={{
-                  background: 'rgba(30, 41, 59, 0.6)',
-                  border: '1px solid rgba(148, 163, 184, 0.2)',
+                  background: 'rgba(var(--color-surface-rgb), 0.6)',
+                  border: '1px solid rgba(var(--color-border-rgb), 0.2)',
                   borderRadius: '10px',
                   padding: '16px'
                 }}>
                   <div style={{ 
-                    color: '#94a3b8', 
+                    color: 'var(--color-text-muted)', 
                     fontSize: '12px',
                     marginBottom: '8px',
                     textTransform: 'uppercase',
@@ -2314,7 +2310,7 @@ export default function Products() {
                     Units On Hand
                   </div>
                   <div style={{ 
-                    color: '#3b82f6', 
+                    color: 'var(--color-primary)', 
                     fontSize: '24px',
                     fontWeight: '600'
                   }}>
@@ -2323,13 +2319,13 @@ export default function Products() {
                 </div>
 
                 <div style={{
-                  background: 'rgba(30, 41, 59, 0.6)',
-                  border: '1px solid rgba(148, 163, 184, 0.2)',
+                  background: 'rgba(var(--color-surface-rgb), 0.6)',
+                  border: '1px solid rgba(var(--color-border-rgb), 0.2)',
                   borderRadius: '10px',
                   padding: '16px'
                 }}>
                   <div style={{ 
-                    color: '#94a3b8', 
+                    color: 'var(--color-text-muted)', 
                     fontSize: '12px',
                     marginBottom: '8px',
                     textTransform: 'uppercase',
@@ -2354,13 +2350,13 @@ export default function Products() {
                 marginTop: '16px'
               }}>
                 <div style={{
-                  background: 'rgba(30, 41, 59, 0.6)',
-                  border: '1px solid rgba(148, 163, 184, 0.2)',
+                  background: 'rgba(var(--color-surface-rgb), 0.6)',
+                  border: '1px solid rgba(var(--color-border-rgb), 0.2)',
                   borderRadius: '10px',
                   padding: '16px'
                 }}>
                   <div style={{ 
-                    color: '#94a3b8', 
+                    color: 'var(--color-text-muted)', 
                     fontSize: '12px',
                     marginBottom: '8px',
                     textTransform: 'uppercase',
@@ -2378,13 +2374,13 @@ export default function Products() {
                 </div>
 
                 <div style={{
-                  background: 'rgba(30, 41, 59, 0.6)',
-                  border: '1px solid rgba(148, 163, 184, 0.2)',
+                  background: 'rgba(var(--color-surface-rgb), 0.6)',
+                  border: '1px solid rgba(var(--color-border-rgb), 0.2)',
                   borderRadius: '10px',
                   padding: '16px'
                 }}>
                   <div style={{ 
-                    color: '#94a3b8', 
+                    color: 'var(--color-text-muted)', 
                     fontSize: '12px',
                     marginBottom: '8px',
                     textTransform: 'uppercase',
@@ -2405,14 +2401,14 @@ export default function Products() {
               <div style={{
                 marginTop: '20px',
                 padding: '12px',
-                background: 'rgba(51, 65, 85, 0.3)',
+                background: 'rgba(var(--color-surface-muted-strong-rgb), 0.3)',
                 borderRadius: '8px',
                 fontSize: '12px',
-                color: '#94a3b8',
+                color: 'var(--color-text-muted)',
                 lineHeight: '1.6'
               }}>
-                <strong style={{ color: '#cbd5e1' }}>Profit per Unit:</strong> {formatCurrency((selectedProduct.salePrice || 0) - (selectedProduct.buyPrice || 0))}<br/>
-                <strong style={{ color: '#cbd5e1' }}>Total Profit Potential:</strong> {formatCurrency(((selectedProduct.salePrice || 0) - (selectedProduct.buyPrice || 0)) * getTotalOnHand(selectedProduct))}
+                <strong style={{ color: 'var(--color-text-secondary)' }}>Profit per Unit:</strong> {formatCurrency((selectedProduct.salePrice || 0) - (selectedProduct.buyPrice || 0))}<br/>
+                <strong style={{ color: 'var(--color-text-secondary)' }}>Total Profit Potential:</strong> {formatCurrency(((selectedProduct.salePrice || 0) - (selectedProduct.buyPrice || 0)) * getTotalOnHand(selectedProduct))}
               </div>
             </div>
             <div className="modal-footer">

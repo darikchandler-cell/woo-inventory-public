@@ -119,7 +119,7 @@ async function apiFetch(
   overrideEmail?: string // Allow overriding email for cases where getUserEmail() might fail
 ): Promise<any> {
   const baseUrl = getApiBase();
-  const url = `${baseUrl}${endpoint}`;
+  let url = `${baseUrl}${endpoint}`;
   let userEmail = overrideEmail || getUserEmail(suppressWarnings);
   
   // CRITICAL: If still no email and this is a POST/PUT/DELETE, try to extract from body
@@ -134,6 +134,13 @@ async function apiFetch(
     } catch (e) {
       // Ignore parse errors
     }
+  }
+
+  // Add userEmail as query param for GET requests (extra fallback if headers are stripped)
+  const isGetRequest = options.method === 'GET' || !options.method;
+  if (isGetRequest && userEmail && !url.includes('userEmail=')) {
+    const separator = url.includes('?') ? '&' : '?';
+    url = `${url}${separator}userEmail=${encodeURIComponent(userEmail)}`;
   }
   
   console.log('[DEBUG] apiFetch preparing request', { 
@@ -575,6 +582,39 @@ export async function updateSettings(settings: any): Promise<void> {
     method: 'PUT',
     body: JSON.stringify(settings),
   });
+}
+
+export async function fetchHealthStatus(): Promise<any> {
+  const baseUrl = getApiBase();
+  const url = `${baseUrl}/health`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 3000);
+
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+      }
+    });
+
+    clearTimeout(timeoutId);
+
+    if (!response.ok) {
+      throw new Error(`Health check failed (${response.status})`);
+    }
+
+    const data = await response.json().catch(() => null);
+    if (!data || typeof data !== 'object') {
+      throw new Error('Invalid health check response');
+    }
+
+    return data;
+  } catch (error) {
+    clearTimeout(timeoutId);
+    throw error;
+  }
 }
 
 // Inventory Adjustments API

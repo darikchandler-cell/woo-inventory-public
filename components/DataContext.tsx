@@ -139,65 +139,35 @@ interface SalesRow {
   amount: number;
   date: string;
 }
-
-type LocalEmailSettings = {
-  provider?: 'ses' | 'zoho';
-  fromEmail?: string;
-  fromName?: string;
-  sesRegion?: string;
-  sesAccessKeyId?: string;
-  sesSecretAccessKey?: string;
-};
-
 const getEmailStorageKey = (email?: string | null) => email?.toLowerCase().trim() || '';
 
-const readLocalEmailSettings = (email?: string | null): LocalEmailSettings | null => {
+type UserDataCache = {
+  products: Product[];
+  purchaseOrders: PurchaseOrder[];
+  vendors: Vendor[];
+  warehouses: Warehouse[];
+  users: User[];
+  inventoryAdjustments: InventoryAdjustment[];
+  salesRows: SalesRow[];
+  cachedAt: string;
+};
+
+const readUserDataCache = (email?: string | null): UserDataCache | null => {
   const storageKey = getEmailStorageKey(email);
   if (!storageKey) return null;
-  const stored = getFromStorage<Record<string, LocalEmailSettings>>(STORAGE_KEYS.EMAIL_SETTINGS, {});
-  return stored[storageKey] || null;
+  const cached = getFromStorage<Record<string, UserDataCache>>(STORAGE_KEYS.USER_DATA_CACHE, {});
+  return cached[storageKey] || null;
 };
 
-const writeLocalEmailSettings = (email: string | null, emailSettings: LocalEmailSettings | undefined) => {
+const writeUserDataCache = (email: string | null, data: Omit<UserDataCache, 'cachedAt'>) => {
   const storageKey = getEmailStorageKey(email);
-  if (!storageKey || !emailSettings) return;
-  const stored = getFromStorage<Record<string, LocalEmailSettings>>(STORAGE_KEYS.EMAIL_SETTINGS, {});
-  const provider = emailSettings.provider === 'zoho' ? 'zoho' : 'ses';
-  const existing = stored[storageKey] || {};
-  const next: LocalEmailSettings = {
-    ...existing,
-    provider,
-    fromName: emailSettings.fromName ?? existing.fromName ?? ''
+  if (!storageKey) return;
+  const cached = getFromStorage<Record<string, UserDataCache>>(STORAGE_KEYS.USER_DATA_CACHE, {});
+  cached[storageKey] = {
+    ...data,
+    cachedAt: new Date().toISOString()
   };
-
-  if (provider === 'ses') {
-    next.fromEmail = emailSettings.fromEmail ?? '';
-    next.sesRegion = emailSettings.sesRegion ?? '';
-    next.sesAccessKeyId = emailSettings.sesAccessKeyId ?? '';
-    next.sesSecretAccessKey = emailSettings.sesSecretAccessKey ?? '';
-  }
-
-  stored[storageKey] = next;
-  setToStorage(STORAGE_KEYS.EMAIL_SETTINGS, stored);
-};
-
-const mergeEmailSettings = (baseEmail: LocalEmailSettings | undefined, localEmail: LocalEmailSettings | null) => {
-  const base = baseEmail || {};
-  const provider = base.provider || localEmail?.provider || 'ses';
-  const merged: LocalEmailSettings = { ...base, provider };
-
-  if (localEmail && typeof localEmail.fromName === 'string') {
-    merged.fromName = localEmail.fromName;
-  }
-
-  if (provider === 'ses' && localEmail) {
-    if (typeof localEmail.fromEmail === 'string') merged.fromEmail = localEmail.fromEmail;
-    if (typeof localEmail.sesRegion === 'string') merged.sesRegion = localEmail.sesRegion;
-    if (typeof localEmail.sesAccessKeyId === 'string') merged.sesAccessKeyId = localEmail.sesAccessKeyId;
-    if (typeof localEmail.sesSecretAccessKey === 'string') merged.sesSecretAccessKey = localEmail.sesSecretAccessKey;
-  }
-
-  return merged;
+  setToStorage(STORAGE_KEYS.USER_DATA_CACHE, cached);
 };
 
 interface DataContextType {
@@ -310,6 +280,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   const isSyncingRef = useRef(isSyncing);
   const autoSyncInProgressRef = useRef(false);
   const sessionSyncTriggeredRef = useRef(false);
+  const lastUserEmailRef = useRef<string | null>(null);
   const syncFromWooCommerceRef = useRef<null | (() => Promise<{ success: boolean; syncedCount: number; updatedCount: number; newCount: number; }>)>(null);
   const syncSalesFromWooCommerceRef = useRef<null | ((daysBack?: number, customStartDate?: Date) => Promise<void>)>(null);
   
@@ -402,16 +373,24 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       const email = decoded.split(':')[0]?.trim();
       if (!email) return;
 
-      const recoveredUser = {
+      const recoveredUser: User = {
         id: 'session',
         name: email.split('@')[0] || 'User',
         email,
-        role: 'user'
+        role: 'user',
+        status: 'active'
       };
       setCurrentUser(recoveredUser);
     } catch {
       // Ignore decode errors
     }
+  }, [currentUser]);
+
+  // Reset session-only sync state on logout
+  useEffect(() => {
+    if (currentUser) return;
+    sessionSyncTriggeredRef.current = false;
+    autoSyncInProgressRef.current = false;
   }, [currentUser]);
 
   // Load all data from database on mount (only if user is logged in)
@@ -421,6 +400,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     async function loadData() {
       try {
         setIsLoading(true);
+        let cachedData: UserDataCache | null = null;
         
         let sessionUser: User | null = null;
         if (!currentUser) {
@@ -446,19 +426,41 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         }
 
         const effectiveUser = currentUser || sessionUser;
+        const normalizedEmail = effectiveUser?.email?.toLowerCase().trim() || null;
+
+        if (normalizedEmail) {
+          const lastEmail = lastUserEmailRef.current;
+          if (lastEmail && lastEmail !== normalizedEmail && mounted) {
+            // User switched - clear cached data before loading new user's data
+            setProducts([]);
+            setPurchaseOrders([]);
+            setVendors([]);
+            setWarehouses([]);
+            setUsers([]);
+            setInventoryAdjustments([]);
+            setDeletedProducts([]);
+            setSalesData([]);
+            setSalesRows([]);
+          }
+          lastUserEmailRef.current = normalizedEmail;
+
+          cachedData = readUserDataCache(normalizedEmail);
+          if (cachedData && mounted) {
+            setProducts(cachedData.products || []);
+            setPurchaseOrders(cachedData.purchaseOrders || []);
+            setVendors(cachedData.vendors || []);
+            setWarehouses(cachedData.warehouses || []);
+            setUsers(cachedData.users || []);
+            setInventoryAdjustments(cachedData.inventoryAdjustments || []);
+            setSalesRows(cachedData.salesRows || []);
+          }
+        }
 
         // If user is not logged in, skip database check and use localStorage
         if (!effectiveUser) {
           devLog('User not logged in, skipping database check');
           setUseDatabase(false);
           setIsLoading(false);
-          
-          if (mounted) {
-            setProducts([]);
-            setPurchaseOrders([]);
-            setVendors([]);
-            setWarehouses([]);
-          }
           return;
         }
         
@@ -488,9 +490,21 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           // Don't attempt to use database - require connection
           setUseDatabase(false);
           setIsLoading(false);
+
+          // If cached data exists, keep it visible so data doesn't appear to vanish
+          if (cachedData && mounted) {
+            const offlineCacheKey = 'db-connection-offline-cache';
+            if (isProduction && !sessionStorage.getItem(offlineCacheKey)) {
+              toast.warning('Database unavailable', {
+                description: 'Showing last saved data. Changes may not save until the connection is restored.',
+                duration: 8000
+              });
+              sessionStorage.setItem(offlineCacheKey, 'true');
+            }
+            return;
+          }
           
-          // Don't load from localStorage - database is required
-          // Show empty state instead
+          // No cache available - show empty state
           if (mounted) {
             setProducts([]);
             setPurchaseOrders([]);
@@ -528,24 +542,28 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
               user: adj.user || adj.userEmail || adj.user_email || 'System'
             }));
             setInventoryAdjustments(normalizedAdjustments);
-            setSalesRows((salesRowsData || []).map((row: any) => ({
+            const nextSalesRows = (salesRowsData || []).map((row: any) => ({
               sku: row.sku || 'NO-SKU',
               productName: row.productName || row.product_name || 'Unknown Product',
               quantity: Number(row.quantity || 0),
               amount: Number(row.amount || 0),
               date: row.date || row.created_at || new Date().toISOString()
-            })));
-            
-          const localEmailSettings = readLocalEmailSettings(effectiveUser?.email || null);
-          if (settingsData) {
-            const mergedEmail = mergeEmailSettings(settingsData.email, localEmailSettings);
-            setSettings({ ...settingsData, email: mergedEmail });
-          } else if (localEmailSettings) {
-            setSettings(prev => ({
-              ...prev,
-              email: mergeEmailSettings((prev as any).email, localEmailSettings)
             }));
-          }
+            setSalesRows(nextSalesRows);
+
+            writeUserDataCache(normalizedEmail, {
+              products: productsData || [],
+              purchaseOrders: posData || [],
+              vendors: vendorsData || [],
+              warehouses: warehousesData || [],
+              users: usersData || [],
+              inventoryAdjustments: normalizedAdjustments,
+              salesRows: nextSalesRows
+            });
+
+            if (settingsData) {
+              setSettings(settingsData);
+            }
 
             // Try to set currentUser from loaded users if not already set
             if (!currentUser && usersData && usersData.length > 0) {
@@ -1414,6 +1432,21 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       throw new Error('Database unavailable. Start the API server and verify your DATABASE_URL.');
     }
 
+    try {
+      const health = await db.fetchHealthStatus();
+      const encryptionStatus = health?.checks?.settingsEncryption?.status;
+      if (encryptionStatus === 'error') {
+        const message = health?.checks?.settingsEncryption?.message || 'SETTINGS_ENCRYPTION_KEY is not set';
+        throw new Error(`Secure settings storage unavailable: ${message}`);
+      }
+    } catch (error: any) {
+      const message = String(error?.message || '');
+      if (message.includes('SETTINGS_ENCRYPTION_KEY')) {
+        throw error;
+      }
+      devWarn('Failed to verify settings encryption status:', error);
+    }
+
     const updated = {
       ...settings,
       ...newSettings,
@@ -1430,10 +1463,6 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     }
 
     setSettings(updated);
-
-    if (newSettings.email) {
-      writeLocalEmailSettings(userEmail, updated.email);
-    }
   };
 
   // Backend Status Check Function
@@ -1607,6 +1636,10 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       const knownVendorNames = vendors
         .map(vendor => vendor.name)
         .filter((name): name is string => Boolean(name && name.trim()));
+      const isPlaceholderVendor = (value?: string | null) => {
+        const normalized = (value || '').trim().toLowerCase();
+        return !normalized || normalized === 'woocommerce import' || normalized === 'woocommerce' || normalized === 'woo import';
+      };
       
       // Process all products - ensure we don't skip any
       wooProducts.forEach((wooProduct, index) => {
@@ -1622,7 +1655,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         }
 
         const existingProduct = products.find(p => p.sku === productSku);
-        const vendorFromWoo = extractWooCommerceBrand(wooProduct, knownVendorNames);
+        const vendorFromWooRaw = extractWooCommerceBrand(wooProduct, knownVendorNames);
+        const vendorFromWoo = vendorFromWooRaw ? vendorFromWooRaw.trim() : null;
         
         if (existingProduct) {
           devLog(`🔄 Will update existing product: ${wooProduct.name}`);
@@ -1637,7 +1671,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             warehouseUpdates[defaultWarehouseId] = stockQty;
           }
 
-          const shouldUpdateVendor = !!vendorFromWoo && vendorFromWoo !== existingProduct.vendor;
+          const shouldUpdateVendor = !!vendorFromWoo && isPlaceholderVendor(existingProduct.vendor);
           
           productsToUpdate.push({
             id: existingProduct.id,
@@ -1677,7 +1711,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           const regularPrice = parseFloat(wooProduct.regular_price || '0');
           const salePrice = parseFloat(wooProduct.sale_price || wooProduct.regular_price || '0');
 
-          const resolvedVendor = vendorFromWoo || 'WooCommerce Import';
+          const resolvedVendor = vendorFromWoo || '';
 
           productsToAdd.push({
             name: wooProduct.name,
@@ -2277,6 +2311,19 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             } catch (error) {
               devError('Failed to save sales data to database:', error);
             }
+          }
+        }
+
+        if (uniqueNewSales.length > 0 || updatedSales.length > 0) {
+          const refreshedSales = await db.fetchSales().catch(() => null);
+          if (refreshedSales) {
+            setSalesRows(refreshedSales.map((row: any) => ({
+              sku: row.sku || 'NO-SKU',
+              productName: row.productName || row.product_name || 'Unknown Product',
+              quantity: Number(row.quantity || 0),
+              amount: Number(row.amount || 0),
+              date: row.date || row.created_at || new Date().toISOString()
+            })));
           }
         }
       } catch (error) {

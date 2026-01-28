@@ -7,7 +7,15 @@ import type { VercelRequest } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
 
 // Trim any whitespace/newlines that might cause connection issues
-const connectionString = (process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '').trim();
+const rawDatabaseUrl = (process.env.DATABASE_URL || '').trim();
+const legacyDatabaseUrl = (process.env.VITE_DATABASE_URL || '').trim();
+const connectionString = rawDatabaseUrl;
+if (!connectionString && legacyDatabaseUrl) {
+  console.warn('VITE_DATABASE_URL is set but ignored by the API. Set DATABASE_URL for serverless functions.');
+}
+if (connectionString && legacyDatabaseUrl && connectionString !== legacyDatabaseUrl) {
+  console.warn('DATABASE_URL and VITE_DATABASE_URL differ. Use the same DB for local/prod logins.');
+}
 let sql: any = null;
 if (connectionString) {
   try {

@@ -253,6 +253,19 @@ function normalizeNameList(values: Array<string | number>): string | null {
   return Array.from(new Set(names)).join(', ');
 }
 
+function normalizeOptionValue(value: unknown): string | null {
+  if (typeof value === 'string' || typeof value === 'number') {
+    return normalizeString(value);
+  }
+
+  if (value && typeof value === 'object') {
+    const option = value as { name?: string; label?: string; value?: string | number; slug?: string };
+    return normalizeString(option.name || option.label || option.slug || option.value);
+  }
+
+  return null;
+}
+
 function extractNamesFromTermList(value: unknown): string | null {
   if (Array.isArray(value)) {
     const names = value
@@ -298,6 +311,8 @@ function extractNamesFromMetaValue(value: unknown): string | null {
     if (name) return name;
     const label = normalizeString((value as any).label);
     if (label) return label;
+    const metaValue = normalizeString((value as any).value);
+    if (metaValue) return metaValue;
   }
 
   return null;
@@ -316,7 +331,11 @@ function extractBrandFromAttributes(attributes?: WooCommerceProductAttribute[]):
     ? brandAttribute.options
     : (brandAttribute.options ? [brandAttribute.options] : []);
 
-  return normalizeNameList(options.map(option => option));
+  const optionNames = options
+    .map(option => normalizeOptionValue(option))
+    .filter((value): value is string => Boolean(value));
+
+  return optionNames.length ? normalizeNameList(optionNames) : null;
 }
 
 function extractBrandFromMeta(metaData?: WooCommerceProductMetaData[]): string | null {
@@ -327,10 +346,13 @@ function extractBrandFromMeta(metaData?: WooCommerceProductMetaData[]): string |
     'brands',
     'product_brand',
     'product_brands',
+    'brand_name',
     'pwb-brand',
     'pwb_brand',
     'wc_brands',
-    '_yoast_wpseo_primary_product_brand'
+    '_yoast_wpseo_primary_product_brand',
+    'yith_product_brand',
+    'yith_wcbr_product_brand'
   ]);
 
   for (const meta of metaData) {
@@ -444,7 +466,7 @@ export async function fetchWooCommerceProducts(
   config: WooCommerceConfig,
   page: number = 1,
   perPage: number = 100
-): Promise<{ success: boolean; products?: WooCommerceProduct[]; error?: string; totalPages?: number }> {
+): Promise<{ success: boolean; products?: WooCommerceProduct[]; error?: string; totalPages?: number; totalItems?: number }> {
   const validation = validateWooConfig(config);
   if (!validation.valid) {
     return { success: false, error: validation.error };
@@ -542,14 +564,19 @@ export async function fetchWooCommerceProducts(
       }
       
       const products = data.products || (Array.isArray(data) ? data : []);
-      const totalPages = data.totalPages || parseInt(data.totalItems ? Math.ceil(data.totalItems / perPage).toString() : '1', 10);
+      const parsedTotalItems = typeof data.totalItems === 'number'
+        ? data.totalItems
+        : parseInt(data.totalItems || '0', 10);
+      const totalItems = Number.isFinite(parsedTotalItems) ? parsedTotalItems : undefined;
+      const totalPages = data.totalPages || parseInt(totalItems ? Math.ceil(totalItems / perPage).toString() : '1', 10);
       
       console.log(`✅ Successfully fetched ${products.length} products (page ${page} of ${totalPages})`);
 
       return { 
         success: true, 
         products,
-        totalPages
+        totalPages,
+        totalItems
       };
     } else {
       // Direct call (will fail with CORS - only use for backend/server environments)
@@ -606,14 +633,21 @@ export async function fetchWooCommerceProducts(
       }
 
       const products: WooCommerceProduct[] = await response.json();
-      const totalPages = parseInt(response.headers.get('X-WP-TotalPages') || '1', 10);
+      const totalPages = parseInt(
+        response.headers.get('X-WP-TotalPages') || response.headers.get('x-wp-totalpages') || '1',
+        10
+      );
+      const totalItemsHeader = response.headers.get('X-WP-Total') || response.headers.get('x-wp-total');
+      const parsedTotalItems = totalItemsHeader ? parseInt(totalItemsHeader, 10) : NaN;
+      const totalItems = Number.isFinite(parsedTotalItems) ? parsedTotalItems : undefined;
       
       console.log(`✅ Successfully fetched ${products.length} products (page ${page} of ${totalPages})`);
 
       return { 
         success: true, 
         products,
-        totalPages
+        totalPages,
+        totalItems
       };
     }
   } catch (error: any) {
@@ -734,10 +768,15 @@ export async function testWooCommerceConnection(
     }, 1, 10);
     
     if (result.success && result.products) {
+      const sampleCount = result.products.length;
+      const hasTotal = typeof result.totalItems === 'number' && Number.isFinite(result.totalItems);
+      const resolvedCount = hasTotal ? result.totalItems : sampleCount;
+      const countLabel = hasTotal ? `${resolvedCount}` : sampleCount > 0 ? `at least ${sampleCount}` : '0';
+      const detailSuffix = hasTotal || sampleCount === 0 ? '' : ` (showing first ${sampleCount})`;
       return {
         success: true,
-        message: `✅ Successfully connected to WooCommerce! Found ${result.products.length} products.`,
-        productCount: result.products.length
+        message: `✅ Successfully connected to WooCommerce! Found ${countLabel} products${detailSuffix}.`,
+        productCount: resolvedCount
       };
     } else {
       return {

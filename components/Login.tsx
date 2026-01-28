@@ -148,7 +148,7 @@ export default function Login({ onLogin }: LoginProps) {
                     transform: 'translateY(-50%)',
                     background: 'transparent',
                     border: 'none',
-                    color: '#64748b',
+                    color: 'var(--color-text-disabled)',
                     cursor: 'pointer',
                     padding: '4px',
                     display: 'flex',
@@ -158,8 +158,8 @@ export default function Login({ onLogin }: LoginProps) {
                     fontSize: '18px',
                     lineHeight: '1'
                   }}
-                  onMouseEnter={(e) => e.currentTarget.style.color = '#94a3b8'}
-                  onMouseLeave={(e) => e.currentTarget.style.color = '#64748b'}
+                  onMouseEnter={(e) => e.currentTarget.style.color = 'var(--color-text-muted)'}
+                  onMouseLeave={(e) => e.currentTarget.style.color = 'var(--color-text-disabled)'}
                   aria-label="Clear email"
                 >
                   ×
@@ -195,7 +195,7 @@ export default function Login({ onLogin }: LoginProps) {
                   style={{
                     background: 'transparent',
                     border: 'none',
-                    color: '#64748b',
+                    color: 'var(--color-text-disabled)',
                     cursor: 'pointer',
                     padding: '4px',
                     display: 'flex',
@@ -205,8 +205,8 @@ export default function Login({ onLogin }: LoginProps) {
                     fontSize: '16px',
                     lineHeight: '1'
                   }}
-                  onMouseEnter={(e) => e.currentTarget.style.color = '#94a3b8'}
-                  onMouseLeave={(e) => e.currentTarget.style.color = '#64748b'}
+                  onMouseEnter={(e) => e.currentTarget.style.color = 'var(--color-text-muted)'}
+                  onMouseLeave={(e) => e.currentTarget.style.color = 'var(--color-text-disabled)'}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? (
@@ -228,7 +228,7 @@ export default function Login({ onLogin }: LoginProps) {
                     style={{
                       background: 'transparent',
                       border: 'none',
-                      color: '#64748b',
+                      color: 'var(--color-text-disabled)',
                       cursor: 'pointer',
                       padding: '4px',
                       display: 'flex',
@@ -238,8 +238,8 @@ export default function Login({ onLogin }: LoginProps) {
                       fontSize: '18px',
                       lineHeight: '1'
                     }}
-                    onMouseEnter={(e) => e.currentTarget.style.color = '#94a3b8'}
-                    onMouseLeave={(e) => e.currentTarget.style.color = '#64748b'}
+                    onMouseEnter={(e) => e.currentTarget.style.color = 'var(--color-text-muted)'}
+                    onMouseLeave={(e) => e.currentTarget.style.color = 'var(--color-text-disabled)'}
                     aria-label="Clear password"
                   >
                     ×
@@ -276,7 +276,7 @@ export default function Login({ onLogin }: LoginProps) {
                     style={{
                       background: 'transparent',
                       border: 'none',
-                      color: '#64748b',
+                      color: 'var(--color-text-disabled)',
                       cursor: 'pointer',
                       padding: '4px',
                       display: 'flex',
@@ -286,8 +286,8 @@ export default function Login({ onLogin }: LoginProps) {
                       fontSize: '16px',
                       lineHeight: '1'
                     }}
-                    onMouseEnter={(e) => e.currentTarget.style.color = '#94a3b8'}
-                    onMouseLeave={(e) => e.currentTarget.style.color = '#64748b'}
+                    onMouseEnter={(e) => e.currentTarget.style.color = 'var(--color-text-muted)'}
+                    onMouseLeave={(e) => e.currentTarget.style.color = 'var(--color-text-disabled)'}
                     aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
                   >
                     {showConfirmPassword ? (
@@ -309,7 +309,7 @@ export default function Login({ onLogin }: LoginProps) {
                       style={{
                         background: 'transparent',
                         border: 'none',
-                        color: '#64748b',
+                        color: 'var(--color-text-disabled)',
                         cursor: 'pointer',
                         padding: '4px',
                         display: 'flex',
@@ -319,8 +319,8 @@ export default function Login({ onLogin }: LoginProps) {
                         fontSize: '18px',
                         lineHeight: '1'
                       }}
-                      onMouseEnter={(e) => e.currentTarget.style.color = '#94a3b8'}
-                      onMouseLeave={(e) => e.currentTarget.style.color = '#64748b'}
+                      onMouseEnter={(e) => e.currentTarget.style.color = 'var(--color-text-muted)'}
+                      onMouseLeave={(e) => e.currentTarget.style.color = 'var(--color-text-disabled)'}
                       aria-label="Clear confirm password"
                     >
                       ×
@@ -358,7 +358,7 @@ export default function Login({ onLogin }: LoginProps) {
                 e.preventDefault();
                 setIsSignUp(!isSignUp);
               }}
-              style={{ color: '#3b82f6', textDecoration: 'none', fontWeight: 500 }}
+              style={{ color: 'var(--color-primary)', textDecoration: 'none', fontWeight: 500 }}
             >
               {isSignUp ? 'Sign In' : 'Create Account'}
             </a>

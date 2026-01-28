@@ -57,7 +57,7 @@ export default function UserProfile() {
         <div className="page-header">
           <div>
             <h1 className="page-title">
-              <UserIcon size={28} color="#3b82f6" />
+              <UserIcon size={28} color="var(--color-primary)" />
               My Profile
             </h1>
             <p className="page-subtitle">Manage your personal information and password</p>
@@ -85,7 +85,7 @@ export default function UserProfile() {
           <div className="profile-form-grid">
             <div className="profile-form-field">
               <label className="profile-label">
-                <UserIcon size={16} color="#94a3b8" />
+                <UserIcon size={16} color="var(--color-text-muted)" />
                 Full Name
               </label>
               <input
@@ -99,7 +99,7 @@ export default function UserProfile() {
 
             <div className="profile-form-field">
               <label className="profile-label">
-                <MailIcon size={16} color="#94a3b8" />
+                <MailIcon size={16} color="var(--color-text-muted)" />
                 Email Address
               </label>
               <input
@@ -121,14 +121,14 @@ export default function UserProfile() {
           </div>
           
           <div className="profile-password-note">
-            <LockIcon size={16} color="#64748b" />
+            <LockIcon size={16} color="var(--color-text-disabled)" />
             Leave password fields blank to keep your current password
           </div>
 
           <div className="profile-form-grid">
             <div className="profile-form-field profile-form-field-full">
               <label className="profile-label">
-                <LockIcon size={16} color="#94a3b8" />
+                <LockIcon size={16} color="var(--color-text-muted)" />
                 Current Password
               </label>
               <div className="profile-password-wrapper">
@@ -152,7 +152,7 @@ export default function UserProfile() {
 
             <div className="profile-form-field">
               <label className="profile-label">
-                <LockIcon size={16} color="#94a3b8" />
+                <LockIcon size={16} color="var(--color-text-muted)" />
                 New Password
               </label>
               <div className="profile-password-wrapper">
@@ -176,7 +176,7 @@ export default function UserProfile() {
 
             <div className="profile-form-field">
               <label className="profile-label">
-                <LockIcon size={16} color="#94a3b8" />
+                <LockIcon size={16} color="var(--color-text-muted)" />
                 Confirm New Password
               </label>
               <div className="profile-password-wrapper">

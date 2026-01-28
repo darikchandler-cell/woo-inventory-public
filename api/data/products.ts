@@ -31,9 +31,11 @@ function setCorsHeaders(
   res.setHeader('Access-Control-Allow-Credentials', 'true');
 }
 
-// Get database URL from environment variables (consistent with other API files)
+// Get database URL from environment variables (server-only)
 // Trim any whitespace/newlines that might cause connection issues
-const connectionString = (process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '').trim();
+const rawDatabaseUrl = (process.env.DATABASE_URL || '').trim();
+const legacyDatabaseUrl = (process.env.VITE_DATABASE_URL || '').trim();
+const connectionString = rawDatabaseUrl;
 
 // Helper to conditionally log (only in development)
 const isDev = process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'development';
@@ -43,6 +45,12 @@ const devError = (...args: any[]) => {
 
 if (!connectionString) {
   devError('DATABASE_URL environment variable is not set');
+}
+if (!connectionString && legacyDatabaseUrl) {
+  devError('VITE_DATABASE_URL is set but ignored by the API. Set DATABASE_URL for serverless functions.');
+}
+if (connectionString && legacyDatabaseUrl && connectionString !== legacyDatabaseUrl) {
+  devError('DATABASE_URL and VITE_DATABASE_URL differ. Use the same DB for local/prod logins.');
 }
 
 let sql: any = null;

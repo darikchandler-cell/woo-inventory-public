@@ -1,7 +1,12 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useData } from './DataContext';
 import { formatCurrency } from '../utils/formatting';
 import { DashboardIcon } from './Icons';
+import { SortableHeader } from './ui/SortableHeader';
+import { sortRows, type SortDirection } from '../utils/sort';
+
+type LowStockSortField = 'product' | 'stock' | 'reorder';
+type ActivePOSortField = 'poNumber' | 'vendor' | 'status' | 'total';
 
 interface DashboardProps {
   onNavigate?: (page: string) => void;
@@ -9,6 +14,10 @@ interface DashboardProps {
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
   const { products, purchaseOrders, getProductInventory } = useData();
+  const [lowStockSortField, setLowStockSortField] = useState<LowStockSortField>('stock');
+  const [lowStockSortDirection, setLowStockSortDirection] = useState<SortDirection>('asc');
+  const [activePOSortField, setActivePOSortField] = useState<ActivePOSortField>('poNumber');
+  const [activePOSortDirection, setActivePOSortDirection] = useState<SortDirection>('asc');
 
   // Calculate metrics
   const metrics = useMemo(() => {
@@ -53,12 +62,64 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     return typeof inv === 'number' ? inv : Object.values(inv).reduce((a, b) => a + b, 0);
   };
 
+  const handleLowStockSort = (field: LowStockSortField) => {
+    if (lowStockSortField === field) {
+      setLowStockSortDirection(lowStockSortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setLowStockSortField(field);
+      setLowStockSortDirection('asc');
+    }
+  };
+
+  const handleActivePOSort = (field: ActivePOSortField) => {
+    if (activePOSortField === field) {
+      setActivePOSortDirection(activePOSortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setActivePOSortField(field);
+      setActivePOSortDirection('asc');
+    }
+  };
+
+  const sortedLowStock = useMemo(() => {
+    return sortRows([...metrics.outOfStock, ...metrics.lowStock], (product) => {
+      const qty = getQty(product);
+      const reorderPoint = product.reorderLevel ?? product.lowStockThreshold ?? 0;
+      switch (lowStockSortField) {
+        case 'product':
+          return product.name;
+        case 'stock':
+          return qty;
+        case 'reorder':
+          return reorderPoint;
+        default:
+          return qty;
+      }
+    }, lowStockSortDirection);
+  }, [metrics.outOfStock, metrics.lowStock, lowStockSortField, lowStockSortDirection, getQty]);
+
+  const sortedActivePOs = useMemo(() => {
+    return sortRows(metrics.activePOs, (po) => {
+      switch (activePOSortField) {
+        case 'poNumber':
+          return po.poNumber;
+        case 'vendor':
+          return po.vendor;
+        case 'status':
+          return po.status;
+        case 'total':
+          return po.total;
+        default:
+          return po.poNumber;
+      }
+    }, activePOSortDirection);
+  }, [metrics.activePOs, activePOSortField, activePOSortDirection]);
+
   return (
     <div className="page-container">
       <div className="page-header">
         <div>
           <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <DashboardIcon size={24} color="#3b82f6" />
+            <DashboardIcon size={24} color="var(--color-primary)" />
             Dashboard
           </h1>
           <p>Overview of your inventory and purchase orders</p>
@@ -117,7 +178,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       {/* Tables */}
       <div className="products-grid">
         {/* Low Stock */}
-        <div className="glass-card">
+        <div className="glass-card dashboard-card">
           <div className="card-header">
             <h3>Low Stock Items</h3>
             <p>Products that need reordering</p>
@@ -125,7 +186,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           <div className="card-body">
             {metrics.outOfStock.length === 0 && metrics.lowStock.length === 0 ? (
               <div className="empty-state" style={{ padding: '40px 20px' }}>
-                <p style={{ color: '#94a3b8', margin: 0 }}>All items are well stocked</p>
+                <p style={{ color: 'var(--color-text-muted)', margin: 0 }}>All items are well stocked</p>
               </div>
             ) : (
               <>
@@ -134,14 +195,32 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   <table className="data-table">
                     <thead>
                       <tr>
-                        <th>Product</th>
-                        <th>Stock</th>
-                        <th>Reorder</th>
-                        <th></th>
+                        <SortableHeader
+                          label="Product"
+                          sortKey="product"
+                          activeSortKey={lowStockSortField}
+                          sortDirection={lowStockSortDirection}
+                          onSort={handleLowStockSort}
+                        />
+                        <SortableHeader
+                          label="Stock"
+                          sortKey="stock"
+                          activeSortKey={lowStockSortField}
+                          sortDirection={lowStockSortDirection}
+                          onSort={handleLowStockSort}
+                        />
+                        <SortableHeader
+                          label="Reorder"
+                          sortKey="reorder"
+                          activeSortKey={lowStockSortField}
+                          sortDirection={lowStockSortDirection}
+                          onSort={handleLowStockSort}
+                        />
+                        <th className="table-header table-header--align-right"></th>
                       </tr>
                     </thead>
                     <tbody>
-                      {[...metrics.outOfStock, ...metrics.lowStock].slice(0, 5).map((product) => {
+                      {sortedLowStock.slice(0, 5).map((product) => {
                         const qty = getQty(product);
                         const isOut = qty === 0;
                         const reorderPoint = product.reorderLevel ?? product.lowStockThreshold ?? 0;
@@ -151,7 +230,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                             <td>
                               <strong>{product.name}</strong>
                               <br />
-                              <small style={{ color: '#64748b' }}>{product.sku}</small>
+                              <small style={{ color: 'var(--color-text-disabled)' }}>{product.sku}</small>
                             </td>
                             <td style={{ color: isOut ? '#ef4444' : '#f59e0b', fontWeight: 600 }}>
                               {qty}
@@ -174,7 +253,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 
                 {/* Mobile Card View */}
                 <div className="mobile-card-view">
-                  {[...metrics.outOfStock, ...metrics.lowStock].slice(0, 5).map((product) => {
+                  {sortedLowStock.slice(0, 5).map((product) => {
                     const qty = getQty(product);
                     const isOut = qty === 0;
                     const reorderPoint = product.reorderLevel ?? product.lowStockThreshold ?? 0;
@@ -215,7 +294,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 </div>
               </>
             )}
-            <div style={{ marginTop: '16px', textAlign: 'right' }}>
+            <div className="dashboard-card-footer">
               <button className="btn btn-link" onClick={() => onNavigate?.('products')}>
                 View All Products →
               </button>
@@ -224,7 +303,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         </div>
 
         {/* Active POs */}
-        <div className="glass-card">
+        <div className="glass-card dashboard-card">
           <div className="card-header">
             <h3>Active Purchase Orders</h3>
             <p>Orders awaiting delivery</p>
@@ -232,7 +311,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           <div className="card-body">
             {metrics.activePOs.length === 0 ? (
               <div className="empty-state" style={{ padding: '40px 20px' }}>
-                <p style={{ color: '#94a3b8', marginBottom: '16px' }}>No active orders</p>
+                <p style={{ color: 'var(--color-text-muted)', marginBottom: '16px' }}>No active orders</p>
                 <button className="btn btn-primary" onClick={() => onNavigate?.('purchase-orders')}>
                   Create Purchase Order
                 </button>
@@ -244,14 +323,38 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   <table className="data-table">
                     <thead>
                       <tr>
-                        <th>PO #</th>
-                        <th>Vendor</th>
-                        <th>Status</th>
-                        <th>Total</th>
+                        <SortableHeader
+                          label="PO #"
+                          sortKey="poNumber"
+                          activeSortKey={activePOSortField}
+                          sortDirection={activePOSortDirection}
+                          onSort={handleActivePOSort}
+                        />
+                        <SortableHeader
+                          label="Vendor"
+                          sortKey="vendor"
+                          activeSortKey={activePOSortField}
+                          sortDirection={activePOSortDirection}
+                          onSort={handleActivePOSort}
+                        />
+                        <SortableHeader
+                          label="Status"
+                          sortKey="status"
+                          activeSortKey={activePOSortField}
+                          sortDirection={activePOSortDirection}
+                          onSort={handleActivePOSort}
+                        />
+                        <SortableHeader
+                          label="Total"
+                          sortKey="total"
+                          activeSortKey={activePOSortField}
+                          sortDirection={activePOSortDirection}
+                          onSort={handleActivePOSort}
+                        />
                       </tr>
                     </thead>
                     <tbody>
-                      {metrics.activePOs.slice(0, 5).map((po) => (
+                      {sortedActivePOs.slice(0, 5).map((po) => (
                         <tr 
                           key={po.id}
                           onClick={() => onNavigate?.('purchase-orders')}
@@ -273,7 +376,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 
                 {/* Mobile Card View */}
                 <div className="mobile-card-view">
-                  {metrics.activePOs.slice(0, 5).map((po) => (
+                {sortedActivePOs.slice(0, 5).map((po) => (
                     <div 
                       key={po.id} 
                       className="mobile-card"
@@ -283,7 +386,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                       <div className="mobile-card-header">
                         <div style={{ flex: 1 }}>
                           <div className="mobile-card-title">
-                            <code style={{ fontSize: '12px', padding: '2px 6px', background: 'rgba(59, 130, 246, 0.1)', borderRadius: '4px', color: '#60a5fa' }}>{po.poNumber}</code>
+                            <code style={{ fontSize: '12px', padding: '2px 6px', background: 'rgba(var(--color-primary-rgb), 0.1)', borderRadius: '4px', color: 'var(--color-primary-light)' }}>{po.poNumber}</code>
                           </div>
                           <div className="mobile-card-subtitle">{po.vendor}</div>
                         </div>
@@ -302,7 +405,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 </div>
               </>
             )}
-            <div style={{ marginTop: '16px', textAlign: 'right' }}>
+            <div className="dashboard-card-footer">
               <button className="btn btn-link" onClick={() => onNavigate?.('purchase-orders')}>
                 View All Orders →
               </button>

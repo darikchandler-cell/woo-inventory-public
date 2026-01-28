@@ -113,7 +113,7 @@ export default class ErrorBoundary extends Component<Props, State> {
 
             <p style={{
               fontSize: '14px',
-              color: '#94a3b8',
+              color: 'var(--color-text-muted)',
               textAlign: 'center',
               marginBottom: '24px',
               lineHeight: 1.6
@@ -154,7 +154,7 @@ export default class ErrorBoundary extends Component<Props, State> {
                 onClick={this.handleReset}
                 style={{
                   padding: '12px 24px',
-                  background: '#3b82f6',
+                  background: 'var(--color-primary)',
                   color: 'white',
                   border: 'none',
                   borderRadius: '8px',
@@ -164,7 +164,7 @@ export default class ErrorBoundary extends Component<Props, State> {
                   transition: 'all 0.2s'
                 }}
                 onMouseEnter={(e) => e.currentTarget.style.background = '#2563eb'}
-                onMouseLeave={(e) => e.currentTarget.style.background = '#3b82f6'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'var(--color-primary)'}
               >
                 Return to Dashboard
               </button>
@@ -173,7 +173,7 @@ export default class ErrorBoundary extends Component<Props, State> {
                 style={{
                   padding: '12px 24px',
                   background: 'rgba(148, 163, 184, 0.1)',
-                  color: '#e2e8f0',
+                  color: 'var(--color-text-primary)',
                   border: '1px solid rgba(148, 163, 184, 0.2)',
                   borderRadius: '8px',
                   fontSize: '14px',

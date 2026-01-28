@@ -308,7 +308,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
           <div className="topbar-right">
             {/* Desktop Search Bar - Moved to right side */}
             <div className="search-bar desktop-search">
-              <SearchIcon size={18} color="#64748b" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
+              <SearchIcon size={18} color="var(--color-text-disabled)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
               <input 
                 type="text" 
                 placeholder="Search SKU, Vendor, PO..." 
@@ -321,7 +321,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
                 >
-                  <CloseIcon size={16} color="#94a3b8" />
+                  <CloseIcon size={16} color="var(--color-text-muted)" />
                 </button>
               )}
             </div>
@@ -333,7 +333,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
               className="notification-bell"
               onClick={() => setShowNotifications(!showNotifications)}
             >
-              <BellIcon size={20} color="#cbd5e1" />
+              <BellIcon size={20} color="var(--color-text-secondary)" />
               {unreadCount > 0 && <span className="notification-count-badge">{unreadCount}</span>}
             </button>
             
@@ -355,11 +355,9 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
         <footer style={{
           padding: '16px 24px',
           textAlign: 'center',
-          borderTop: '1px solid rgba(148, 163, 184, 0.1)',
-          background: 'rgba(15, 23, 42, 0.4)',
-          backdropFilter: 'blur(10px)',
+          borderTop: '1px solid rgba(var(--color-border-rgb), 0.1)',
           fontSize: '12px',
-          color: '#64748b',
+          color: 'var(--color-text-disabled)',
           marginTop: '32px'
         }}>
           <div 
@@ -369,8 +367,8 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
               transition: 'color 0.2s',
               display: 'inline-block'
             }}
-            onMouseEnter={(e) => e.currentTarget.style.color = '#3b82f6'}
-            onMouseLeave={(e) => e.currentTarget.style.color = '#64748b'}
+            onMouseEnter={(e) => e.currentTarget.style.color = 'var(--color-primary)'}
+            onMouseLeave={(e) => e.currentTarget.style.color = 'var(--color-text-disabled)'}
           >
             Woo Inventory {getVersionString()}
           </div>
@@ -415,7 +413,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
               {notifications.length === 0 ? (
                 <div className="notification-item" style={{ justifyContent: 'center', padding: '24px' }}>
                   <div className="notification-content" style={{ textAlign: 'center' }}>
-                    <p className="notification-text" style={{ color: '#64748b' }}>No notifications</p>
+                    <p className="notification-text" style={{ color: 'var(--color-text-disabled)' }}>No notifications</p>
                   </div>
                 </div>
               ) : (
@@ -435,7 +433,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                       {notification.type === 'warning' && <WarningIcon size={16} color="#fbbf24" />}
                       {notification.type === 'error' && <WarningIcon size={16} color="#ef4444" />}
                       {notification.type === 'success' && <CheckIcon size={16} color="#10b981" />}
-                      {notification.type === 'info' && <DocumentIcon size={16} color="#3b82f6" />}
+                      {notification.type === 'info' && <DocumentIcon size={16} color="var(--color-primary)" />}
                     </div>
                     <div className="notification-content">
                       <p className="notification-title">{notification.title}</p>
@@ -483,10 +481,10 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                 {currentUser ? (currentUser.name?.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2) || currentUser.email[0].toUpperCase()) : 'U'}
               </div>
               <div>
-                <div style={{ fontWeight: 600, color: '#f1f5f9', marginBottom: '2px' }}>
+                <div style={{ fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '2px' }}>
                   {currentUser?.name || 'User'}
                 </div>
-                <div style={{ fontSize: '13px', color: '#94a3b8' }}>
+                <div style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
                   {currentUser?.email || 'No email'}
                 </div>
               </div>
@@ -565,10 +563,10 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
             <div style={{ 
               position: 'sticky',
               top: 0,
-              background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(139, 92, 246, 0.15) 100%)',
+              background: 'linear-gradient(135deg, rgba(var(--color-primary-rgb), 0.15) 0%, rgba(var(--color-primary-light-rgb), 0.15) 100%)',
               backdropFilter: 'blur(10px)',
               padding: '24px',
-              borderBottom: '1px solid rgba(148, 163, 184, 0.2)',
+              borderBottom: '1px solid rgba(var(--color-border-rgb), 0.2)',
               borderRadius: '20px 20px 0 0',
               display: 'flex',
               alignItems: 'center',
@@ -579,13 +577,13 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                 <div style={{
                   width: '48px',
                   height: '48px',
-                  background: 'linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%)',
+                  background: 'linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-light) 100%)',
                   borderRadius: '12px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   fontSize: '24px',
-                  boxShadow: '0 8px 16px rgba(59, 130, 246, 0.3)'
+                  boxShadow: '0 8px 16px rgba(var(--color-primary-rgb), 0.3)'
                 }}>
                   🚀
                 </div>
@@ -594,7 +592,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                     margin: 0,
                     fontSize: '22px',
                     fontWeight: 700,
-                    color: '#f1f5f9',
+                    color: 'var(--color-text-primary)',
                     letterSpacing: '-0.5px'
                   }}>
                     Technology Stack
@@ -602,7 +600,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                   <p style={{ 
                     margin: 0,
                     fontSize: '13px',
-                    color: '#94a3b8',
+                    color: 'var(--color-text-muted)',
                     marginTop: '2px'
                   }}>
                     Woo Inventory {getVersionString()}
@@ -612,9 +610,9 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
               <button
                 onClick={() => setShowTechStack(false)}
                 style={{
-                  background: 'rgba(148, 163, 184, 0.1)',
-                  border: '1px solid rgba(148, 163, 184, 0.2)',
-                  color: '#94a3b8',
+                  background: 'rgba(var(--color-border-rgb), 0.1)',
+                  border: '1px solid rgba(var(--color-border-rgb), 0.2)',
+                  color: 'var(--color-text-muted)',
                   cursor: 'pointer',
                   padding: '8px',
                   display: 'flex',
@@ -631,9 +629,9 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                   e.currentTarget.style.color = '#f87171';
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'rgba(148, 163, 184, 0.1)';
-                  e.currentTarget.style.borderColor = 'rgba(148, 163, 184, 0.2)';
-                  e.currentTarget.style.color = '#94a3b8';
+                  e.currentTarget.style.background = 'rgba(var(--color-border-rgb), 0.1)';
+                  e.currentTarget.style.borderColor = 'rgba(var(--color-border-rgb), 0.2)';
+                  e.currentTarget.style.color = 'var(--color-text-muted)';
                 }}
                 aria-label="Close"
               >
@@ -648,7 +646,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                 <h4 style={{ 
                   fontSize: '14px',
                   fontWeight: 600,
-                  color: '#94a3b8',
+                  color: 'var(--color-text-muted)',
                   marginBottom: '12px'
                 }}>
                   Frontend
@@ -658,7 +656,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                   gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
                   gap: '12px',
                   fontSize: '13px',
-                  color: '#cbd5e1'
+                  color: 'var(--color-text-secondary)'
                 }}>
                   <div>React 18.2.0</div>
                   <div>TypeScript 5.2.2</div>
@@ -672,7 +670,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                 <h4 style={{ 
                   fontSize: '14px',
                   fontWeight: 600,
-                  color: '#94a3b8',
+                  color: 'var(--color-text-muted)',
                   marginBottom: '12px'
                 }}>
                   Backend & Database
@@ -682,7 +680,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                   gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
                   gap: '12px',
                   fontSize: '13px',
-                  color: '#cbd5e1'
+                  color: 'var(--color-text-secondary)'
                 }}>
                   <div>Neon PostgreSQL</div>
                   <div>Vercel Serverless</div>
@@ -696,7 +694,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                 <h4 style={{ 
                   fontSize: '14px',
                   fontWeight: 600,
-                  color: '#94a3b8',
+                  color: 'var(--color-text-muted)',
                   marginBottom: '12px'
                 }}>
                   Libraries
@@ -706,7 +704,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                   gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
                   gap: '8px',
                   fontSize: '13px',
-                  color: '#cbd5e1'
+                  color: 'var(--color-text-secondary)'
                 }}>
                   <div>Sonner (Toasts)</div>
                   <div>date-fns 3.0.0</div>
@@ -722,14 +720,14 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                 <h4 style={{ 
                   fontSize: '14px',
                   fontWeight: 600,
-                  color: '#94a3b8',
+                  color: 'var(--color-text-muted)',
                   marginBottom: '12px'
                 }}>
                   Deployment
                 </h4>
                 <div style={{
                   fontSize: '13px',
-                  color: '#cbd5e1'
+                  color: 'var(--color-text-secondary)'
                 }}>
                   Vercel (Edge Network)
                 </div>
@@ -739,12 +737,12 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
               <div style={{
                 marginTop: '16px',
                 paddingTop: '16px',
-                borderTop: '1px solid rgba(148, 163, 184, 0.15)',
+                borderTop: '1px solid rgba(var(--color-border-rgb), 0.15)',
                 textAlign: 'center'
               }}>
                 <div style={{
                   fontSize: '13px',
-                  color: '#64748b',
+                  color: 'var(--color-text-disabled)',
                   marginBottom: '8px'
                 }}>
                   Built with ❤️ for WooCommerce inventory management
@@ -754,7 +752,7 @@ export default function Layout({ children, currentPage, onNavigate, onLogout }: 
                   justifyContent: 'center',
                   gap: '16px',
                   fontSize: '11px',
-                  color: '#475569'
+                  color: 'var(--color-text-disabled)'
                 }}>
                   <span>Production-ready</span>
                   <span>•</span>

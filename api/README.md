@@ -67,10 +67,18 @@ npm install axios       # For HTTP requests
 ### Step 3: Add Environment Variables
 
 In Vercel dashboard, add:
+
 - `SMTP_HOST`
 - `SMTP_PORT`
 - `SMTP_USER`
 - `SMTP_PASSWORD`
+- `SETTINGS_ENCRYPTION_KEY` (32-byte key for encrypting WooCommerce + email secrets)
+
+To generate a key:
+
+```bash
+openssl rand -base64 32
+```
 
 ### Step 4: Deploy
 

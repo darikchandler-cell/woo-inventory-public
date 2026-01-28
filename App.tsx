@@ -72,14 +72,13 @@ function AppContent() {
     return () => clearTimeout(timeoutId);
   }, [isAuthenticated]);
 
-  // Session timeout - check every minute
+  // Session check - sync auth state
   useEffect(() => {
     if (!isAuthenticated) return;
 
     const checkSession = () => {
       if (getSession() === null) {
         setIsAuthenticated(false);
-        alert('Your session has expired. Please log in again.');
       }
     };
 

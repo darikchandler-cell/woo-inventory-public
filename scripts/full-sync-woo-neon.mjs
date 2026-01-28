@@ -196,6 +196,148 @@ const sanitizeSku = (product) => {
   return `WC-${product?.id}-${cleanName}`;
 };
 
+const normalizeString = (value) => {
+  if (value === undefined || value === null) return null;
+  const trimmed = String(value).trim();
+  return trimmed ? trimmed : null;
+};
+
+const normalizeNameList = (values) => {
+  const names = values
+    .map((value) => normalizeString(value))
+    .filter(Boolean);
+  if (!names.length) return null;
+  return Array.from(new Set(names)).join(', ');
+};
+
+const normalizeOptionValue = (value) => {
+  if (typeof value === 'string' || typeof value === 'number') {
+    return normalizeString(value);
+  }
+  if (value && typeof value === 'object') {
+    return normalizeString(value.name || value.label || value.slug || value.value);
+  }
+  return null;
+};
+
+const extractNamesFromTermList = (value) => {
+  if (Array.isArray(value)) {
+    const names = value
+      .map((item) => {
+        if (typeof item === 'string' || typeof item === 'number') {
+          return normalizeString(item);
+        }
+        if (item && typeof item === 'object') {
+          return normalizeString(item.name || item.slug);
+        }
+        return null;
+      })
+      .filter(Boolean);
+    return normalizeNameList(names);
+  }
+
+  if (typeof value === 'string' || typeof value === 'number') {
+    return normalizeString(value);
+  }
+
+  if (value && typeof value === 'object') {
+    return normalizeString(value.name || value.slug);
+  }
+
+  return null;
+};
+
+const extractNamesFromMetaValue = (value) => {
+  if (Array.isArray(value)) {
+    const names = value
+      .map((item) => extractNamesFromMetaValue(item))
+      .filter(Boolean);
+    return normalizeNameList(names);
+  }
+
+  if (typeof value === 'string' || typeof value === 'number') {
+    return normalizeString(value);
+  }
+
+  if (value && typeof value === 'object') {
+    const name = normalizeString(value.name || value.slug);
+    if (name) return name;
+    const label = normalizeString(value.label);
+    if (label) return label;
+    const metaValue = normalizeString(value.value);
+    if (metaValue) return metaValue;
+  }
+
+  return null;
+};
+
+const extractBrandFromAttributes = (attributes) => {
+  if (!Array.isArray(attributes)) return null;
+  const brandAttribute = attributes.find((attribute) => {
+    const name = normalizeString(attribute?.name || attribute?.slug)?.toLowerCase();
+    return name && (name.includes('brand') || name.includes('manufacturer') || name.includes('vendor'));
+  });
+
+  if (!brandAttribute) return null;
+
+  const options = Array.isArray(brandAttribute.options)
+    ? brandAttribute.options
+    : (brandAttribute.options ? [brandAttribute.options] : []);
+
+  const optionNames = options
+    .map((option) => normalizeOptionValue(option))
+    .filter(Boolean);
+
+  return optionNames.length ? normalizeNameList(optionNames) : null;
+};
+
+const extractBrandFromMeta = (metaData) => {
+  if (!Array.isArray(metaData)) return null;
+
+  const brandKeys = new Set([
+    'brand',
+    'brands',
+    'product_brand',
+    'product_brands',
+    'brand_name',
+    'pwb-brand',
+    'pwb_brand',
+    'wc_brands',
+    '_yoast_wpseo_primary_product_brand',
+    'yith_product_brand',
+    'yith_wcbr_product_brand'
+  ]);
+
+  for (const meta of metaData) {
+    const key = normalizeString(meta?.key)?.toLowerCase();
+    if (!key) continue;
+    if (!brandKeys.has(key) && !key.includes('brand')) continue;
+
+    const extracted = extractNamesFromMetaValue(meta?.value);
+    if (extracted) return extracted;
+  }
+
+  return null;
+};
+
+const extractWooCommerceBrand = (product) => {
+  const directBrand = extractNamesFromTermList(product?.brands || product?.brand);
+  if (directBrand) return directBrand;
+
+  const attributeBrand = extractBrandFromAttributes(product?.attributes);
+  if (attributeBrand) return attributeBrand;
+
+  const metaBrand = extractBrandFromMeta(product?.meta_data);
+  if (metaBrand) return metaBrand;
+
+  return null;
+};
+
+const isPlaceholderVendor = (value) => {
+  const normalized = String(value || '').trim().toLowerCase();
+  return !normalized || normalized === 'woocommerce import' || normalized === 'woocommerce' || normalized === 'woo import';
+};
+
 console.log('WooCommerce Store:', storeUrl);
 console.log('Consumer Key:', mask(consumerKey));
 console.log('Consumer Secret:', mask(consumerSecret));
@@ -219,7 +361,7 @@ for (const user of users) {
   const warehouse = await getOrCreateDefaultWarehouse(sql, user.id);
 
   const existingProducts = await sql`
-    SELECT id, sku, warehouses, track_inventory as "trackInventory"
+    SELECT id, sku, vendor, warehouses, track_inventory as "trackInventory"
     FROM products
     WHERE user_id = ${user.id}
   `;
@@ -234,17 +376,25 @@ for (const user of users) {
     const salePrice = toNumber(product?.sale_price || product?.regular_price);
     const stockQty = Number.isFinite(product?.stock_quantity) ? product.stock_quantity : 0;
     const manageStock = product?.manage_stock === true;
+    const vendorFromWooRaw = extractWooCommerceBrand(product);
+    const vendorFromWoo = vendorFromWooRaw ? vendorFromWooRaw.trim() : null;
 
     const warehouseInventory = {
       [warehouse.id]: manageStock ? stockQty : 0
     };
+
+    const existing = existingBySku.get(sku);
+    const existingVendor = existing?.vendor ? String(existing.vendor).trim() : '';
+    const resolvedVendor = vendorFromWoo && isPlaceholderVendor(existingVendor)
+      ? vendorFromWoo
+      : (existingVendor || vendorFromWoo || '');
 
     const data = {
       name: product?.name || 'Unnamed Product',
       sku,
       buyPrice: regularPrice > 0 ? regularPrice * 0.6 : 0,
       salePrice,
-      vendor: 'WooCommerce Import',
+      vendor: resolvedVendor,
       reorderLevel: 5,
       lowStockThreshold: 3,
       warehouses: warehouseInventory,
@@ -254,7 +404,6 @@ for (const user of users) {
       bundleComponents: null
     };
 
-    const existing = existingBySku.get(sku);
     if (existing) {
       await sql`
         UPDATE products SET

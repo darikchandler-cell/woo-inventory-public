@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useData } from './DataContext';
 import { RocketIcon, ClipboardIcon, RefreshIcon, ChartIcon, SearchIcon, DownloadIcon, DocumentIcon, UserIcon } from './Icons';
 import { toast } from 'sonner';
@@ -6,12 +6,27 @@ import { formatCurrency, formatNumber } from '../utils/formatting';
 import { devError } from '../utils/logger';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
+import { SortableHeader } from './ui/SortableHeader';
+import { sortRows, type SortDirection } from '../utils/sort';
+
+type VendorSpendingSortField = 'vendor' | 'amount' | 'orders' | 'change';
+type FastMovingSortField = 'rank' | 'sku' | 'name' | 'sold' | 'revenue';
+type AdjustmentsSortField = 'date' | 'sku' | 'productName' | 'warehouseName' | 'oldQty' | 'newQty' | 'adjustment' | 'reason' | 'user';
+type StockTurnoverSortField = 'sku' | 'name' | 'onHand' | 'daysOnHand' | 'turnover';
 
 export default function Reports() {
   const { vendors, products, inventoryAdjustments, purchaseOrders, getProductInventory } = useData();
   const [dateRange, setDateRange] = useState('last-30-days');
   const [reportType, setReportType] = useState('po-spending');
   const [searchFilter, setSearchFilter] = useState('');
+  const [vendorSortField, setVendorSortField] = useState<VendorSpendingSortField>('amount');
+  const [vendorSortDirection, setVendorSortDirection] = useState<SortDirection>('desc');
+  const [fastMovingSortField, setFastMovingSortField] = useState<FastMovingSortField>('sold');
+  const [fastMovingSortDirection, setFastMovingSortDirection] = useState<SortDirection>('desc');
+  const [adjustmentsSortField, setAdjustmentsSortField] = useState<AdjustmentsSortField>('date');
+  const [adjustmentsSortDirection, setAdjustmentsSortDirection] = useState<SortDirection>('desc');
+  const [stockSortField, setStockSortField] = useState<StockTurnoverSortField>('turnover');
+  const [stockSortDirection, setStockSortDirection] = useState<SortDirection>('desc');
 
   // Calculate date range
   const getDateRangeFilter = () => {
@@ -127,6 +142,124 @@ export default function Reports() {
   })
   .filter(item => item.onHand > 0) // Only show products with inventory
   .slice(0, 10);
+
+  const handleVendorSort = (field: VendorSpendingSortField) => {
+    if (vendorSortField === field) {
+      setVendorSortDirection(vendorSortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setVendorSortField(field);
+      setVendorSortDirection('asc');
+    }
+  };
+
+  const handleFastMovingSort = (field: FastMovingSortField) => {
+    if (fastMovingSortField === field) {
+      setFastMovingSortDirection(fastMovingSortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setFastMovingSortField(field);
+      setFastMovingSortDirection('asc');
+    }
+  };
+
+  const handleAdjustmentsSort = (field: AdjustmentsSortField) => {
+    if (adjustmentsSortField === field) {
+      setAdjustmentsSortDirection(adjustmentsSortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setAdjustmentsSortField(field);
+      setAdjustmentsSortDirection('asc');
+    }
+  };
+
+  const handleStockSort = (field: StockTurnoverSortField) => {
+    if (stockSortField === field) {
+      setStockSortDirection(stockSortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setStockSortField(field);
+      setStockSortDirection('asc');
+    }
+  };
+
+  const sortedVendorSpending = useMemo(() => {
+    return sortRows(vendorSpending, (vendor) => {
+      switch (vendorSortField) {
+        case 'vendor':
+          return vendor.vendor;
+        case 'amount':
+          return vendor.amount;
+        case 'orders':
+          return vendor.orders;
+        case 'change':
+          return parseFloat(vendor.change.replace('%', '')) || 0;
+        default:
+          return vendor.amount;
+      }
+    }, vendorSortDirection);
+  }, [vendorSpending, vendorSortField, vendorSortDirection]);
+
+  const sortedFastMoving = useMemo(() => {
+    return sortRows(fastMovingSKUs, (item) => {
+      switch (fastMovingSortField) {
+        case 'rank':
+          return item.sold;
+        case 'sku':
+          return item.sku;
+        case 'name':
+          return item.name;
+        case 'sold':
+          return item.sold;
+        case 'revenue':
+          return parseFloat(item.revenue.toString().replace(/,/g, '')) || 0;
+        default:
+          return item.sold;
+      }
+    }, fastMovingSortDirection);
+  }, [fastMovingSKUs, fastMovingSortField, fastMovingSortDirection]);
+
+  const sortedAdjustments = useMemo(() => {
+    return sortRows(filteredAdjustments, (adj) => {
+      switch (adjustmentsSortField) {
+        case 'date':
+          return new Date(adj.date);
+        case 'sku':
+          return adj.sku;
+        case 'productName':
+          return adj.productName;
+        case 'warehouseName':
+          return adj.warehouseName;
+        case 'oldQty':
+          return adj.oldQty;
+        case 'newQty':
+          return adj.newQty;
+        case 'adjustment':
+          return adj.adjustment;
+        case 'reason':
+          return adj.reason;
+        case 'user':
+          return adj.user;
+        default:
+          return new Date(adj.date);
+      }
+    }, adjustmentsSortDirection);
+  }, [filteredAdjustments, adjustmentsSortField, adjustmentsSortDirection]);
+
+  const sortedStockTurnover = useMemo(() => {
+    return sortRows(stockTurnover, (item) => {
+      switch (stockSortField) {
+        case 'sku':
+          return item.sku;
+        case 'name':
+          return item.name;
+        case 'onHand':
+          return item.onHand;
+        case 'daysOnHand':
+          return typeof item.daysOnHand === 'number' ? item.daysOnHand : -1;
+        case 'turnover':
+          return parseFloat(item.turnover) || 0;
+        default:
+          return parseFloat(item.turnover) || 0;
+      }
+    }, stockSortDirection);
+  }, [stockTurnover, stockSortField, stockSortDirection]);
 
   // Export report
   const handleExport = (type: string) => {
@@ -271,7 +404,7 @@ export default function Reports() {
     <div className="page-container">
       <div className="page-header">
         <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <ChartIcon size={24} color="#3b82f6" />
+          <ChartIcon size={24} color="var(--color-primary)" />
           Reports
         </h1>
         <p>Analyze your inventory and sales performance</p>
@@ -314,7 +447,7 @@ export default function Reports() {
             <div className="form-group" style={{ margin: 0 }}>
               <label className="form-label">Search</label>
               <div style={{ position: 'relative' }}>
-                <SearchIcon size={16} color="#64748b" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
+                <SearchIcon size={16} color="var(--color-text-disabled)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
                 <input
                   type="text"
                   className="form-input"
@@ -353,7 +486,7 @@ export default function Reports() {
         <div className="glass-card">
           <div className="card-header">
             <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0, flexWrap: 'nowrap' }}>
-              <ChartIcon size={20} color="#3b82f6" style={{ flexShrink: 0 }} />
+              <ChartIcon size={20} color="var(--color-primary)" style={{ flexShrink: 0 }} />
               <span style={{ whiteSpace: 'nowrap' }}>PO Spending by Vendor</span>
             </h3>
           </div>
@@ -361,16 +494,40 @@ export default function Reports() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Vendor</th>
-                  <th>Total Spent</th>
-                  <th>Orders</th>
-                  <th>Change</th>
+                  <SortableHeader
+                    label="Vendor"
+                    sortKey="vendor"
+                    activeSortKey={vendorSortField}
+                    sortDirection={vendorSortDirection}
+                    onSort={handleVendorSort}
+                  />
+                  <SortableHeader
+                    label="Total Spent"
+                    sortKey="amount"
+                    activeSortKey={vendorSortField}
+                    sortDirection={vendorSortDirection}
+                    onSort={handleVendorSort}
+                  />
+                  <SortableHeader
+                    label="Orders"
+                    sortKey="orders"
+                    activeSortKey={vendorSortField}
+                    sortDirection={vendorSortDirection}
+                    onSort={handleVendorSort}
+                  />
+                  <SortableHeader
+                    label="Change"
+                    sortKey="change"
+                    activeSortKey={vendorSortField}
+                    sortDirection={vendorSortDirection}
+                    onSort={handleVendorSort}
+                  />
                 </tr>
               </thead>
               <tbody>
-                {vendorSpending.map((vendor, index) => (
+                {sortedVendorSpending.map((vendor, index) => (
                   <tr key={index}>
-                    <td style={{ fontWeight: 600, color: '#f1f5f9' }}>{vendor.vendor}</td>
+                    <td style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{vendor.vendor}</td>
                     <td style={{ color: '#10b981', fontWeight: 600 }}>{formatCurrency(vendor.amount)}</td>
                     <td>{vendor.orders}</td>
                     <td style={{ color: '#10b981' }}>{vendor.change}</td>
@@ -381,12 +538,12 @@ export default function Reports() {
           </div>
           {/* Mobile Card View */}
           <div className="mobile-card-view" style={{ display: 'none' }}>
-            {vendorSpending.map((vendor, index) => (
+            {sortedVendorSpending.map((vendor, index) => (
               <div key={index} style={{
-                background: 'rgba(30, 41, 59, 0.6)',
+                background: 'rgba(var(--color-surface-rgb), 0.6)',
                 backdropFilter: 'blur(10px)',
                 WebkitBackdropFilter: 'blur(10px)',
-                border: '1px solid rgba(148, 163, 184, 0.2)',
+                border: '1px solid rgba(var(--color-border-rgb), 0.2)',
                 borderRadius: '12px',
                 padding: '16px',
                 marginBottom: '12px'
@@ -397,7 +554,7 @@ export default function Reports() {
                   alignItems: 'flex-start',
                   marginBottom: '12px'
                 }}>
-                  <div style={{ fontWeight: 600, color: '#f1f5f9', fontSize: '15px' }}>
+                  <div style={{ fontWeight: 600, color: 'var(--color-text-primary)', fontSize: '15px' }}>
                     {vendor.vendor}
                   </div>
                   <div style={{ 
@@ -412,11 +569,11 @@ export default function Reports() {
                   display: 'flex', 
                   justifyContent: 'space-between',
                   fontSize: '13px',
-                  color: '#94a3b8'
+                  color: 'var(--color-text-muted)'
                 }}>
                   <div>
-                    <span style={{ color: '#64748b' }}>Orders: </span>
-                    <span style={{ color: '#cbd5e1', fontWeight: 500 }}>{vendor.orders}</span>
+                    <span style={{ color: 'var(--color-text-disabled)' }}>Orders: </span>
+                    <span style={{ color: 'var(--color-text-secondary)', fontWeight: 500 }}>{vendor.orders}</span>
                   </div>
                   <div style={{ color: '#10b981', fontWeight: 500 }}>
                     {vendor.change}
@@ -432,7 +589,7 @@ export default function Reports() {
         <div className="glass-card">
           <div className="card-header">
             <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0, flexWrap: 'nowrap' }}>
-              <RocketIcon size={20} color="#3b82f6" style={{ flexShrink: 0 }} />
+              <RocketIcon size={20} color="var(--color-primary)" style={{ flexShrink: 0 }} />
               <span style={{ whiteSpace: 'nowrap' }}>Top 10 Fast-Moving SKUs</span>
             </h3>
           </div>
@@ -441,23 +598,53 @@ export default function Reports() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Rank</th>
-                  <th>SKU</th>
-                  <th>Product Name</th>
-                  <th>Units Sold</th>
-                  <th>Revenue</th>
+                  <SortableHeader
+                    label="Rank"
+                    sortKey="rank"
+                    activeSortKey={fastMovingSortField}
+                    sortDirection={fastMovingSortDirection}
+                    onSort={handleFastMovingSort}
+                  />
+                  <SortableHeader
+                    label="SKU"
+                    sortKey="sku"
+                    activeSortKey={fastMovingSortField}
+                    sortDirection={fastMovingSortDirection}
+                    onSort={handleFastMovingSort}
+                  />
+                  <SortableHeader
+                    label="Product Name"
+                    sortKey="name"
+                    activeSortKey={fastMovingSortField}
+                    sortDirection={fastMovingSortDirection}
+                    onSort={handleFastMovingSort}
+                  />
+                  <SortableHeader
+                    label="Units Sold"
+                    sortKey="sold"
+                    activeSortKey={fastMovingSortField}
+                    sortDirection={fastMovingSortDirection}
+                    onSort={handleFastMovingSort}
+                  />
+                  <SortableHeader
+                    label="Revenue"
+                    sortKey="revenue"
+                    activeSortKey={fastMovingSortField}
+                    sortDirection={fastMovingSortDirection}
+                    onSort={handleFastMovingSort}
+                  />
                 </tr>
               </thead>
               <tbody>
-                {fastMovingSKUs.map((item, index) => (
+                {sortedFastMoving.map((item, index) => (
                   <tr key={index}>
                     <td>
                       <div style={{
                         width: '24px',
                         height: '24px',
                         borderRadius: '4px',
-                        background: index < 3 ? '#3b82f6' : 'rgba(59, 130, 246, 0.1)',
-                        color: index < 3 ? 'white' : '#3b82f6',
+                        background: index < 3 ? 'var(--color-primary)' : 'rgba(var(--color-primary-rgb), 0.1)',
+                        color: index < 3 ? 'white' : 'var(--color-primary)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -467,8 +654,8 @@ export default function Reports() {
                         {index + 1}
                       </div>
                     </td>
-                    <td><code style={{ background: 'rgba(59, 130, 246, 0.1)', padding: '2px 6px', borderRadius: '4px', color: '#60a5fa' }}>{item.sku}</code></td>
-                    <td style={{ fontWeight: 600, color: '#f1f5f9' }}>{item.name}</td>
+                    <td><code style={{ background: 'rgba(var(--color-primary-rgb), 0.1)', padding: '2px 6px', borderRadius: '4px', color: 'var(--color-primary-light)' }}>{item.sku}</code></td>
+                    <td style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{item.name}</td>
                     <td style={{ fontWeight: 600 }}>{item.sold}</td>
                     <td style={{ color: '#10b981', fontWeight: 600 }}>{item.revenue}</td>
                   </tr>
@@ -478,13 +665,13 @@ export default function Reports() {
           </div>
           {/* Mobile Card View */}
           <div className="mobile-card-view">
-            {fastMovingSKUs.length === 0 ? (
-              <div style={{ padding: '40px 20px', textAlign: 'center', color: '#94a3b8' }}>
-                <RocketIcon size={48} color="#64748b" style={{ marginBottom: '12px', opacity: 0.5 }} />
+            {sortedFastMoving.length === 0 ? (
+              <div className="empty-state" style={{ padding: '40px 20px' }}>
+                <RocketIcon size={48} color="var(--color-text-disabled)" style={{ marginBottom: '12px', opacity: 0.5 }} />
                 <p>No sales data found for this period</p>
               </div>
             ) : (
-              fastMovingSKUs.map((item, index) => (
+              sortedFastMoving.map((item, index) => (
                 <div key={index} className="mobile-card">
                   <div className="mobile-card-header">
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
@@ -492,8 +679,8 @@ export default function Reports() {
                         width: '28px',
                         height: '28px',
                         borderRadius: '6px',
-                        background: index < 3 ? '#3b82f6' : 'rgba(59, 130, 246, 0.1)',
-                        color: index < 3 ? 'white' : '#3b82f6',
+                        background: index < 3 ? 'var(--color-primary)' : 'rgba(var(--color-primary-rgb), 0.1)',
+                        color: index < 3 ? 'white' : 'var(--color-primary)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -506,7 +693,7 @@ export default function Reports() {
                       <div>
                         <div className="mobile-card-title">{item.name}</div>
                         <div className="mobile-card-subtitle">
-                          SKU: <code style={{ fontSize: '11px', padding: '1px 4px', background: 'rgba(59, 130, 246, 0.1)', borderRadius: '3px', color: '#60a5fa' }}>{item.sku}</code>
+                          SKU: <code style={{ fontSize: '11px', padding: '1px 4px', background: 'rgba(var(--color-primary-rgb), 0.1)', borderRadius: '3px', color: 'var(--color-primary-light)' }}>{item.sku}</code>
                         </div>
                       </div>
                     </div>
@@ -532,27 +719,27 @@ export default function Reports() {
         <div className="glass-card">
           <div className="card-header">
             <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0, flexWrap: 'nowrap' }}>
-              <ClipboardIcon size={20} color="#3b82f6" style={{ flexShrink: 0 }} />
+              <ClipboardIcon size={20} color="var(--color-primary)" style={{ flexShrink: 0 }} />
               <span style={{ whiteSpace: 'nowrap' }}>Inventory Adjustment Log</span>
-              {filteredAdjustments.length > 0 && (
+              {sortedAdjustments.length > 0 && (
                 <span style={{
                   marginLeft: '12px',
-                  background: 'rgba(59, 130, 246, 0.1)',
-                  color: '#3b82f6',
+                  background: 'rgba(var(--color-primary-rgb), 0.1)',
+                  color: 'var(--color-primary)',
                   padding: '4px 10px',
                   borderRadius: '12px',
                   fontSize: '12px',
                   fontWeight: 600
                 }}>
-                  {filteredAdjustments.length}
+                  {sortedAdjustments.length}
                 </span>
               )}
             </h3>
           </div>
           <div className="table-container" style={{ border: 'none', borderRadius: 0 }}>
-            {filteredAdjustments.length === 0 ? (
-              <div style={{ padding: '60px 20px', textAlign: 'center', color: '#94a3b8' }}>
-                <ClipboardIcon size={64} color="#64748b" style={{ marginBottom: '16px', opacity: 0.5 }} />
+            {sortedAdjustments.length === 0 ? (
+              <div className="empty-state" style={{ padding: '60px 20px' }}>
+                <ClipboardIcon size={64} color="var(--color-text-disabled)" style={{ marginBottom: '16px', opacity: 0.5 }} />
                 <p>No inventory adjustments found</p>
                 <p style={{ fontSize: '13px', marginTop: '8px' }}>
                   Adjustments will appear here when you modify inventory levels
@@ -562,39 +749,95 @@ export default function Reports() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Date & Time</th>
-                    <th>SKU</th>
-                    <th>Product</th>
-                    <th>Warehouse</th>
-                    <th>Old Qty</th>
-                    <th>New Qty</th>
-                    <th>Adjustment</th>
-                    <th>Reason</th>
-                    <th style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <UserIcon size={14} color="#94a3b8" />
-                      Adjusted By
-                    </th>
+                    <SortableHeader
+                      label="Date & Time"
+                      sortKey="date"
+                      activeSortKey={adjustmentsSortField}
+                      sortDirection={adjustmentsSortDirection}
+                      onSort={handleAdjustmentsSort}
+                    />
+                    <SortableHeader
+                      label="SKU"
+                      sortKey="sku"
+                      activeSortKey={adjustmentsSortField}
+                      sortDirection={adjustmentsSortDirection}
+                      onSort={handleAdjustmentsSort}
+                    />
+                    <SortableHeader
+                      label="Product"
+                      sortKey="productName"
+                      activeSortKey={adjustmentsSortField}
+                      sortDirection={adjustmentsSortDirection}
+                      onSort={handleAdjustmentsSort}
+                    />
+                    <SortableHeader
+                      label="Warehouse"
+                      sortKey="warehouseName"
+                      activeSortKey={adjustmentsSortField}
+                      sortDirection={adjustmentsSortDirection}
+                      onSort={handleAdjustmentsSort}
+                    />
+                    <SortableHeader
+                      label="Old Qty"
+                      sortKey="oldQty"
+                      activeSortKey={adjustmentsSortField}
+                      sortDirection={adjustmentsSortDirection}
+                      onSort={handleAdjustmentsSort}
+                    />
+                    <SortableHeader
+                      label="New Qty"
+                      sortKey="newQty"
+                      activeSortKey={adjustmentsSortField}
+                      sortDirection={adjustmentsSortDirection}
+                      onSort={handleAdjustmentsSort}
+                    />
+                    <SortableHeader
+                      label="Adjustment"
+                      sortKey="adjustment"
+                      activeSortKey={adjustmentsSortField}
+                      sortDirection={adjustmentsSortDirection}
+                      onSort={handleAdjustmentsSort}
+                    />
+                    <SortableHeader
+                      label="Reason"
+                      sortKey="reason"
+                      activeSortKey={adjustmentsSortField}
+                      sortDirection={adjustmentsSortDirection}
+                      onSort={handleAdjustmentsSort}
+                    />
+                    <SortableHeader
+                      label={
+                        <span className="table-header-icon">
+                          <UserIcon size={14} color="var(--color-text-muted)" />
+                          Adjusted By
+                        </span>
+                      }
+                      sortKey="user"
+                      activeSortKey={adjustmentsSortField}
+                      sortDirection={adjustmentsSortDirection}
+                      onSort={handleAdjustmentsSort}
+                    />
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredAdjustments.map((adj) => (
+                  {sortedAdjustments.map((adj) => (
                     <tr key={adj.id}>
                       <td>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                           <span>{new Date(adj.date).toLocaleDateString()}</span>
-                          <span style={{ fontSize: '12px', color: '#64748b' }}>
+                          <span style={{ fontSize: '12px', color: 'var(--color-text-disabled)' }}>
                             {new Date(adj.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
                         </div>
                       </td>
-                      <td><code style={{ background: 'rgba(59, 130, 246, 0.1)', padding: '2px 6px', borderRadius: '4px', color: '#60a5fa' }}>{adj.sku}</code></td>
+                      <td><code style={{ background: 'rgba(var(--color-primary-rgb), 0.1)', padding: '2px 6px', borderRadius: '4px', color: 'var(--color-primary-light)' }}>{adj.sku}</code></td>
                       <td>{adj.productName}</td>
                       <td>{adj.warehouseName}</td>
-                      <td style={{ color: '#94a3b8' }}>{adj.oldQty}</td>
-                      <td style={{ fontWeight: 600, color: '#f1f5f9' }}>{adj.newQty}</td>
+                      <td style={{ color: 'var(--color-text-muted)' }}>{adj.oldQty}</td>
+                      <td style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{adj.newQty}</td>
                       <td style={{ 
                         fontWeight: 600,
-                        color: adj.adjustment > 0 ? '#10b981' : adj.adjustment < 0 ? '#ef4444' : '#94a3b8'
+                        color: adj.adjustment > 0 ? '#10b981' : adj.adjustment < 0 ? '#ef4444' : 'var(--color-text-muted)'
                       }}>
                         {adj.adjustment > 0 ? '+' : ''}{adj.adjustment}
                       </td>
@@ -604,14 +847,14 @@ export default function Reports() {
                           display: 'flex', 
                           alignItems: 'center', 
                           gap: '6px',
-                          background: 'rgba(59, 130, 246, 0.08)',
+                          background: 'rgba(var(--color-primary-rgb), 0.08)',
                           padding: '4px 8px',
                           borderRadius: '6px',
-                          border: '1px solid rgba(59, 130, 246, 0.2)',
+                          border: '1px solid rgba(var(--color-primary-rgb), 0.2)',
                           width: 'fit-content'
                         }}>
-                          <UserIcon size={12} color="#60a5fa" />
-                          <span style={{ color: '#e2e8f0', fontSize: '13px' }}>{adj.user || 'System'}</span>
+                          <UserIcon size={12} color="var(--color-primary-light)" />
+                          <span style={{ color: 'var(--color-text-primary)', fontSize: '13px' }}>{adj.user || 'System'}</span>
                         </div>
                       </td>
                     </tr>
@@ -627,7 +870,7 @@ export default function Reports() {
         <div className="glass-card">
           <div className="card-header">
             <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0, flexWrap: 'nowrap' }}>
-              <RefreshIcon size={20} color="#3b82f6" style={{ flexShrink: 0 }} />
+              <RefreshIcon size={20} color="var(--color-primary)" style={{ flexShrink: 0 }} />
               <span style={{ whiteSpace: 'nowrap' }}>Stock Turnover Analysis</span>
             </h3>
           </div>
@@ -636,21 +879,51 @@ export default function Reports() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>SKU</th>
-                  <th>Product Name</th>
-                  <th>On Hand</th>
-                  <th>Days on Hand</th>
-                  <th>Turnover Rate</th>
+                  <SortableHeader
+                    label="SKU"
+                    sortKey="sku"
+                    activeSortKey={stockSortField}
+                    sortDirection={stockSortDirection}
+                    onSort={handleStockSort}
+                  />
+                  <SortableHeader
+                    label="Product Name"
+                    sortKey="name"
+                    activeSortKey={stockSortField}
+                    sortDirection={stockSortDirection}
+                    onSort={handleStockSort}
+                  />
+                  <SortableHeader
+                    label="On Hand"
+                    sortKey="onHand"
+                    activeSortKey={stockSortField}
+                    sortDirection={stockSortDirection}
+                    onSort={handleStockSort}
+                  />
+                  <SortableHeader
+                    label="Days on Hand"
+                    sortKey="daysOnHand"
+                    activeSortKey={stockSortField}
+                    sortDirection={stockSortDirection}
+                    onSort={handleStockSort}
+                  />
+                  <SortableHeader
+                    label="Turnover Rate"
+                    sortKey="turnover"
+                    activeSortKey={stockSortField}
+                    sortDirection={stockSortDirection}
+                    onSort={handleStockSort}
+                  />
                 </tr>
               </thead>
               <tbody>
-                {stockTurnover.map((item, index) => (
+                {sortedStockTurnover.map((item, index) => (
                   <tr key={index}>
-                    <td><code style={{ background: 'rgba(59, 130, 246, 0.1)', padding: '2px 6px', borderRadius: '4px', color: '#60a5fa' }}>{item.sku}</code></td>
-                    <td style={{ fontWeight: 600, color: '#f1f5f9' }}>{item.name}</td>
+                    <td><code style={{ background: 'rgba(var(--color-primary-rgb), 0.1)', padding: '2px 6px', borderRadius: '4px', color: 'var(--color-primary-light)' }}>{item.sku}</code></td>
+                    <td style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{item.name}</td>
                     <td>{item.onHand}</td>
                     <td>{item.daysOnHand}</td>
-                    <td style={{ fontWeight: 600, color: '#3b82f6' }}>{item.turnover}x</td>
+                    <td style={{ fontWeight: 600, color: 'var(--color-primary)' }}>{item.turnover}x</td>
                   </tr>
                 ))}
               </tbody>
@@ -658,24 +931,24 @@ export default function Reports() {
           </div>
           {/* Mobile Card View */}
           <div className="mobile-card-view">
-            {stockTurnover.length === 0 ? (
-              <div style={{ padding: '40px 20px', textAlign: 'center', color: '#94a3b8' }}>
-                <RefreshIcon size={48} color="#64748b" style={{ marginBottom: '12px', opacity: 0.5 }} />
+            {sortedStockTurnover.length === 0 ? (
+              <div className="empty-state" style={{ padding: '40px 20px' }}>
+                <RefreshIcon size={48} color="var(--color-text-disabled)" style={{ marginBottom: '12px', opacity: 0.5 }} />
                 <p>No turnover data available</p>
               </div>
             ) : (
-              stockTurnover.map((item, index) => (
+              sortedStockTurnover.map((item, index) => (
                 <div key={index} className="mobile-card">
                   <div className="mobile-card-header">
                     <div style={{ flex: 1 }}>
                       <div className="mobile-card-title">{item.name}</div>
                       <div className="mobile-card-subtitle">
-                        SKU: <code style={{ fontSize: '11px', padding: '1px 4px', background: 'rgba(59, 130, 246, 0.1)', borderRadius: '3px', color: '#60a5fa' }}>{item.sku}</code>
+                        SKU: <code style={{ fontSize: '11px', padding: '1px 4px', background: 'rgba(var(--color-primary-rgb), 0.1)', borderRadius: '3px', color: 'var(--color-primary-light)' }}>{item.sku}</code>
                       </div>
                     </div>
                     <span style={{
-                      background: 'rgba(59, 130, 246, 0.15)',
-                      color: '#3b82f6',
+                      background: 'rgba(var(--color-primary-rgb), 0.15)',
+                      color: 'var(--color-primary)',
                       padding: '4px 8px',
                       borderRadius: '6px',
                       fontSize: '13px',

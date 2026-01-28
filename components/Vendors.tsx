@@ -1,7 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { toast } from 'sonner';
 import { useData } from './DataContext';
 import { PlusIcon, EyeIcon, EmailIcon, PhoneIcon, EditIcon, TrashIcon, VendorIcon, SearchIcon, CloseIcon, ClockIcon } from './Icons';
+import { SortableHeader } from './ui/SortableHeader';
+import { sortRows, type SortDirection } from '../utils/sort';
+
+type VendorSortField = 'name' | 'salesRep' | 'leadTime' | 'paymentTerms' | 'totalSpent' | 'activePOs';
 
 export default function Vendors() {
   const { vendors, addVendor, updateVendor, deleteVendor, searchQuery } = useData();
@@ -12,6 +16,8 @@ export default function Vendors() {
   const [selectedVendor, setSelectedVendor] = useState<any>(null);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileSearchQuery, setMobileSearchQuery] = useState('');
+  const [sortField, setSortField] = useState<VendorSortField>('name');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
 
   // Form state
   const [vendorForm, setVendorForm] = useState({
@@ -44,6 +50,36 @@ export default function Vendors() {
       vendor.phone.toLowerCase().includes(search)
     );
   });
+
+  const handleSort = (field: VendorSortField) => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
+  const sortedVendors = useMemo(() => {
+    return sortRows(filteredVendors, (vendor) => {
+      switch (sortField) {
+        case 'name':
+          return vendor.name;
+        case 'salesRep':
+          return vendor.salesRep || '';
+        case 'leadTime':
+          return vendor.leadTime;
+        case 'paymentTerms':
+          return vendor.paymentTerms;
+        case 'totalSpent':
+          return vendor.totalSpent;
+        case 'activePOs':
+          return vendor.activePOs;
+        default:
+          return vendor.name;
+      }
+    }, sortDirection);
+  }, [filteredVendors, sortField, sortDirection]);
 
   const handleViewVendor = (vendor: any) => {
     setSelectedVendor(vendor);
@@ -134,7 +170,7 @@ export default function Vendors() {
       <div className="page-header">
         <div>
           <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }}>
-            <VendorIcon size={24} color="#3b82f6" />
+            <VendorIcon size={24} color="var(--color-primary)" />
             Vendors
             <button
               className="mobile-search-icon-btn"
@@ -142,8 +178,8 @@ export default function Vendors() {
               aria-label="Search vendors"
               style={{
                 display: 'none',
-                background: 'rgba(59, 130, 246, 0.15)',
-                border: '1px solid rgba(59, 130, 246, 0.3)',
+                background: 'rgba(var(--color-primary-rgb), 0.15)',
+                border: '1px solid rgba(var(--color-primary-rgb), 0.3)',
                 borderRadius: '8px',
                 padding: '6px 8px',
                 cursor: 'pointer',
@@ -151,7 +187,7 @@ export default function Vendors() {
                 marginLeft: 'auto'
               }}
             >
-              <SearchIcon size={18} color="#60a5fa" />
+              <SearchIcon size={18} color="var(--color-primary-light)" />
             </button>
           </h1>
           <p>Manage your vendor relationships and contact information</p>
@@ -178,9 +214,9 @@ export default function Vendors() {
             display: 'none',
             margin: '0 0 16px 0',
             padding: '12px',
-            background: 'rgba(30, 41, 59, 0.6)',
+            background: 'rgba(var(--color-surface-rgb), 0.6)',
             backdropFilter: 'blur(20px)',
-            border: '1px solid rgba(148, 163, 184, 0.2)',
+            border: '1px solid rgba(var(--color-border-rgb), 0.2)',
             borderRadius: '12px',
             position: 'relative'
           }}
@@ -223,17 +259,17 @@ export default function Vendors() {
                 }}
                 aria-label="Clear search"
               >
-                <CloseIcon size={14} color="#cbd5e1" />
+                <CloseIcon size={14} color="var(--color-text-secondary)" />
               </button>
             )}
           </div>
           <div style={{ 
             marginTop: '8px', 
             fontSize: '12px', 
-            color: '#94a3b8',
+            color: 'var(--color-text-muted)',
             textAlign: 'center'
           }}>
-            {mobileSearchQuery && `Found ${filteredVendors.length} vendors`}
+            {mobileSearchQuery && `Found ${sortedVendors.length} vendors`}
           </div>
         </div>
       )}
@@ -242,17 +278,53 @@ export default function Vendors() {
         <table className="data-table">
           <thead>
             <tr>
-              <th>Vendor Name</th>
-              <th>Sales Rep</th>
-              <th>Lead Time</th>
-              <th>Payment Terms</th>
-              <th>Total Spent</th>
-              <th>Active POs</th>
-              <th style={{ textAlign: 'right' }}>Actions</th>
+              <SortableHeader
+                label="Vendor Name"
+                sortKey="name"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <SortableHeader
+                label="Sales Rep"
+                sortKey="salesRep"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <SortableHeader
+                label="Lead Time"
+                sortKey="leadTime"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <SortableHeader
+                label="Payment Terms"
+                sortKey="paymentTerms"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <SortableHeader
+                label="Total Spent"
+                sortKey="totalSpent"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <SortableHeader
+                label="Active POs"
+                sortKey="activePOs"
+                activeSortKey={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <th className="table-header table-header--align-right">Actions</th>
             </tr>
           </thead>
           <tbody>
-            {filteredVendors.map(vendor => (
+            {sortedVendors.map(vendor => (
               <tr key={vendor.id}>
                 <td>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px', maxWidth: '200px' }}>
@@ -284,12 +356,12 @@ export default function Vendors() {
                     <div style={{ fontSize: '13px', color: '#f1f5f9', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={vendor.salesRep || 'N/A'}>
                       {vendor.salesRep || 'N/A'}
                     </div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 300, display: 'flex', alignItems: 'center', gap: '4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      <EmailIcon size={10} color="#94a3b8" />
+                    <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 300, display: 'flex', alignItems: 'center', gap: '4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <EmailIcon size={10} color="var(--color-text-muted)" />
                       <span title={vendor.salesRepEmail || vendor.email}>{vendor.salesRepEmail || vendor.email}</span>
                     </div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 300, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <PhoneIcon size={10} color="#94a3b8" />
+                    <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 300, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <PhoneIcon size={10} color="var(--color-text-muted)" />
                       {vendor.salesRepPhone || vendor.phone}
                     </div>
                   </div>
@@ -309,7 +381,7 @@ export default function Vendors() {
                   {vendor.activePOs > 0 ? (
                     <span className="badge badge-warning">{vendor.activePOs}</span>
                   ) : (
-                    <span className="badge" style={{ background: 'rgba(100, 116, 139, 0.15)', color: '#94a3b8', border: '1px solid rgba(100, 116, 139, 0.3)' }}>0</span>
+                    <span className="badge" style={{ background: 'rgba(var(--color-border-rgb), 0.15)', color: 'var(--color-text-muted)', border: '1px solid rgba(var(--color-border-rgb), 0.3)' }}>0</span>
                   )}
                 </td>
                 <td>
@@ -345,7 +417,7 @@ export default function Vendors() {
 
       {/* Mobile Card View - Vendors */}
       <div className="mobile-card-view">
-        {filteredVendors.map((vendor) => (
+        {sortedVendors.map((vendor) => (
           <div key={vendor.id} className="mobile-card">
             <div className="mobile-card-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -374,7 +446,7 @@ export default function Vendors() {
             <div className="mobile-card-body">
               <div className="mobile-card-row">
                 <span className="mobile-card-label">
-                  <EmailIcon size={10} color="#94a3b8" style={{ display: 'inline', marginRight: '4px', verticalAlign: 'middle' }} />
+                  <EmailIcon size={10} color="var(--color-text-muted)" style={{ display: 'inline', marginRight: '4px', verticalAlign: 'middle' }} />
                   Email
                 </span>
                 <span className="mobile-card-value" style={{ fontSize: '12px' }}>
@@ -383,7 +455,7 @@ export default function Vendors() {
               </div>
               <div className="mobile-card-row">
                 <span className="mobile-card-label">
-                  <PhoneIcon size={10} color="#94a3b8" style={{ display: 'inline', marginRight: '4px', verticalAlign: 'middle' }} />
+                  <PhoneIcon size={10} color="var(--color-text-muted)" style={{ display: 'inline', marginRight: '4px', verticalAlign: 'middle' }} />
                   Phone
                 </span>
                 <span className="mobile-card-value">{vendor.salesRepPhone || vendor.phone}</span>
@@ -442,14 +514,14 @@ export default function Vendors() {
                 <div className="form-group">
                   <label className="form-label">Email</label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px', background: 'rgba(15, 23, 42, 0.5)', borderRadius: '6px' }}>
-                    <EmailIcon size={16} color="#94a3b8" />
+                    <EmailIcon size={16} color="var(--color-text-muted)" />
                     <span>{selectedVendor.email}</span>
                   </div>
                 </div>
                 <div className="form-group">
                   <label className="form-label">Phone</label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px', background: 'rgba(15, 23, 42, 0.5)', borderRadius: '6px' }}>
-                    <PhoneIcon size={16} color="#94a3b8" />
+                    <PhoneIcon size={16} color="var(--color-text-muted)" />
                     <span>{selectedVendor.phone}</span>
                   </div>
                 </div>
@@ -468,7 +540,7 @@ export default function Vendors() {
                 <div className="form-group">
                   <label className="form-label">Lead Time</label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px', background: 'rgba(15, 23, 42, 0.5)', borderRadius: '6px' }}>
-                    <ClockIcon size={16} color="#94a3b8" />
+                    <ClockIcon size={16} color="var(--color-text-muted)" />
                     <span>{selectedVendor.leadTime}</span>
                   </div>
                 </div>
@@ -614,7 +686,7 @@ export default function Vendors() {
               </div>
 
               <div style={{ marginTop: '20px', marginBottom: '12px' }}>
-                <label style={{ fontSize: '14px', fontWeight: 600, color: '#60a5fa', display: 'block' }}>
+                <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-primary-light)', display: 'block' }}>
                   Sales Rep Information
                 </label>
               </div>
@@ -694,7 +766,7 @@ export default function Vendors() {
               </div>
 
               <div style={{ marginTop: '20px', marginBottom: '12px' }}>
-                <label style={{ fontSize: '14px', fontWeight: 600, color: '#94a3b8', display: 'block' }}>
+                <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-muted)', display: 'block' }}>
                   Business Terms
                 </label>
               </div>
@@ -836,7 +908,7 @@ export default function Vendors() {
               </div>
 
               <div style={{ marginTop: '20px', marginBottom: '12px' }}>
-                <label style={{ fontSize: '14px', fontWeight: 600, color: '#60a5fa', display: 'block' }}>
+                <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-primary-light)', display: 'block' }}>
                   Sales Rep Information
                 </label>
               </div>
@@ -916,7 +988,7 @@ export default function Vendors() {
               </div>
 
               <div style={{ marginTop: '20px', marginBottom: '12px' }}>
-                <label style={{ fontSize: '14px', fontWeight: 600, color: '#94a3b8', display: 'block' }}>
+                <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-muted)', display: 'block' }}>
                   Business Terms
                 </label>
               </div>

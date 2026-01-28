@@ -9,10 +9,10 @@ export const STORAGE_KEYS = {
   WAREHOUSES: 'inventory_warehouses',
   USERS: 'inventory_users',
   SETTINGS: 'inventory_settings',
-  EMAIL_SETTINGS: 'inventory_email_settings',
   ADJUSTMENTS: 'inventory_adjustments',
   DELETED_PRODUCTS: 'inventory_deleted_products',
   HISTORICAL_DATA: 'historicalInventoryData',
+  USER_DATA_CACHE: 'inventory_user_data_cache',
   LAST_SYNC: 'lastWooCommerceSync',
   AUTH_TOKEN: 'authToken',
   SESSION_EXPIRY: 'sessionExpiry',
@@ -157,11 +157,13 @@ export function getSession(): string | null {
   const token = getFromStorage<string | null>(STORAGE_KEYS.AUTH_TOKEN, null);
   const expiry = getFromStorage<number | null>(STORAGE_KEYS.SESSION_EXPIRY, null);
   
-  if (!token || !expiry) return null;
+  if (!token) return null;
   
-  if (Date.now() > expiry) {
-    clearSession();
-    return null;
+  // If expiry is missing or in the past, extend the session instead of logging out
+  const keepSignedIn = getFromStorage<boolean>(STORAGE_KEYS.KEEP_SIGNED_IN, false);
+  if (!expiry || Date.now() > expiry) {
+    setSession(token, keepSignedIn);
+    return token;
   }
   
   return token;

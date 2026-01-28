@@ -73,7 +73,7 @@ export default function Notifications({ onNavigate }: NotificationPageProps) {
       case 'error':
         return <WarningIcon size={20} color="#ef4444" />;
       default:
-        return <DocumentIcon size={20} color="#3b82f6" />;
+        return <DocumentIcon size={20} color="var(--color-primary)" />;
     }
   };
 
@@ -90,7 +90,7 @@ export default function Notifications({ onNavigate }: NotificationPageProps) {
       <div className="page-header">
         <div>
           <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <BellIcon size={24} color="#3b82f6" />
+            <BellIcon size={24} color="var(--color-primary)" />
             Notifications
           </h1>
           <p>
@@ -112,7 +112,7 @@ export default function Notifications({ onNavigate }: NotificationPageProps) {
       {/* Filters */}
       <div className="notifications-filters">
         <div className="filter-group">
-          <FilterIcon size={18} color="#64748b" />
+          <FilterIcon size={18} color="var(--color-text-disabled)" />
           <select 
             className="filter-select"
             value={filter}

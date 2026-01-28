@@ -45,15 +45,49 @@ function setCorsHeaders(
   res.setHeader('Access-Control-Allow-Credentials', 'true');
 }
 
-// Get database URL from environment variables
+// Get database URL from environment variables (server-only)
 // Trim any whitespace/newlines that might cause connection issues
-const connectionString = (process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '').trim();
+const rawDatabaseUrl = (process.env.DATABASE_URL || '').trim();
+const legacyDatabaseUrl = (process.env.VITE_DATABASE_URL || '').trim();
+const connectionString = rawDatabaseUrl;
+const rawSettingsKey = (process.env.SETTINGS_ENCRYPTION_KEY || '').trim();
 
 // Helper to conditionally log (only in development)
 const isDev = process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'development';
 const devError = (...args: any[]) => {
   if (isDev) console.error(...args);
 };
+if (!connectionString && legacyDatabaseUrl) {
+  devError('VITE_DATABASE_URL is set but ignored by the API. Set DATABASE_URL for serverless functions.');
+}
+if (connectionString && legacyDatabaseUrl && connectionString !== legacyDatabaseUrl) {
+  devError('DATABASE_URL and VITE_DATABASE_URL differ. Use the same DB for local/prod logins.');
+}
+
+function getSettingsEncryptionStatus(): { status: 'ok' | 'error'; message: string; details?: { keyLength?: number } } {
+  if (!rawSettingsKey) {
+    return { status: 'error', message: 'SETTINGS_ENCRYPTION_KEY is not set' };
+  }
+
+  let key: Buffer;
+  if (/^[0-9a-fA-F]{64}$/.test(rawSettingsKey)) {
+    key = Buffer.from(rawSettingsKey, 'hex');
+  } else if (/^[A-Za-z0-9+/=]{43,44}$/.test(rawSettingsKey)) {
+    key = Buffer.from(rawSettingsKey, 'base64');
+  } else {
+    key = Buffer.from(rawSettingsKey, 'utf8');
+  }
+
+  if (key.length !== 32) {
+    return {
+      status: 'error',
+      message: 'SETTINGS_ENCRYPTION_KEY must be 32 bytes (base64 or hex)',
+      details: { keyLength: key.length }
+    };
+  }
+
+  return { status: 'ok', message: 'Encryption key present' };
+}
 
 // Lazy initialization of database client (only when needed, not at module load)
 // This prevents FUNCTION_INVOCATION_FAILED errors if neon() throws during module initialization
@@ -219,7 +253,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           status: 'ok',
           message: 'API is running'
         },
-        database: dbHealth
+        database: dbHealth,
+        settingsEncryption: getSettingsEncryptionStatus()
       }
     };
 
@@ -260,7 +295,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               connectionStringLength: connectionString?.length || 0,
               stack: isDev ? error.stack?.split('\n').slice(0, 5).join('\n') : undefined
             }
-          }
+          },
+          settingsEncryption: getSettingsEncryptionStatus()
         }
       });
     }
@@ -279,7 +315,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         database: {
           status: 'unknown',
           message: 'Could not check database'
-        }
+        },
+        settingsEncryption: getSettingsEncryptionStatus()
       }
     });
   }

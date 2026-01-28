@@ -5,6 +5,7 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
+import { decryptSecret, encryptSecret } from '../utils/crypto';
 
 // Inline CORS headers function to avoid module resolution issues
 function setCorsHeaders(
@@ -32,9 +33,11 @@ function setCorsHeaders(
 }
 
 // Get database URL from environment variables
-// Vercel uses DATABASE_URL, but we also check VITE_DATABASE_URL for compatibility
-// Trim any whitespace/newlines that might cause connection issues
-const connectionString = (process.env.DATABASE_URL || process.env.VITE_DATABASE_URL || '').trim();
+// Vercel uses DATABASE_URL (server-only). Do not rely on VITE_DATABASE_URL here.
+// Trim any whitespace/newlines that might cause connection issues.
+const rawDatabaseUrl = (process.env.DATABASE_URL || '').trim();
+const legacyDatabaseUrl = (process.env.VITE_DATABASE_URL || '').trim();
+const connectionString = rawDatabaseUrl;
 
 // Helper to conditionally log (only in development)
 const isDev = process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'development';
@@ -49,6 +52,12 @@ if (!connectionString) {
   devError('⚠️ DATABASE_URL environment variable is not set');
   devError('⚠️ Please set DATABASE_URL in Vercel project settings');
   devError('⚠️ Format: postgresql://user:password@host/database?sslmode=requireser:password@host/database?sslmode=requireser:password@host.neon.tech/dbname?sslmode=require');
+}
+if (!connectionString && legacyDatabaseUrl) {
+  devError('⚠️ VITE_DATABASE_URL is set but ignored by the API. Set DATABASE_URL for serverless functions.');
+}
+if (connectionString && legacyDatabaseUrl && connectionString !== legacyDatabaseUrl) {
+  devError('⚠️ DATABASE_URL and VITE_DATABASE_URL differ. Use the same DB for local/prod logins.');
 }
 
 // Lazy initialization of database client (prevents FUNCTION_INVOCATION_FAILED)
@@ -687,10 +696,30 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
         return res.json(null);
       }
       const s = settings[0];
-      
-      // Determine email provider based on stored settings
-      // If SMTP host is set, assume Zoho; otherwise default to SES
+
+      let decryptedWooKey = '';
+      let decryptedWooSecret = '';
+      let decryptedSmtpPassword = '';
+      let decryptedSesAccessKeyId = '';
+      let decryptedSesSecretAccessKey = '';
+
+      try {
+        decryptedWooKey = decryptSecret(s.woocommerce_key) || '';
+        decryptedWooSecret = decryptSecret(s.woocommerce_secret) || '';
+        decryptedSmtpPassword = decryptSecret(s.smtp_password) || '';
+        decryptedSesAccessKeyId = decryptSecret(s.ses_access_key_id) || '';
+        decryptedSesSecretAccessKey = decryptSecret(s.ses_secret_access_key) || '';
+      } catch (error: any) {
+        return res.status(500).json({
+          error: 'Settings decryption failed',
+          message: error.message || 'Unable to decrypt settings. Check SETTINGS_ENCRYPTION_KEY.'
+        });
+      }
+
       const hasSmtpConfig = s.smtp_host && s.smtp_user;
+      const emailProvider = s.email_provider || (hasSmtpConfig ? 'zoho' : 'ses');
+      const fromEmail = s.from_email || s.smtp_user || '';
+      const fromName = s.from_name || 'Woo Inventory';
       
       return res.json({
         general: {
@@ -700,27 +729,24 @@ async function handleGet(req: VercelRequest, res: VercelResponse, userId: string
         },
         woocommerce: {
           storeUrl: s.woocommerce_url || '',
-          consumerKey: s.woocommerce_key || '',
-          consumerSecret: s.woocommerce_secret || '',
+          consumerKey: decryptedWooKey,
+          consumerSecret: decryptedWooSecret,
           autoSync: s.auto_sync_enabled,
           syncInterval: 'daily'
         },
         email: {
-          provider: hasSmtpConfig ? 'zoho' : 'ses',
-          // For Zoho, the username IS the fromEmail (Zoho requires this)
-          fromEmail: s.smtp_user || '',
-          fromName: 'Woo Inventory',
+          provider: emailProvider,
+          fromEmail,
+          fromName,
+          // AWS SES settings
+          sesRegion: s.ses_region || '',
+          sesAccessKeyId: decryptedSesAccessKeyId,
+          sesSecretAccessKey: decryptedSesSecretAccessKey,
           // Zoho SMTP settings
           zohoSmtpHost: s.smtp_host || 'smtp.zoho.com',
           zohoSmtpPort: s.smtp_port || 587,
           zohoUsername: s.smtp_user || '',
-          zohoPassword: s.smtp_password || '',
-          // SES settings - these are stored client-side in localStorage
-          // since they contain sensitive AWS credentials
-          // The API uses them directly from the request, not from DB
-          sesRegion: '',
-          sesAccessKeyId: '',
-          sesSecretAccessKey: ''
+          zohoPassword: decryptedSmtpPassword
         }
       });
     }
@@ -970,16 +996,43 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
   try {
     switch (type) {
       case 'products': {
+        const hasWarehousesUpdate = Object.prototype.hasOwnProperty.call(updates, 'warehouses');
+        const hasLinkedToSkuUpdate = Object.prototype.hasOwnProperty.call(updates, 'linkedToSku');
+        const hasBundleComponentsUpdate = Object.prototype.hasOwnProperty.call(updates, 'bundleComponents');
+        const shouldClearLinkedToSku = updates.productType && updates.productType !== 'linked';
+        const shouldClearBundleComponents = updates.productType && updates.productType !== 'bundle';
+        const warehousesValue = hasWarehousesUpdate
+          ? (updates.warehouses === null ? null : JSON.stringify(updates.warehouses))
+          : null;
+        const bundleComponentsValue = hasBundleComponentsUpdate
+          ? (updates.bundleComponents === null ? null : JSON.stringify(updates.bundleComponents))
+          : null;
+
         const result = await sqlClient`
           UPDATE products
-          SET name = ${updates.name || null},
-              sku = ${updates.sku || null},
-              buy_price = ${updates.buyPrice !== undefined ? updates.buyPrice : null},
-              sale_price = ${updates.salePrice !== undefined ? updates.salePrice : null},
-              vendor = ${updates.vendor || null},
-              warehouses = ${updates.warehouses ? JSON.stringify(updates.warehouses) : null}::jsonb,
-              track_inventory = ${updates.trackInventory !== undefined ? updates.trackInventory : null},
-              product_type = ${updates.productType || null},
+          SET name = COALESCE(${updates.name !== undefined ? updates.name : null}, name),
+              sku = COALESCE(${updates.sku !== undefined ? updates.sku : null}, sku),
+              buy_price = COALESCE(${updates.buyPrice !== undefined ? updates.buyPrice : null}, buy_price),
+              sale_price = COALESCE(${updates.salePrice !== undefined ? updates.salePrice : null}, sale_price),
+              vendor = COALESCE(${updates.vendor !== undefined ? updates.vendor : null}, vendor),
+              reorder_level = COALESCE(${updates.reorderLevel !== undefined ? updates.reorderLevel : null}, reorder_level),
+              low_stock_threshold = COALESCE(${updates.lowStockThreshold !== undefined ? updates.lowStockThreshold : null}, low_stock_threshold),
+              warehouses = CASE
+                WHEN ${hasWarehousesUpdate} THEN ${warehousesValue}::jsonb
+                ELSE warehouses
+              END,
+              track_inventory = COALESCE(${updates.trackInventory !== undefined ? updates.trackInventory : null}, track_inventory),
+              product_type = COALESCE(${updates.productType !== undefined ? updates.productType : null}, product_type),
+              linked_to_sku = CASE
+                WHEN ${shouldClearLinkedToSku} THEN NULL
+                WHEN ${hasLinkedToSkuUpdate} THEN ${updates.linkedToSku ?? null}
+                ELSE linked_to_sku
+              END,
+              bundle_components = CASE
+                WHEN ${shouldClearBundleComponents} THEN NULL
+                WHEN ${hasBundleComponentsUpdate} THEN ${bundleComponentsValue}::jsonb
+                ELSE bundle_components
+              END,
               updated_at = NOW()
           WHERE id = ${id} AND user_id = ${userId}
           RETURNING id
@@ -1008,21 +1061,56 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
       }
 
       case 'settings': {
+        let encryptedWooKey: string | null = null;
+        let encryptedWooSecret: string | null = null;
+        let encryptedSmtpPassword: string | null = null;
+        let encryptedSesAccessKeyId: string | null = null;
+        let encryptedSesSecretAccessKey: string | null = null;
+
+        try {
+          encryptedWooKey = encryptSecret(updates.woocommerce?.consumerKey || null);
+          encryptedWooSecret = encryptSecret(updates.woocommerce?.consumerSecret || null);
+          encryptedSmtpPassword = encryptSecret(updates.email?.zohoPassword || null);
+          encryptedSesAccessKeyId = encryptSecret(updates.email?.sesAccessKeyId || null);
+          encryptedSesSecretAccessKey = encryptSecret(updates.email?.sesSecretAccessKey || null);
+        } catch (error: any) {
+          return res.status(500).json({
+            error: 'Settings encryption failed',
+            message: error.message || 'Unable to encrypt settings. Check SETTINGS_ENCRYPTION_KEY.'
+          });
+        }
+
+        const emailProvider = updates.email?.provider || null;
+        const fromEmail = updates.email?.fromEmail || null;
+        const fromName = updates.email?.fromName || null;
+        const sesRegion = updates.email?.sesRegion || null;
+        const smtpHost = updates.email?.zohoSmtpHost || null;
+        const smtpPort = updates.email?.zohoSmtpPort || null;
+        const smtpUser = updates.email?.zohoUsername || null;
+
         await sqlClient`
           INSERT INTO user_settings (
             user_id, woocommerce_url, woocommerce_key, woocommerce_secret,
+            email_provider, from_email, from_name,
+            ses_region, ses_access_key_id, ses_secret_access_key,
             smtp_host, smtp_port, smtp_user, smtp_password,
             auto_sync_enabled, voice_feedback_enabled
           )
           VALUES (
             ${userId},
             ${updates.woocommerce?.storeUrl || null},
-            ${updates.woocommerce?.consumerKey || null},
-            ${updates.woocommerce?.consumerSecret || null},
-            ${updates.email?.zohoSmtpHost || null},
-            ${updates.email?.zohoSmtpPort || null},
-            ${updates.email?.zohoUsername || null},
-            ${updates.email?.zohoPassword || null},
+            ${encryptedWooKey},
+            ${encryptedWooSecret},
+            ${emailProvider},
+            ${fromEmail},
+            ${fromName},
+            ${sesRegion},
+            ${encryptedSesAccessKeyId},
+            ${encryptedSesSecretAccessKey},
+            ${smtpHost},
+            ${smtpPort},
+            ${smtpUser},
+            ${encryptedSmtpPassword},
             ${updates.woocommerce?.autoSync || false},
             true
           )
@@ -1030,6 +1118,12 @@ async function handlePut(req: VercelRequest, res: VercelResponse, userId: string
             woocommerce_url = EXCLUDED.woocommerce_url,
             woocommerce_key = EXCLUDED.woocommerce_key,
             woocommerce_secret = EXCLUDED.woocommerce_secret,
+            email_provider = EXCLUDED.email_provider,
+            from_email = EXCLUDED.from_email,
+            from_name = EXCLUDED.from_name,
+            ses_region = EXCLUDED.ses_region,
+            ses_access_key_id = EXCLUDED.ses_access_key_id,
+            ses_secret_access_key = EXCLUDED.ses_secret_access_key,
             smtp_host = EXCLUDED.smtp_host,
             smtp_port = EXCLUDED.smtp_port,
             smtp_user = EXCLUDED.smtp_user,

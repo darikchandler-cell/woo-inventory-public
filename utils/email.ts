@@ -253,9 +253,21 @@ async function _sendViaZoho(config: EmailConfig, emailData: EmailData): Promise<
  * Test email configuration
  * Calls the API endpoint instead of using local stub implementation
  */
-export async function testEmailConfig(config: EmailConfig): Promise<{ success: boolean; message: string; error?: string }> {
+export async function testEmailConfig(
+  config: EmailConfig,
+  options?: { toEmail?: string }
+): Promise<{ success: boolean; message: string; error?: string }> {
+  const toEmail = options?.toEmail?.trim() || config.fromEmail;
+  if (!toEmail) {
+    return {
+      success: false,
+      message: 'Missing test email address',
+      error: 'Test email address not provided'
+    };
+  }
+
   const testEmail: EmailData = {
-    to: config.fromEmail, // Send to self for testing
+    to: toEmail, // Send to configured recipient for testing
     subject: 'Woo Inventory - Email Configuration Test',
     htmlBody: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">

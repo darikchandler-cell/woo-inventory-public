@@ -26,7 +26,8 @@
   --radius-xl: 16px;
 
   /* Form Controls */
-  --form-select-height: 80px;
+  --form-control-height: 44px;
+  --form-select-height: var(--form-control-height);
   --form-select-max-width: 522px;
   
   /* Colors - Primary (Melio-inspired) */
@@ -243,6 +244,7 @@ body {
 
 .form-input {
   width: 100%;
+  height: var(--form-control-height);
   padding: 12px 16px;
   border: 1px solid var(--color-border);
   border-radius: 8px;
@@ -3136,8 +3138,8 @@ select,
 .form-select {
   width: min(100%, var(--form-select-max-width));
   max-width: var(--form-select-max-width);
-  height: var(--form-select-height);
-  min-height: var(--form-select-height);
+  height: var(--form-control-height);
+  min-height: var(--form-control-height);
   padding: 12px 40px 12px 16px;
   border: 1px solid rgba(var(--color-border-rgb), 0.25);
   border-radius: 8px;
@@ -4298,13 +4300,6 @@ img, video, iframe, embed, object {
   gap: 16px;
 }
 
-/* Reports filters: match select height to action buttons */
-.reports-filter-grid .form-select {
-  height: 43px;
-  min-height: 43px;
-  padding: 8px 36px 8px 12px;
-}
-
 /* Tablet and smaller screens - adjust grid minmax */
 @media (max-width: 1024px) {
   .responsive-content-grid {
@@ -4385,13 +4380,6 @@ img, video, iframe, embed, object {
   border-radius: 12px;
   padding: 16px;
   margin-bottom: 24px;
-}
-
-/* Products filter bar: align selects with action buttons */
-.products-filter-bar .form-select {
-  height: 34px;
-  min-height: 34px;
-  padding: 6px 32px 6px 12px;
 }
 
 .filter-bar-content {

@@ -992,7 +992,7 @@ export default function Products() {
       )}
 
       {/* Filter Bar */}
-      <div className="filter-bar">
+      <div className="filter-bar products-filter-bar">
         <div className="filter-bar-content">
           <label style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-text-secondary)' }}>
             <span style={{ fontWeight: 300, fontSize: '14px' }}>Filter by Vendor:</span>

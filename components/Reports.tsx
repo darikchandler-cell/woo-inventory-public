@@ -412,7 +412,7 @@ export default function Reports() {
 
       {/* Filters */}
       <div className="glass-card" style={{ marginBottom: '24px', padding: '24px' }}>
-        <div className="responsive-filter-grid">
+        <div className="responsive-filter-grid reports-filter-grid">
           <div className="form-group" style={{ margin: 0 }}>
             <label className="form-label">Report Type</label>
             <select 

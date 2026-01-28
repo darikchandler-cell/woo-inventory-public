@@ -594,7 +594,7 @@ export default function PurchaseOrders() {
                 }}
                 aria-label="Clear search"
               >
-                <CloseIcon size={14} color="#cbd5e1" />
+                <CloseIcon size={14} color="var(--color-text-secondary)" />
               </button>
             )}
           </div>

@@ -71,13 +71,13 @@ export default class ErrorBoundary extends Component<Props, State> {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: '#0f172a',
+          background: 'var(--color-bg-primary)',
           padding: '20px'
         }}>
           <div style={{
             maxWidth: '600px',
             width: '100%',
-            background: 'rgba(30, 41, 59, 0.95)',
+            background: 'rgba(var(--color-surface-rgb), 0.95)',
             backdropFilter: 'blur(20px)',
             border: '1px solid rgba(239, 68, 68, 0.3)',
             borderRadius: '12px',
@@ -104,7 +104,7 @@ export default class ErrorBoundary extends Component<Props, State> {
             <h1 style={{
               fontSize: '24px',
               fontWeight: 600,
-              color: '#f1f5f9',
+              color: 'var(--color-text-primary)',
               textAlign: 'center',
               marginBottom: '12px'
             }}>
@@ -123,8 +123,8 @@ export default class ErrorBoundary extends Component<Props, State> {
 
             {process.env.NODE_ENV === 'development' && this.state.error && (
               <div style={{
-                background: 'rgba(15, 23, 42, 0.8)',
-                border: '1px solid rgba(148, 163, 184, 0.2)',
+                background: 'rgba(var(--color-surface-strong-rgb), 0.8)',
+                border: '1px solid rgba(var(--color-border-rgb), 0.2)',
                 borderRadius: '8px',
                 padding: '16px',
                 marginBottom: '24px',
@@ -163,7 +163,7 @@ export default class ErrorBoundary extends Component<Props, State> {
                   cursor: 'pointer',
                   transition: 'all 0.2s'
                 }}
-                onMouseEnter={(e) => e.currentTarget.style.background = '#2563eb'}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-primary-dark)'}
                 onMouseLeave={(e) => e.currentTarget.style.background = 'var(--color-primary)'}
               >
                 Return to Dashboard
@@ -172,9 +172,9 @@ export default class ErrorBoundary extends Component<Props, State> {
                 onClick={() => window.location.reload()}
                 style={{
                   padding: '12px 24px',
-                  background: 'rgba(148, 163, 184, 0.1)',
+                  background: 'rgba(var(--color-border-rgb), 0.1)',
                   color: 'var(--color-text-primary)',
-                  border: '1px solid rgba(148, 163, 184, 0.2)',
+                  border: '1px solid rgba(var(--color-border-rgb), 0.2)',
                   borderRadius: '8px',
                   fontSize: '14px',
                   fontWeight: 500,
@@ -182,12 +182,12 @@ export default class ErrorBoundary extends Component<Props, State> {
                   transition: 'all 0.2s'
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.background = 'rgba(148, 163, 184, 0.2)';
-                  e.currentTarget.style.borderColor = 'rgba(148, 163, 184, 0.3)';
+                  e.currentTarget.style.background = 'rgba(var(--color-border-rgb), 0.2)';
+                  e.currentTarget.style.borderColor = 'rgba(var(--color-border-rgb), 0.3)';
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'rgba(148, 163, 184, 0.1)';
-                  e.currentTarget.style.borderColor = 'rgba(148, 163, 184, 0.2)';
+                  e.currentTarget.style.background = 'rgba(var(--color-border-rgb), 0.1)';
+                  e.currentTarget.style.borderColor = 'rgba(var(--color-border-rgb), 0.2)';
                 }}
               >
                 Reload Page
